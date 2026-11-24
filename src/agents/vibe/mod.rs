@@ -19,6 +19,7 @@ pub(in crate::agents) const EFFORT: Option<crate::agents::Effort> = None;
 pub(in crate::agents) const COMPACT: Option<crate::agents::Compact> =
     Some(crate::agents::Compact { command: "/compact", keeps: true });
 pub(in crate::agents) const ADD_DIR: Option<&str> = Some("--add-dir");
+pub(in crate::agents) const SYSTEM_PROMPT_FILE: Option<&str> = None;
 pub(in crate::agents) const UNATTENDED: &[&str] = &["--agent", "auto-approve"];
 pub(in crate::agents) const MODES: crate::agents::ModeTable = &[
     ("ask", &["--agent", "ask"]),

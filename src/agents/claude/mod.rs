@@ -48,6 +48,7 @@ pub(in crate::agents) const EFFORT: Option<crate::agents::Effort> = Some(crate::
     config: None,
 });
 pub(in crate::agents) const ADD_DIR: Option<&str> = Some("--add-dir");
+pub(in crate::agents) const SYSTEM_PROMPT_FILE: Option<&str> = Some("--append-system-prompt-file");
 pub(in crate::agents) const UNATTENDED: &[&str] = &["--dangerously-skip-permissions"];
 pub(in crate::agents) const NEVER_ASKS: crate::agents::ModeTable = &[
     ("bypass permissions (dangerous)", &["--permission-mode", "bypassPermissions"]),

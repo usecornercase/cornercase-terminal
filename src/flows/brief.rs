@@ -36,21 +36,25 @@ pub(crate) fn member(role: &Role, branch: Option<&str>, dir: Option<&Path>) -> S
 
 fn persona(role: &Role, dir: &Path) -> String {
     role.persona().map_or_else(String::new, |id| {
-        format!(
-            " Before you start on the first work you are sent, read the persona `{}` and follow it in how you work, \
-             and read it again if your context is compacted. This role and the orchestrator's messages come first \
-             where they differ.",
-            super::folder::persona(dir, id).display()
-        )
+        let read = follow(role, &super::folder::persona(dir, id), "Before you start on the first work you are sent");
+        format!(" {read} This role and the orchestrator's messages come first where they differ.")
     })
 }
 
 fn own_persona(role: &Role, dir: Option<&Path>) -> String {
     let (Some(id), Some(dir)) = (role.persona(), dir) else { return String::new() };
+    let read = follow(role, &super::folder::persona(dir, id), "Before your first step");
+    format!("\n## Persona\n\n{read} The plan and the rules below come first where they differ.\n")
+}
+
+fn follow(role: &Role, path: &Path, before: &str) -> String {
+    if role.persona_flag().is_some() {
+        return format!("Your system prompt holds the persona `{}`: follow it in how you work.", path.display());
+    }
     format!(
-        "\n## Persona\n\nBefore your first step, read the persona `{}` and follow it in how you work, and read it \
-         again if your context is compacted. The plan and the rules below come first where they differ.\n",
-        super::folder::persona(dir, id).display()
+        "{before}, read the persona `{}` and follow it in how you work, and read it again if your context is \
+         compacted.",
+        path.display()
     )
 }
 

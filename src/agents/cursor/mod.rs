@@ -17,6 +17,7 @@ pub(in crate::agents) const COMPACT: Option<crate::agents::Compact> =
 
 pub(in crate::agents) const EFFORT: Option<crate::agents::Effort> = None;
 pub(in crate::agents) const ADD_DIR: Option<&str> = Some("--add-dir");
+pub(in crate::agents) const SYSTEM_PROMPT_FILE: Option<&str> = None;
 pub(in crate::agents) const UNATTENDED: &[&str] = &["--force", "--trust"];
 pub(in crate::agents) const STATUS_BY_FOLDER: bool = false;
 pub(in crate::agents) const RECORD_BY_FOLDER: bool = false;

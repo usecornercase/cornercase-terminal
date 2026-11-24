@@ -642,4 +642,21 @@ mod with_a_persona {
         );
         assert!(text.find("## Persona") < text.find("## How to drive the agents"), "{text}");
     }
+
+    #[test]
+    fn an_agent_without_a_system_prompt_file_reads_the_persona_and_again_after_a_compaction() {
+        let mut flow = builtin::flows(&Known::ALL, Some(Known::Claude)).remove(0);
+        flow.orchestrator.agent = "codex".into();
+        flow.orchestrator.persona = Some("specialized-agents-orchestrator".into());
+        let team = Team { members: &members(), trees: &[] };
+
+        let text = brief(&flow, "Fix the login form", "fix-login", team, Some(folder()));
+
+        assert!(text.contains("Before your first step, read the persona `"), "{text}");
+        assert!(text.contains("read it again if your context is compacted"), "{text}");
+        let claude = Role { agent: "claude".into(), ..reviewer() };
+        let told = member(&claude, None, Some(folder()));
+        assert!(told.contains("Your system prompt holds the persona `"), "{told}");
+        assert!(!told.contains("compacted"), "{told}");
+    }
 }

@@ -806,6 +806,35 @@ mod commands {
         assert_eq!(resume(&Config::default(), &role, "c1".into(), dir).as_deref(), Some(resumed));
     }
 
+    #[rstest]
+    #[case::claude(Known::Claude, true)]
+    #[case::codex(Known::Codex, false)]
+    #[case::gemini(Known::Gemini, false)]
+    #[case::opencode(Known::Opencode, false)]
+    #[case::grok(Known::Grok, false)]
+    #[case::cursor(Known::Cursor, false)]
+    #[case::copilot(Known::Copilot, false)]
+    #[case::vibe(Known::Vibe, false)]
+    fn a_persona_is_the_system_prompt_only_where_the_agent_takes_one_from_a_file(
+        #[case] kind: Known,
+        #[case] native: bool,
+    ) {
+        let role =
+            Role { agent: kind.name().into(), persona: Some("engineering-code-reviewer".into()), ..Role::default() };
+        let dir = std::path::Path::new("r");
+        let lines =
+            [command(&Config::default(), &role, Some(dir)), resume(&Config::default(), &role, "c1".into(), Some(dir))];
+        for line in lines.into_iter().flatten() {
+            let given = line.split_once("--append-system-prompt-file ").map(|(_, rest)| rest);
+            assert_eq!(given.is_some(), native, "{line}");
+            assert!(given.is_none_or(|rest| rest.contains("engineering-code-reviewer.md")), "{line}");
+            assert_eq!(line.contains("system-prompt"), native, "{line}");
+        }
+        assert_eq!(role.persona_flag().is_some(), native);
+        let without = Role { persona: None, ..role };
+        assert!(!command(&Config::default(), &without, Some(dir)).expect("a known agent").contains("system-prompt"));
+    }
+
     #[test]
     fn opencode_gets_no_folder_flag() {
         let role = Role { agent: "opencode".into(), ..Role::default() };

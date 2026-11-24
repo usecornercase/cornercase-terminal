@@ -23,6 +23,7 @@ pub(in crate::agents) const EFFORT: Option<crate::agents::Effort> = Some(crate::
     config: None,
 });
 pub(in crate::agents) const ADD_DIR: Option<&str> = Some("--add-dir");
+pub(in crate::agents) const SYSTEM_PROMPT_FILE: Option<&str> = None;
 pub(in crate::agents) const UNATTENDED: &[&str] = &["--allow-all", "--no-ask-user"];
 pub(in crate::agents) const MODELS: &[&str] = &["auto"];
 pub(in crate::agents) const CATALOGUE: Option<fn() -> Vec<String>> = None;
