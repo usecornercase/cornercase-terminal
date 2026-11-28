@@ -408,10 +408,8 @@ impl Term {
             return;
         }
         let pid = self.foreground_pid();
-        let empty = self.seen_draft() == Some(false);
-        if empty || !self.typing.draft(pid, now) {
-            self.typing.clear();
-        }
+        let filled = self.seen_draft();
+        self.typing.settle(filled, pid, now);
     }
 
     pub(crate) fn dialog(&self) -> bool {

@@ -9,6 +9,7 @@ pub(crate) struct Typing {
     pub(crate) at: Option<Instant>,
     draft: Option<Draft>,
     files: Vec<u64>,
+    shown: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,6 +61,15 @@ impl Typing {
         }
         self.at = Some(now);
         self.draft = Some(Draft { pid });
+        self.shown = false;
+    }
+
+    pub(crate) fn settle(&mut self, filled: Option<bool>, pid: Option<i32>, now: Instant) {
+        self.shown |= filled == Some(true);
+        let emptied = filled == Some(false) && (self.shown || self.files.is_empty());
+        if emptied || !self.draft(pid, now) {
+            self.clear();
+        }
     }
 
     pub(crate) fn only_files(&self, ids: &[u64]) -> bool {

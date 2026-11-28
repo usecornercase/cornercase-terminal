@@ -81,6 +81,17 @@ mod a_draft {
     }
 
     #[rstest]
+    #[case::empty(Some(false), false)]
+    #[case::filled(Some(true), true)]
+    #[case::unseen(None, true)]
+    fn ends_when_the_programs_box_reads_empty(#[case] filled: Option<bool>, #[case] draft: bool) {
+        let now = Instant::now();
+        let mut typing = typed("fix", now);
+        typing.settle(filled, PID, now);
+        assert_eq!(typing.drafting(), draft);
+    }
+
+    #[rstest]
     #[case::text("a note", true)]
     #[case::line("ls\r", false)]
     #[case::lines("one\ntwo\n", false)]
@@ -142,6 +153,38 @@ mod a_pasted_file {
         typing.file(7, PID, now);
         assert!(!typing.only_files(&[7]));
         assert!(typing.draft(PID, now));
+    }
+
+    #[test]
+    fn outlasts_an_empty_box_drawn_before_its_path() {
+        let now = Instant::now();
+        let mut typing = pasted(&[7], now);
+        typing.settle(Some(false), PID, now);
+        assert!(typing.draft(PID, now));
+        assert!(typing.only_files(&[7]));
+        typing.settle(Some(true), PID, now);
+        typing.settle(Some(false), PID, now);
+        assert!(!typing.drafting());
+    }
+
+    #[test]
+    fn waits_for_its_own_path_after_an_earlier_one_showed() {
+        let now = Instant::now();
+        let mut typing = pasted(&[7], now);
+        typing.settle(Some(true), PID, now);
+        typing.file(8, PID, now);
+        typing.settle(Some(false), PID, now);
+        assert!(typing.only_files(&[7, 8]));
+    }
+
+    #[rstest]
+    #[case::unseen(None)]
+    #[case::empty(Some(false))]
+    fn still_lapses_after_a_minute(#[case] filled: Option<bool>) {
+        let now = Instant::now();
+        let mut typing = pasted(&[7], now);
+        typing.settle(filled, PID, now + DRAFT_FOR);
+        assert!(!typing.drafting());
     }
 
     #[rstest]
