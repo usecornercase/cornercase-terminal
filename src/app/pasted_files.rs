@@ -9,7 +9,14 @@ use crate::project::Hierarchy;
 #[derive(Default)]
 pub(super) struct PastedFiles {
     dir: Option<PathBuf>,
-    kept: Vec<(u64, PathBuf)>,
+    kept: Vec<Kept>,
+}
+
+pub(in crate::app) struct Kept {
+    pub(in crate::app) pane: u64,
+    pub(in crate::app) paste: u64,
+    pub(in crate::app) path: String,
+    pub(in crate::app) dir: PathBuf,
 }
 
 impl PastedFiles {
@@ -18,17 +25,27 @@ impl PastedFiles {
     }
 
     pub(super) fn folders(&self) -> Vec<PathBuf> {
-        self.kept.iter().map(|(_, folder)| folder.clone()).collect()
+        self.kept.iter().map(|kept| kept.dir.clone()).collect()
     }
 
-    pub(super) fn keep(&mut self, pane: u64, folder: PathBuf) {
-        self.kept.push((pane, folder));
+    pub(in crate::app) fn keep(&mut self, kept: Kept) {
+        self.kept.push(kept);
+    }
+
+    pub(in crate::app) fn find(&self, pane: u64, path: &str) -> Option<u64> {
+        self.kept.iter().find(|kept| kept.pane == pane && kept.path == path).map(|kept| kept.paste)
+    }
+
+    pub(in crate::app) fn forget(&mut self, paste: u64) -> Option<PathBuf> {
+        let at = self.kept.iter().position(|kept| kept.paste == paste)?;
+        Some(self.kept.remove(at).dir)
     }
 
     fn gone(&mut self, alive: impl Fn(u64) -> bool) -> Vec<PathBuf> {
-        let (gone, kept) = std::mem::take(&mut self.kept).into_iter().partition(|(pane, _)| !alive(*pane));
+        let (gone, kept): (Vec<Kept>, _) =
+            std::mem::take(&mut self.kept).into_iter().partition(|kept| !alive(kept.pane));
         self.kept = kept;
-        gone.into_iter().map(|(_, folder)| folder).collect()
+        gone.into_iter().map(|kept| kept.dir).collect()
     }
 }
 

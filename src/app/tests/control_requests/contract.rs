@@ -151,6 +151,10 @@ mod opting_in {
         r#"{"contract":1,"command":"notify","args":{"text":"hi","after_paste":[]}}"#,
         "args.after_paste"
     )]
+    #[case::an_undo_where_nothing_is_pasted(
+        r#"{"contract":1,"command":"notify","args":{"text":"hi","undo":null}}"#,
+        "args.undo"
+    )]
     fn an_unknown_field_is_refused_and_does_nothing(#[case] text: &str, #[case] field: &str) {
         let (mut app, _rx) = app();
 
@@ -261,6 +265,9 @@ mod opting_in {
         r#"{"contract":1,"command":"mark","args":{"pane":999,"tab":null,"reviewed":false,"seen":false}}"#
     )]
     #[case::a_send_after_no_paste(r#"{"contract":1,"command":"send","args":{"pane":999,"text":"x","after_paste":[]}}"#)]
+    #[case::a_paste_that_undoes_nothing(
+        r#"{"contract":1,"command":"paste-file","args":{"pane":999,"data":"aGk=","undo":null}}"#
+    )]
     #[case::not_freeing_builds_when_merged(
         r#"{"contract":1,"command":"flow-close-when-merged","args":{"workspace":9999,"off":false,"free_builds":false}}"#
     )]

@@ -276,6 +276,10 @@ pub(crate) fn use_paste_then_send() -> Result<()> {
     require("paste-then-send", "cannot let a send follow a pasted file: it would hold it as for a person's draft")
 }
 
+pub(crate) fn use_paste_undo() -> Result<()> {
+    require("paste-undo", "cannot take a pasted file back: it would refuse the request as a paste without a file")
+}
+
 pub(crate) fn use_accounts() -> Result<()> {
     require("accounts", "has no account profiles")
 }

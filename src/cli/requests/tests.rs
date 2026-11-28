@@ -385,6 +385,12 @@ mod streams {
         "\"command\":\"send\"",
         "follow a pasted file"
     )]
+    #[case::a_paste_taken_back(
+        r#"{"args": ["paste-file", "--undo", "--pane", "4", "/s/pasted/a/shot.png"]}"#,
+        "paste-undo",
+        "\"command\":\"paste-file\"",
+        "take a pasted file back"
+    )]
     fn a_flag_an_older_server_would_ignore_is_refused_up_front(
         #[case] line: &str,
         #[case] feature: &str,
@@ -486,6 +492,7 @@ mod streams {
     #[case::send(r#"{"args": ["send", "--pane", "4", "--enter", "x", "--boot", "old"]}"#)]
     #[case::input(r#"{"args": ["input", "--pane", "4", "-", "--boot", "old"], "stdin": "{\"paste\": \"x\"}"}"#)]
     #[case::paste_file(r#"{"args": ["paste-file", "--pane", "4", "--boot", "old"], "stdin": "a picture"}"#)]
+    #[case::paste_undo(r#"{"args": ["paste-file", "--undo", "--pane", "4", "/s/a.png", "--boot", "old"]}"#)]
     fn a_boot_from_an_earlier_run_gives_status_4_and_the_next_line_runs_without_it(#[case] line: &str) {
         refused_by_a_later_run(line);
     }
@@ -729,6 +736,7 @@ mod streams {
     #[case::paste_file(
         r#"{"args": ["paste-file", "--pane", "4", "--name", "x.png", "--json", "--boot", "old"], "stdin": "a picture"}"#
     )]
+    #[case::paste_undo(r#"{"args": ["paste-file", "--undo", "--pane", "4", "/s/a.png", "--json", "--boot", "old"]}"#)]
     fn a_boot_for_a_server_that_would_ignore_it_never_sends_the_request(#[case] line: &str) {
         never_sent_without_boot(line);
     }

@@ -72,6 +72,17 @@ impl Typing {
         }
     }
 
+    pub(crate) fn files(&self) -> &[u64] {
+        &self.files
+    }
+
+    pub(crate) fn unfile(&mut self, id: u64) {
+        self.files.retain(|file| *file != id);
+        if self.files.is_empty() {
+            self.clear();
+        }
+    }
+
     pub(crate) fn only_files(&self, ids: &[u64]) -> bool {
         !self.files.is_empty() && self.files.iter().all(|id| ids.contains(id))
     }

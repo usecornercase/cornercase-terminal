@@ -126,7 +126,12 @@ fn a_bot_cannot_type_into_a_shell_pane() {
     assert!(sent.contains(&format!("pane {shell} runs none")), "{sent}");
     b.closed(press_keys(shell, &["enter"]));
     b.closed(input(shell));
-    b.refused(Command::PasteFile(wire::PasteFile { pane: Some(shell), name: "a.txt".into(), data: String::new() }));
+    b.refused(Command::PasteFile(wire::PasteFile {
+        pane: Some(shell),
+        name: "a.txt".into(),
+        data: String::new(),
+        undo: None,
+    }));
     let todo = wire::TodoSend { id: 1, pane: Some(shell), tab: None, force: false };
     b.refused(Command::TodoSend(todo));
     b.refused(new_tab(Some("echo x")));
@@ -194,7 +199,12 @@ fn a_bot_cannot_answer_a_waiting_agent_even_with_force() {
         &asks,
     );
     b.refused_for(
-        Command::PasteFile(wire::PasteFile { pane: Some(agent), name: "a.txt".into(), data: "eA==".into() }),
+        Command::PasteFile(wire::PasteFile {
+            pane: Some(agent),
+            name: "a.txt".into(),
+            data: "eA==".into(),
+            undo: None,
+        }),
         &asks,
     );
 
@@ -316,7 +326,12 @@ fn a_bots_pasted_file_is_checked_again_when_it_is_stored() {
     ask(
         &mut b.app,
         None,
-        Command::PasteFile(wire::PasteFile { pane: Some(agent), name: "a.txt".into(), data: "eA==".into() }),
+        Command::PasteFile(wire::PasteFile {
+            pane: Some(agent),
+            name: "a.txt".into(),
+            data: "eA==".into(),
+            undo: None,
+        }),
     );
     b.gone_from_front();
 

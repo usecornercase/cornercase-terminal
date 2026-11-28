@@ -379,11 +379,16 @@ pub(crate) struct PasteFile {
     pub(crate) pane: Option<u64>,
     pub(crate) name: String,
     pub(crate) data: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) undo: Option<String>,
 }
 
 impl PasteFile {
     pub(super) fn fields(&self, fields: &mut Fields) {
-        fields.maybe("pane", self.pane).add("data_bytes", self.data.len());
+        fields
+            .maybe("pane", self.pane)
+            .add("data_bytes", self.data.len())
+            .maybe("undo", self.undo.is_some().then_some(true));
     }
 }
 
@@ -394,6 +399,28 @@ pub(crate) struct Pasted {
     pub(crate) path: String,
     pub(crate) bytes: u64,
     pub(crate) paste: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Stays {
+    Unknown,
+    NotDraft,
+    Typed,
+    NotLast,
+    NotAlone,
+    NotShown,
+    #[serde(other)]
+    Other,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Unpasted {
+    pub(crate) pane: u64,
+    pub(crate) path: String,
+    pub(crate) removed: bool,
+    pub(crate) why: Option<Stays>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
