@@ -2,6 +2,11 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.10
+
+- **Take a pasted file back.** `cornercase paste-file --undo --pane 12 <path>` removes a file you pasted with `paste-file` from the agent's input and deletes its copy, as long as it is still what the pane has waiting to be sent: the last file pasted there, with nothing typed since. In Claude Code it removes the `[Image #1]`; in another program it erases the path when it is the only pasted file there. If someone typed, the text was already sent or another file came after it, nothing is touched and it says why.
+- **For programs**: `undo` in the `paste-file` request, its answer `pane`, `path`, `removed` and `why`, and the feature `paste-undo` in `cornercase contract`.
+
 ## 0.14.9
 
 - **Attach a file and send its text in one go.** A program that pastes a file into an agent with `cornercase paste-file` can now send the text that goes with it right away: `paste-file --json` gives a `paste` number, and `cornercase send --after-paste <number>` no longer waits a minute for that paste as if a person were typing. It still waits when someone typed in the pane before or after the paste, and it is still refused when the agent waits for an answer or shows a dialog, so there is no need for `--force`.
