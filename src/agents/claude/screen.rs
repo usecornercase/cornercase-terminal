@@ -30,14 +30,19 @@ pub(in crate::agents) fn draft(lines: &[(String, String)]) -> Option<bool> {
     Some(typed)
 }
 
-pub(in crate::agents) fn pasted(lines: &[(String, String)], at: (usize, usize), typed: &str) -> Option<usize> {
+pub(in crate::agents) fn pasted(
+    lines: &[(String, String)],
+    at: (usize, usize),
+    typed: &str,
+    files: usize,
+) -> Option<usize> {
     let (row, blanks) = at;
     let shown = shown_until(lines, row)?;
     if blanks > 1 {
         return None;
     }
     if attachment(&shown) {
-        return Some(1 + blanks);
+        return (attachments(&shown) == files).then_some(1 + blanks);
     }
     let path = without_whitespace(typed);
     (!path.is_empty() && shown.ends_with(&path)).then(|| typed.trim_end().chars().count() + blanks)
@@ -63,6 +68,14 @@ fn attachment(shown: &str) -> bool {
     let Some(rest) = shown.strip_suffix(']') else { return false };
     let number = rest.trim_end_matches(|c: char| c.is_ascii_digit());
     number.len() < rest.len() && number.ends_with(ATTACHMENT)
+}
+
+fn attachments(shown: &str) -> usize {
+    let numbered = |rest: &str| {
+        let digits = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        digits > 0 && rest[digits..].starts_with(']')
+    };
+    shown.match_indices(ATTACHMENT).filter(|(at, _)| numbered(&shown[at + ATTACHMENT.len()..])).count()
 }
 
 pub(in crate::agents) fn bypass_consent(screen: &str) -> bool {

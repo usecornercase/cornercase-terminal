@@ -405,13 +405,13 @@ impl Term {
         self.typing.unfile(id);
     }
 
-    pub(crate) fn pasted_keys(&mut self, typed: &str) -> Erase {
+    pub(crate) fn pasted_keys(&mut self, typed: &str, files: usize) -> Erase {
         let Some((agent, screen)) = self.seen_agent_screen() else { return Erase::Unread };
         if agent.input_box(|| screen).is_none() {
             return Erase::Unread;
         }
         let Ok(snapshot) = self.emulator.active_snapshot() else { return Erase::NotShown };
-        let keys = snapshot.end_of_input().and_then(|at| agent.pasted(&snapshot.lit_lines(), at, typed));
+        let keys = snapshot.end_of_input().and_then(|at| agent.pasted(&snapshot.lit_lines(), at, typed, files));
         keys.map_or(Erase::NotShown, Erase::Keys)
     }
 

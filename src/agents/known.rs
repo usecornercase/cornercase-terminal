@@ -305,9 +305,15 @@ impl Known {
         }
     }
 
-    pub(crate) fn pasted(self, lines: &[(String, String)], at: (usize, usize), typed: &str) -> Option<usize> {
+    pub(crate) fn pasted(
+        self,
+        lines: &[(String, String)],
+        at: (usize, usize),
+        typed: &str,
+        files: usize,
+    ) -> Option<usize> {
         match self {
-            Self::Claude => claude::screen::pasted(lines, at, typed),
+            Self::Claude => claude::screen::pasted(lines, at, typed, files),
             Self::Codex | Self::Gemini | Self::Opencode | Self::Grok | Self::Cursor | Self::Copilot | Self::Vibe => {
                 None
             }
