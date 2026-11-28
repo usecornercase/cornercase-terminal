@@ -152,6 +152,26 @@ fn the_folder_goes_when_its_pane_closes() {
 }
 
 #[test]
+fn an_old_folder_stays_while_its_pane_is_open() {
+    let (mut app, rx) = app();
+    let temp = keeping(&mut app);
+    let hidden = hidden_tab(&mut app);
+    let paste = |app: &mut App, name: &str| {
+        let reply = asked(app, &rx, "paste-file", &json!({"pane": hidden, "name": name, "data": encoded(b"x")}))
+            .expect("pasted");
+        PathBuf::from(reply["path"].as_str().expect("path"))
+    };
+    let first = paste(&mut app, "a.txt");
+    let folder = first.parent().expect("its folder").to_path_buf();
+    let long_ago = SystemTime::now() - crate::files::pasted::KEEP_FOR - Duration::from_hours(1);
+    std::fs::File::open(&folder).expect("the folder").set_modified(long_ago).expect("an old time");
+
+    paste(&mut app, "b.txt");
+
+    assert!(first.exists(), "{:?}", folders(&temp));
+}
+
+#[test]
 fn nothing_is_pasted_for_a_client_that_left() {
     let (mut app, rx) = app();
     let temp = keeping(&mut app);
