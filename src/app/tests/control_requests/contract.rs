@@ -147,6 +147,10 @@ mod opting_in {
         r#"{"contract":1,"command":"notify","args":{"text":"hi","free_builds":false}}"#,
         "args.free_builds"
     )]
+    #[case::no_pastes_where_nothing_is_sent(
+        r#"{"contract":1,"command":"notify","args":{"text":"hi","after_paste":[]}}"#,
+        "args.after_paste"
+    )]
     fn an_unknown_field_is_refused_and_does_nothing(#[case] text: &str, #[case] field: &str) {
         let (mut app, _rx) = app();
 
@@ -256,6 +260,7 @@ mod opting_in {
     #[case::a_mark_that_is_not_only_seen(
         r#"{"contract":1,"command":"mark","args":{"pane":999,"tab":null,"reviewed":false,"seen":false}}"#
     )]
+    #[case::a_send_after_no_paste(r#"{"contract":1,"command":"send","args":{"pane":999,"text":"x","after_paste":[]}}"#)]
     #[case::not_freeing_builds_when_merged(
         r#"{"contract":1,"command":"flow-close-when-merged","args":{"workspace":9999,"off":false,"free_builds":false}}"#
     )]

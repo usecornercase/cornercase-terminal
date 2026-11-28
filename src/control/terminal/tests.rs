@@ -204,11 +204,11 @@ fn a_paste_file_request_logs_its_size_but_never_its_name_or_bytes() {
 }
 
 #[test]
-fn a_pasted_answer_holds_the_pane_the_path_and_the_size() {
-    let pasted = Pasted { pane: 12, path: "/s/pasted/a/shot.png".into(), bytes: 5 };
+fn a_pasted_answer_holds_the_pane_the_path_the_size_and_the_paste() {
+    let pasted = Pasted { pane: 12, path: "/s/pasted/a/shot.png".into(), bytes: 5, paste: 7 };
 
     assert_eq!(
         serde_json::to_value(&pasted).expect("json"),
-        json!({"pane": 12, "path": "/s/pasted/a/shot.png", "bytes": 5})
+        json!({"pane": 12, "path": "/s/pasted/a/shot.png", "bytes": 5, "paste": 7})
     );
 }

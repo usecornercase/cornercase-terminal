@@ -127,6 +127,14 @@ fn note_typed(term: &mut Term, events: &[InputEvent]) {
 }
 
 fn type_into(term: &mut Term, pane: u64, input: &Input, sending: bool) -> Handled {
+    let sent = written(term, pane, input, sending)?;
+    if sent.typed {
+        note_typed(term, &input.events);
+    }
+    Ok(Some(json(&Sent { pane, bytes: sent.bytes.len(), skipped: sent.skipped })))
+}
+
+fn written(term: &mut Term, pane: u64, input: &Input, sending: bool) -> Result<Encoded, Refusal> {
     let dims = fits(term, pane, input.size)?;
     if input.events.is_empty() {
         return Err(malformed("no events given"));
@@ -146,9 +154,8 @@ fn type_into(term: &mut Term, pane: u64, input: &Input, sending: bool) -> Handle
     }
     if sent.typed {
         term.emulator.scroll_to_bottom();
-        note_typed(term, &input.events);
     }
-    Ok(Some(json(&Sent { pane, bytes: sent.bytes.len(), skipped: sent.skipped })))
+    Ok(sent)
 }
 
 impl App {
@@ -198,7 +205,7 @@ impl App {
         };
         let allowed = self.bot_still_writes(pending.client, pending.key, pane);
         let reply = stored.and_then(|stored| match allowed {
-            Ok(()) => self.paste_stored(pane, stored),
+            Ok(()) => self.paste_stored(pane, key, stored),
             Err(refusal) => {
                 self.drop_pasted(vec![stored.dir]);
                 Err(refusal)
@@ -207,18 +214,19 @@ impl App {
         self.refuse_or_answer(pending.client, reply);
     }
 
-    fn paste_stored(&mut self, pane: u64, stored: Stored) -> Result<serde_json::Value, Refusal> {
+    fn paste_stored(&mut self, pane: u64, paste: u64, stored: Stored) -> Result<serde_json::Value, Refusal> {
         let path = stored.path.to_string_lossy().into_owned();
         let text = format!("{} ", agents::quote(&path));
         let input = Input { pane: Some(pane), events: vec![InputEvent::Paste(text)], ..Input::default() };
         let sending = self.sending(pane);
-        let typed = self.pane_mut(pane).and_then(|term| type_into(term, pane, &input, sending));
+        let typed =
+            self.pane_mut(pane).and_then(|term| written(term, pane, &input, sending).map(|_| term.typed_file(paste)));
         if let Err(refusal) = typed {
             self.drop_pasted(vec![stored.dir]);
             return Err(refusal);
         }
         self.clients.pasted.keep(pane, stored.dir);
-        Ok(json(&Pasted { pane, path, bytes: stored.bytes }))
+        Ok(json(&Pasted { pane, path, bytes: stored.bytes, paste }))
     }
 
     fn popup_input(&mut self, input: &Input) -> Handled {

@@ -57,6 +57,11 @@ mod describing {
     }
 
     #[test]
+    fn a_send_after_its_own_paste_is_a_feature() {
+        assert!(FEATURES.contains(&"paste-then-send"));
+    }
+
+    #[test]
     fn cli_endpoint_is_a_feature() {
         assert!(FEATURES.contains(&"cli-endpoint"));
     }

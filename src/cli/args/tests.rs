@@ -2,7 +2,7 @@ use clap::Parser as _;
 use rstest::rstest;
 
 use crate::cli::Cli;
-use crate::cli::args::{Command, PluginAction};
+use crate::cli::args::{Command, Control, PluginAction};
 
 fn parsed(args: &[&str]) -> Result<Cli, clap::Error> {
     Cli::try_parse_from(std::iter::once("cornercase").chain(args.iter().copied()))
@@ -57,6 +57,7 @@ mod boot {
     #[case::send_to_a_pane(&["send", "--pane", "4", "--enter", "x"])]
     #[case::send_to_a_tab_and_wait(&["send", "--tab", "4", "--enter", "--wait", "--until", "turn-over", "--timeout", "60", "x"])]
     #[case::send_standard_input(&["send", "--pane", "4", "--force", "--json", "-"])]
+    #[case::send_after_pastes(&["send", "--pane", "4", "--after-paste", "7", "--after-paste", "8", "--enter", "x"])]
     #[case::input_into_a_pane(&["input", "--pane", "4", r#"{"paste": "x"}"#])]
     #[case::input_from_standard_input(&["input", "--pane", "4", "--json", "-"])]
     #[case::input_into_a_popup(&["input", "--popup", "--pane", "4", r#"{"key": {"code": "enter"}}"#])]
@@ -349,4 +350,13 @@ mod boot {
 #[case::claim_and_no_claim(&["view-set", "--view", "7", "--claim", "--no-claim"])]
 fn a_mark_or_a_claim_cannot_say_both(#[case] args: &[&str]) {
     assert!(parsed(args).is_err());
+}
+
+#[test]
+fn a_send_names_each_paste_it_follows() {
+    let cli =
+        parsed(&["send", "--pane", "4", "--after-paste", "7", "--after-paste", "8", "--enter", "hi"]).expect("parse");
+    let Some(Command::Control(Control::Send(send))) = cli.command else { panic!("not a send") };
+    assert_eq!(send.after_paste, [7, 8]);
+    assert!(parsed(&["send", "--pane", "4", "--after-paste", "x", "hi"]).is_err());
 }

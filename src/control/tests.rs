@@ -688,6 +688,18 @@ fn a_start_names_the_boot_of_its_machine_only_when_it_has_one(#[case] without: C
     assert!(!with.fields().iter().any(|(key, _)| *key == "machine_boot"), "{:?}", with.fields());
 }
 
+#[test]
+fn a_send_names_the_pastes_it_follows_only_when_it_has_some() {
+    let plain = Command::Send(SendText { pane: Some(4), text: Some("hi".into()), ..SendText::default() });
+    let after = Command::Send(SendText { pane: Some(4), after_paste: vec![7, 8], ..SendText::default() });
+    let sent = |command: &Command| serde_json::to_value(command).expect("json");
+
+    assert_eq!(sent(&plain)["args"].get("after_paste"), None);
+    assert_eq!(serde_json::from_value::<Command>(sent(&after)).expect("read back"), after);
+    assert!(after.fields().contains(&("after_paste", "7,8".to_string())), "{:?}", after.fields());
+    assert!(!plain.fields().iter().any(|(key, _)| *key == "after_paste"), "{:?}", plain.fields());
+}
+
 mod events_v1;
 
 mod answers {

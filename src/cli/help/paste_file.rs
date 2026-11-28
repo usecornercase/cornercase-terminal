@@ -8,7 +8,11 @@ FILE is read here, up to 32 MB; without it, or with -, standard input is, and an
 there is --name, else FILE's name, cleaned to letters, digits and . _ + - so the path needs no quoting; a name \
 without an extension gets an image's own (png, jpg, gif, webp, bmp, ico), told by its first bytes. Each file gets \
 a folder of its own in pasted/, next to the server's session.json: it is removed when the pane closes, and what an \
-earlier server left there after 7 days. Prints the path; --json prints the pane, the path and the file's bytes.
+earlier server left there after 7 days. Prints the path; --json prints the pane, the path, the file's bytes and \
+`paste`, a number.
+
+The pane then counts as having a draft, so a `send` waits for it as for a person's. Pass that `paste` to \
+`send --after-paste` to send the text that goes with the file: once per file when you pasted several.
 
 Like `input`, it pastes whatever the program in the pane is doing: a dialog or a question there gets the path too.
 
@@ -20,4 +24,6 @@ Examples:
   cornercase --remote devbox paste-file --pane 12 ~/Desktop/shot.png
   cornercase --remote devbox paste-file --pane 12 ~/Desktop/shot.png --boot 4242-1700000000
   pngpaste - | cornercase --remote devbox paste-file --pane 12
-  wl-paste --type image/png | cornercase --remote devbox paste-file --pane 12 --name error.png";
+  wl-paste --type image/png | cornercase --remote devbox paste-file --pane 12 --name error.png
+  id=$(cornercase paste-file --pane 12 shot.png --json | jq .paste)
+  cornercase send --pane 12 --after-paste \"$id\" --enter 'what is this?'";

@@ -2,6 +2,11 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.9
+
+- **Attach a file and send its text in one go.** A program that pastes a file into an agent with `cornercase paste-file` can now send the text that goes with it right away: `paste-file --json` gives a `paste` number, and `cornercase send --after-paste <number>` no longer waits a minute for that paste as if a person were typing. It still waits when someone typed in the pane before or after the paste, and it is still refused when the agent waits for an answer or shows a dialog, so there is no need for `--force`.
+- **For programs**: `paste` in `paste-file`'s answer, `after_paste` in `send` (repeat `--after-paste` for several files), and the feature `paste-then-send` in `cornercase contract`.
+
 ## 0.14.8
 
 - **See since when an agent has its status.** `cornercase status --json` gives each pane with an agent's status a `since`, the time it took it (`"since": "2026-11-28T10:46:03.123Z"`), which only moves when the status changes. A phone app, a board or a script can show "waiting for 12 min" as soon as it connects, without having followed `cornercase events` from the start. `status --follow`, `watch` and `view` lines carry it, and `status --panes` has it as its last column (`-` where there is no status). After cornercase restarts, the times start from when it saw each agent again.

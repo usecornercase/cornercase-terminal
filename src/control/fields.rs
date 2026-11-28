@@ -329,6 +329,7 @@ impl SendText {
         fields.add("bytes", self.text.as_ref().map_or(0, String::len)).add("enter", self.enter);
         fields.add("wait", self.wait).maybe("until", self.wait.then(|| self.until.name()));
         fields.maybe("timeout", self.timeout).add("force", self.force);
+        fields.maybe("after_paste", (!self.after_paste.is_empty()).then(|| listed(&self.after_paste)));
     }
 }
 

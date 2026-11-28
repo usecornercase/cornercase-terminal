@@ -167,6 +167,28 @@ fn the_enter_of_a_send_ends_the_draft_it_took_with_it() {
     assert!(!bar.draft(), "the Enter took the line");
 }
 
+#[rstest]
+#[case::its_paste(&[7], 0)]
+#[case::another_paste(&[8], 1)]
+#[case::none(&[], 1)]
+fn a_send_that_names_the_panes_pasted_file_is_not_held(#[case] after: &[u64], #[case] held: usize) {
+    let mut bar = Bar::new();
+    let term = bar.app.projects.pane_by_mut(bar.pane).expect("the pane");
+    term.typing.clear();
+    term.typed_file(7);
+    let send = wire::SendText {
+        pane: Some(bar.pane),
+        text: Some("what is this?".into()),
+        after_paste: after.to_vec(),
+        ..wire::SendText::default()
+    };
+
+    ask(&mut bar.app, None, Command::Send(send));
+
+    let answers = bar.app.take_answers();
+    assert_eq!((answers.len(), bar.app.held_sends(bar.pane)), (1 - held, held), "{answers:?}");
+}
+
 #[test]
 fn wait_turn_only_says_the_person_saw_it() {
     let mut bar = Bar::new();

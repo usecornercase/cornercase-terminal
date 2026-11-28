@@ -12,11 +12,11 @@ use super::*;
 use crate::app::files_panel::FilesEvent;
 use crate::project::Hierarchy;
 
-fn encoded(bytes: &[u8]) -> String {
+pub(super) fn encoded(bytes: &[u8]) -> String {
     STANDARD.encode(bytes)
 }
 
-fn keeping(app: &mut App) -> TempDir {
+pub(super) fn keeping(app: &mut App) -> TempDir {
     let temp = TempDir::new();
     app.set_pasted_dir(&temp.path().join("pasted"));
     temp

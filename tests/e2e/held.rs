@@ -154,3 +154,44 @@ fn held_from_names_the_pane_that_sent_it_even_once_that_pane_closed() {
     session.says(&["held", "--pane", &pane, "--send-now"]);
     Session::output(send);
 }
+
+fn pasted_file(session: &Session, pane: &str) -> String {
+    let file = session.dir.join("shot.png");
+    std::fs::write(&file, b"png").expect("write the file");
+    let pasted = parsed(&session.says(&["paste-file", "--pane", pane, &file.display().to_string(), "--json"]));
+    pasted["paste"].as_u64().expect("the paste's id").to_string()
+}
+
+#[test]
+fn a_send_that_names_its_pasted_file_goes_out_at_once() {
+    let session = Session::new();
+    let pane = shell_pane(&session);
+    let paste = pasted_file(&session, &pane);
+
+    let out = session.cli(&[
+        "send",
+        "--pane",
+        &pane,
+        "--after-paste",
+        &paste,
+        "--enter",
+        "--timeout",
+        "10",
+        "; echo joined-\"\"line",
+    ]);
+
+    assert!(out.status.success(), "{out:?}");
+    wait_until("the shell runs the line", || session.says(&["read", "--pane", &pane]).contains("joined-line"));
+}
+
+#[test]
+fn a_person_typing_after_the_paste_still_holds_that_send() {
+    let session = Session::new();
+    let pane = shell_pane(&session);
+    let paste = pasted_file(&session, &pane);
+    session.says(&["input", "--pane", &pane, r#"{"text": "x"}"#]);
+
+    let out = session.cli(&["send", "--pane", &pane, "--after-paste", &paste, "--enter", "--timeout", "1", "late"]);
+
+    assert!(refused(&out, 1, "has a draft"), "{out:?}");
+}
