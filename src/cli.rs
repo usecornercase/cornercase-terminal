@@ -410,6 +410,9 @@ fn run_split(split: &args::SplitArgs) -> Result<()> {
 }
 
 fn run_send(send: args::SendArgs) -> Result<()> {
+    if !send.after_paste.is_empty() {
+        client::use_paste_then_send()?;
+    }
     let text = send.text.map(|text| if text == "-" { stdin() } else { Ok(text) }).transpose()?;
     let Target { pane, tab, .. } = send.target;
     let request = control::SendText {
@@ -421,6 +424,7 @@ fn run_send(send: args::SendArgs) -> Result<()> {
         until: send.until.map_or(Until::Stops, Until::from),
         timeout: send.timeout,
         force: send.force,
+        after_paste: send.after_paste,
     };
     let value = ask("send", control::Command::Send(request))?;
     if !send.print.json {

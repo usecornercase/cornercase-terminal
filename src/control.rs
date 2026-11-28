@@ -800,6 +800,8 @@ pub(crate) struct SendText {
     pub(crate) until: Until,
     pub(crate) timeout: Option<f64>,
     pub(crate) force: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) after_paste: Vec<u64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

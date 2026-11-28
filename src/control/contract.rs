@@ -123,6 +123,7 @@ pub(crate) const FEATURES: &[&str] = &[
     "last-message-events",
     "cli-tls",
     "status-since",
+    "paste-then-send",
 ];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

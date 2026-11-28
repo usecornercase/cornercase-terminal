@@ -4,10 +4,11 @@ use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
 pub(crate) const DRAFT_FOR: Duration = Duration::from_secs(60);
 
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(crate) struct Typing {
     pub(crate) at: Option<Instant>,
     draft: Option<Draft>,
+    files: Vec<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,6 +22,7 @@ impl Typing {
             return;
         }
         self.at = Some(now);
+        self.files.clear();
         let held = key.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT | KeyModifiers::SUPER);
         match key.code {
             KeyCode::Enter if !key.modifiers.intersects(KeyModifiers::SHIFT | KeyModifiers::ALT) => self.clear(),
@@ -33,6 +35,7 @@ impl Typing {
 
     pub(crate) fn text(&mut self, text: &str, pid: Option<i32>, now: Instant) {
         self.at = Some(now);
+        self.files.clear();
         if !text.is_empty() {
             self.draft = Some(Draft { pid });
         }
@@ -45,6 +48,22 @@ impl Typing {
         } else {
             self.text(text, pid, now);
         }
+    }
+
+    pub(crate) fn file(&mut self, id: u64, pid: Option<i32>, now: Instant) {
+        let live = self.draft(pid, now);
+        if !live {
+            self.files.clear();
+        }
+        if !live || !self.files.is_empty() {
+            self.files.push(id);
+        }
+        self.at = Some(now);
+        self.draft = Some(Draft { pid });
+    }
+
+    pub(crate) fn only_files(&self, ids: &[u64]) -> bool {
+        !self.files.is_empty() && self.files.iter().all(|id| ids.contains(id))
     }
 
     pub(crate) fn draft(&self, pid: Option<i32>, now: Instant) -> bool {
@@ -61,6 +80,7 @@ impl Typing {
 
     pub(crate) fn clear(&mut self) {
         self.draft = None;
+        self.files.clear();
     }
 }
 

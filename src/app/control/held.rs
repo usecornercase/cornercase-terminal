@@ -19,6 +19,7 @@ pub(in crate::app) struct Held {
     pub(super) force: bool,
     pub(super) pressed: bool,
     pub(super) bot: Option<super::Starter>,
+    pub(super) after: Vec<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -167,6 +168,18 @@ impl App {
         }
     }
 
+    fn ahead(&self, pane: u64, held: &Held, now: Instant) -> bool {
+        held.force || self.projects.pane_by(pane).is_some_and(|term| term.draft_of(&held.after, now))
+    }
+
+    pub(super) fn stopped(&self, pane: u64, held: &Held, now: Instant) -> Option<Why> {
+        if self.ahead(pane, held, now) { self.sending(pane).then_some(Why::Earlier) } else { self.blocked(pane, now) }
+    }
+
+    pub(super) fn holds(&self, pane: u64, held: &Held, now: Instant) -> bool {
+        self.stopped(pane, held, now).is_some() || (!self.ahead(pane, held, now) && self.held_sends(pane) > 0)
+    }
+
     pub(super) fn holding_back(&self, pane: u64, now: Instant) -> Option<Why> {
         self.blocked(pane, now).or_else(|| (self.held_sends(pane) > 0).then_some(Why::Earlier))
     }
@@ -176,7 +189,11 @@ impl App {
     }
 
     pub(super) fn hold(&mut self, client: u64, pane: u64, waits: Waits, now: Instant) -> Option<serde_json::Value> {
-        let why = self.holding_back(pane, now).map_or("earlier", Why::name);
+        let why = match &waits.stage {
+            Stage::Held(held) => self.stopped(pane, held, now),
+            _ => None,
+        };
+        let why = why.map_or("earlier", Why::name);
         log::info!("control", "send held", pane = pane, why = why, waiting = self.held_sends(pane) + 1);
         let key = self.clients.requests.key();
         self.clients.requests.push(client, key, waits);
@@ -209,8 +226,8 @@ impl App {
             };
             let pane = pending.done.ids.pane.unwrap_or_default();
             let gone = self.projects.pane_by(pane).is_none();
-            let blocked = if held.force { self.sending(pane).then_some(Why::Earlier) } else { self.blocked(pane, now) };
-            if (!held.force && !seen.insert(pane)) || (blocked.is_some() && !gone) {
+            let blocked = self.stopped(pane, held, now);
+            if (!self.ahead(pane, held, now) && !seen.insert(pane)) || (blocked.is_some() && !gone) {
                 i += 1;
                 continue;
             }

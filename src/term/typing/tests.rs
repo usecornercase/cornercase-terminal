@@ -92,3 +92,66 @@ mod a_draft {
         assert_eq!(typing.draft(PID, now), draft);
     }
 }
+
+mod a_pasted_file {
+    use super::*;
+
+    fn pasted(ids: &[u64], now: Instant) -> Typing {
+        let mut typing = Typing::default();
+        for id in ids {
+            typing.file(*id, PID, now);
+        }
+        typing
+    }
+
+    #[test]
+    fn makes_a_draft_only_its_own_send_passes() {
+        let now = Instant::now();
+        let typing = pasted(&[7], now);
+        assert!(typing.draft(PID, now));
+        assert!(typing.only_files(&[7]));
+        assert!(!typing.only_files(&[8]));
+        assert!(!typing.only_files(&[]));
+    }
+
+    #[test]
+    fn needs_every_file_of_the_line() {
+        let typing = pasted(&[7, 8], Instant::now());
+        assert!(typing.only_files(&[7, 8]));
+        assert!(!typing.only_files(&[8]));
+        assert!(!typing.only_files(&[7]));
+    }
+
+    #[rstest]
+    #[case::character(|t: &mut Typing, now| t.key(press(KeyCode::Char('x'), KeyModifiers::NONE), PID, now))]
+    #[case::arrow(|t: &mut Typing, now| t.key(press(KeyCode::Left, KeyModifiers::NONE), PID, now))]
+    #[case::text(|t: &mut Typing, now| t.text("x", PID, now))]
+    #[case::paste(|t: &mut Typing, now| t.paste("a note", PID, now))]
+    #[case::enter(|t: &mut Typing, now| t.key(press(KeyCode::Enter, KeyModifiers::NONE), PID, now))]
+    fn stops_being_the_clients_once_a_person_types(#[case] typed: fn(&mut Typing, Instant)) {
+        let now = Instant::now();
+        let mut typing = pasted(&[7], now);
+        typed(&mut typing, now);
+        assert!(!typing.only_files(&[7]));
+    }
+
+    #[test]
+    fn over_a_persons_draft_stays_theirs() {
+        let now = Instant::now();
+        let mut typing = typed("fix", now);
+        typing.file(7, PID, now);
+        assert!(!typing.only_files(&[7]));
+        assert!(typing.draft(PID, now));
+    }
+
+    #[rstest]
+    #[case::lapsed(PID, DRAFT_FOR)]
+    #[case::another_program(Some(7), Duration::ZERO)]
+    fn after_a_draft_that_ended_starts_again(#[case] pid: Option<i32>, #[case] later: Duration) {
+        let now = Instant::now();
+        let mut typing = pasted(&[7], now);
+        typing.file(8, pid, now + later);
+        assert!(typing.only_files(&[8]));
+        assert!(!typing.only_files(&[7]));
+    }
+}

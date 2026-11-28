@@ -393,6 +393,7 @@ pub(crate) struct Pasted {
     pub(crate) pane: u64,
     pub(crate) path: String,
     pub(crate) bytes: u64,
+    pub(crate) paste: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

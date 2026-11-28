@@ -79,8 +79,9 @@ impl App {
             force: send.force,
             pressed: false,
             bot: asker.bot,
+            after: send.after_paste,
         };
-        if (!send.force && self.holding_back(pane, now).is_some()) || (send.force && self.sending(pane)) {
+        if self.holds(pane, &held, now) {
             let waits = Waits { done: pane_ids(pane), stage: Stage::Held(Box::new(held)), timeout };
             return Ok(self.hold(client, pane, waits, now));
         }

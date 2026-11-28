@@ -377,8 +377,17 @@ impl Term {
         self.typing.paste(text, pid, Instant::now());
     }
 
+    pub(crate) fn typed_file(&mut self, id: u64) {
+        let pid = self.foreground_pid();
+        self.typing.file(id, pid, Instant::now());
+    }
+
     pub(crate) fn draft(&self, now: Instant) -> bool {
         self.typing.drafting() && self.typing.draft(self.foreground_pid(), now)
+    }
+
+    pub(crate) fn draft_of(&self, files: &[u64], now: Instant) -> bool {
+        self.draft(now) && self.typing.only_files(files)
     }
 
     pub(crate) fn entered(&mut self, now: Instant) {

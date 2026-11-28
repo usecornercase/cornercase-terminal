@@ -379,6 +379,12 @@ mod streams {
         "\"command\":\"mark\"",
         "only the done mark"
     )]
+    #[case::a_send_after_a_paste(
+        r#"{"args": ["send", "--pane", "4", "--after-paste", "7", "hi"]}"#,
+        "paste-then-send",
+        "\"command\":\"send\"",
+        "follow a pasted file"
+    )]
     fn a_flag_an_older_server_would_ignore_is_refused_up_front(
         #[case] line: &str,
         #[case] feature: &str,

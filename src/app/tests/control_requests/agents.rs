@@ -192,10 +192,7 @@ pub(super) fn in_status(app: &mut App, id: u64) -> wire::PaneInfo {
 #[test]
 fn send_refuses_an_agent_showing_a_panel_and_says_when_a_forced_prompt_was_not_taken() {
     let mut agent = Agent::new();
-    let id = agent.start(None);
-    agent.until("its input box is seen", |a| pane(a, id).input_seen.is_some());
-    done(now(&mut agent.app, None, press_keys(id, &["p", "a", "n", "e", "l", "enter"])));
-    agent.until("the panel shows", |a| pane_screen(a, id).contains("Shell details"));
+    let id = showing_a_panel(&mut agent);
 
     let shown = in_status(&mut agent.app, id).dialog;
     let refused = error(now(&mut agent.app, None, send_text(id, "next step", true, false)));
@@ -214,6 +211,41 @@ fn send_refuses_an_agent_showing_a_panel_and_says_when_a_forced_prompt_was_not_t
     assert_eq!((shown, in_status(&mut agent.app, id).dialog), (true, false));
     assert!(refused.contains("shows a dialog, a panel or its shell mode"), "{refused}");
     assert!(unconfirmed.starts_with("not confirmed: the prompt may not have been submitted"), "{unconfirmed}");
+}
+
+fn showing_a_panel(agent: &mut Agent) -> u64 {
+    let id = agent.start(None);
+    agent.until("its input box is seen", |a| pane(a, id).input_seen.is_some());
+    done(now(&mut agent.app, None, press_keys(id, &["p", "a", "n", "e", "l", "enter"])));
+    agent.until("the panel shows", |a| pane_screen(a, id).contains("Shell details"));
+    id
+}
+
+fn asking(agent: &mut Agent) -> u64 {
+    let id = agent.start(Some("please ask"));
+    agent.finish();
+    agent.refreshing("the agent asks", |a| pane(a, id).agent.status() == Some(activity::Status::Waiting));
+    id
+}
+
+#[rstest::rstest]
+#[case::a_panel(showing_a_panel, "shows a dialog, a panel or its shell mode")]
+#[case::a_waiting_agent(asking, "waiting for an answer")]
+fn a_send_after_a_paste_is_still_refused(#[case] shown: fn(&mut Agent) -> u64, #[case] refusal: &str) {
+    let mut agent = Agent::new();
+    let id = shown(&mut agent);
+    agent.app.projects.pane_by_mut(id).expect("the pane").typed_file(7);
+    let send = wire::SendText {
+        pane: Some(id),
+        text: Some("next step".into()),
+        enter: true,
+        after_paste: vec![7],
+        ..wire::SendText::default()
+    };
+
+    let message = error(now(&mut agent.app, None, Command::Send(send)));
+
+    assert!(message.contains(refusal), "{message}");
 }
 
 #[test]
@@ -294,9 +326,7 @@ fn events_tell_each_change_of_what_the_agent_does() {
 #[test]
 fn send_refuses_an_agent_waiting_for_an_answer() {
     let mut agent = Agent::new();
-    let id = agent.start(Some("please ask"));
-    agent.finish();
-    agent.refreshing("the agent asks", |a| pane(a, id).agent.status() == Some(activity::Status::Waiting));
+    let id = asking(&mut agent);
 
     let message = error(now(&mut agent.app, None, send_text(id, "yes", true, false)));
 

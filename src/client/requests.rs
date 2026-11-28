@@ -272,6 +272,10 @@ pub(crate) fn use_mark_seen() -> Result<()> {
     require("mark-seen", "cannot take only the done mark off: it would mark the agent as pending review")
 }
 
+pub(crate) fn use_paste_then_send() -> Result<()> {
+    require("paste-then-send", "cannot let a send follow a pasted file: it would hold it as for a person's draft")
+}
+
 pub(crate) fn use_accounts() -> Result<()> {
     require("accounts", "has no account profiles")
 }

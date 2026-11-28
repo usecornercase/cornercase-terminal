@@ -569,6 +569,13 @@ pub(crate) struct SendArgs {
                 feedback survey"
     )]
     pub(crate) force: bool,
+    #[arg(
+        long,
+        value_name = "ID",
+        help = "The `paste` of a file you pasted there with `paste-file --json`: the text does not wait for that paste \
+                as for a person's draft; repeat it for each file"
+    )]
+    pub(crate) after_paste: Vec<u64>,
     #[command(flatten)]
     pub(crate) print: Print,
     #[command(flatten)]
