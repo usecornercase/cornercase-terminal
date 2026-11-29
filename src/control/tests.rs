@@ -712,6 +712,23 @@ fn a_paste_file_names_its_undo_only_when_it_has_one() {
 }
 
 #[test]
+fn a_start_and_a_flow_run_name_their_fold_only_when_asked() {
+    let plain = [Command::Start(Start::default()), Command::FlowRun(FlowRun::default())];
+    let folded = [
+        Command::Start(Start { folded: true, ..Start::default() }),
+        Command::FlowRun(FlowRun { folded: true, ..FlowRun::default() }),
+    ];
+    let sent = |command: &Command| serde_json::to_value(command).expect("json");
+
+    assert!(plain.iter().all(|command| sent(command)["args"].get("folded").is_none()));
+    for command in folded {
+        assert_eq!(sent(&command)["args"]["folded"], json!(true));
+        assert!(command.fields().contains(&("folded", "true".to_string())), "{:?}", command.fields());
+        assert_eq!(serde_json::from_value::<Command>(sent(&command)).expect("read back"), command);
+    }
+}
+
+#[test]
 fn a_close_agent_names_keep_and_its_bound_only_when_given() {
     let plain = Command::CloseAgent(CloseAgent { pane: 4, ..CloseAgent::default() });
     let kept =

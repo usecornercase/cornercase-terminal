@@ -88,6 +88,16 @@ fn in_a_new_worktree_answers_once_the_worktree_opens() {
     asking.prompted(started.ids.pane.expect("the pane"), &checkout);
 }
 
+#[test]
+fn in_a_new_worktree_folded_the_pane_made_there_is_collapsed() {
+    let mut asking = Asking::new();
+
+    ask(&mut asking.app, None, Command::Start(wire::Start { folded: true, ..start(Some("feat/fold")) }));
+    let id = done(answered(&mut asking.app, &asking.rx, "the tab is open")).ids.pane.expect("the pane");
+
+    assert!(pane(&asking.app, id).collapsed());
+}
+
 #[rstest::rstest]
 #[case::wait(wire::Start { wait: true, ..start(None) })]
 #[case::timeout(wire::Start { timeout: Some(30.0), ..start(None) })]

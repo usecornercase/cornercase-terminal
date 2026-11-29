@@ -144,15 +144,15 @@ impl App {
         if run.workspace_name.is_some() {
             return Err(super::malformed("--workspace-name needs --issue"));
         }
-        let (close_when_merged, free_builds, fresh) = (run.close_when_merged, run.free_builds, run.fresh);
         let starting = Starting {
             focus,
             view,
             note,
             parent,
-            close_when_merged,
-            free_builds,
-            fresh,
+            close_when_merged: run.close_when_merged,
+            free_builds: run.free_builds,
+            fresh: run.fresh,
+            folded: run.folded,
             bot: asker.bot,
             ..Starting::new(flow, task, branch, accounts)
         };

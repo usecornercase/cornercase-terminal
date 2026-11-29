@@ -187,6 +187,10 @@ pub(crate) fn use_start_issue_prompt() -> Result<()> {
     require("start-issue-prompt", "cannot start an agent on an issue with words of your own")
 }
 
+pub(crate) fn use_start_folded() -> Result<()> {
+    require("start-folded", "cannot start an agent with its agents collapsed")
+}
+
 pub(crate) fn use_todo_panel() -> Result<()> {
     require("todo-panel", "cannot edit, uncheck, reorder or restore TODO items")
 }

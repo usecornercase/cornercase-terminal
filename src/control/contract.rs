@@ -130,6 +130,7 @@ pub(crate) const FEATURES: &[&str] = &[
     "start-issue-prompt",
     "close-agent-keep",
     "close-agent-bound",
+    "start-folded",
 ];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

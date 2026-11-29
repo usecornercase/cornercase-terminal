@@ -68,6 +68,11 @@ pub(crate) struct StartArgs {
         help = "Answer as soon as the tab is open, with the same ids, while the launch goes on: for a program that shows the new tab itself"
     )]
     pub(crate) placed: bool,
+    #[arg(
+        long,
+        help = "Start it collapsed in the agents section: the agents it starts stay hidden under its row until you expand it"
+    )]
+    pub(crate) folded: bool,
     #[command(flatten)]
     pub(crate) fresh: FreshArg,
     #[command(flatten)]

@@ -41,6 +41,11 @@ mod describing {
     }
 
     #[test]
+    fn starting_an_agent_folded_is_a_feature() {
+        assert!(FEATURES.contains(&"start-folded"));
+    }
+
+    #[test]
     fn adding_words_to_an_issue_s_prompt_is_a_feature() {
         assert!(FEATURES.contains(&"start-issue-prompt"));
     }

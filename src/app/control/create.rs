@@ -8,7 +8,7 @@ use super::{Asked, Asker, Handled, NO_PROJECT, Pending, Stage, Starter, Waits, d
 use crate::accounts::Accounts;
 use crate::agents;
 use crate::agents::launch::{self, Launch};
-use crate::agents::parent::Parent;
+use crate::agents::parent::{By, Parent};
 use crate::app::App;
 use crate::app::bots::Started;
 use crate::app::worktrees::NewBranch;
@@ -60,6 +60,7 @@ pub(super) struct Then {
     named: Option<String>,
     accounts: Accounts,
     placed: bool,
+    folded: bool,
     bot: Option<Starter>,
     started: Started,
 }
@@ -150,6 +151,7 @@ impl App {
                 named: None,
                 accounts,
                 placed: false,
+                folded: false,
                 bot: None,
                 started: Started { agent: None, arm: false },
             };
@@ -259,6 +261,7 @@ impl App {
         let pane = ids.pane.unwrap_or_default();
         self.adopt(pane, asker.caller);
         self.tag_started(pane, asker.bot, started);
+        self.fold_at_start(pane, start.folded);
         let projection = self.show_if(asker.view, start.focus, Item::Pane(pane))?;
         let launch = Launch::new(pane, spec, now);
         let done = Done { ids, projection, ..Done::default() };
@@ -280,8 +283,8 @@ impl App {
         let Asked { client, asker, .. } = asked;
         let Making { start: begin, wait, named, accounts, started, timeout } = making;
         let (focus, view, parent, placed) = (start.focus, asker.view, self.caller_link(asker.caller), start.placed);
-        let (bot, start_with) = (asker.bot, Some(begin));
-        let then = Then { start: start_with, wait, focus, view, parent, named, accounts, placed, bot, started };
+        let (bot, start_with, folded) = (asker.bot, Some(begin), start.folded);
+        let then = Then { start: start_with, wait, focus, view, parent, named, accounts, placed, folded, bot, started };
         let at = Worktree { project, branch, fresh: start.fresh };
         self.create_worktree(client, at, then, timeout)?;
         Ok(None)
@@ -348,6 +351,12 @@ impl App {
     pub(in crate::app) fn adopt(&mut self, pane: u64, caller: Option<u64>) {
         let link = self.caller_link(caller);
         self.link(pane, link);
+    }
+
+    pub(in crate::app) fn fold_at_start(&mut self, pane: u64, folded: bool) {
+        if let Some(term) = self.projects.pane_by_mut(pane).filter(|_| folded) {
+            term.fold = Some(By::Start);
+        }
     }
 
     pub(in crate::app) fn caller_link(&mut self, caller: Option<u64>) -> Option<Parent> {
@@ -458,6 +467,7 @@ impl App {
         if launch.is_some() {
             self.link(pane, then.parent);
             self.tag_started(pane, then.bot, then.started.clone());
+            self.fold_at_start(pane, then.folded);
         }
         if then.focus {
             pending.done.projection = self.focus_in_view(then.view, pane)?;

@@ -18,6 +18,7 @@ pub(crate) struct FlowList {
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[expect(clippy::struct_excessive_bools, reason = "each flag is its own option of flow run")]
 pub(crate) struct FlowRun {
     pub(crate) name: String,
     pub(crate) prompt: String,
@@ -39,6 +40,8 @@ pub(crate) struct FlowRun {
     pub(crate) free_builds: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) fresh: Option<bool>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) folded: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -545,6 +548,7 @@ impl FlowRun {
         fields.maybe("profile", self.profile.as_ref()).maybe("accounts", super::chosen(&self.accounts));
         fields.maybe("machine", self.machine.as_ref()).add("close_when_merged", self.close_when_merged);
         fields.add("free_builds", self.free_builds).maybe("fresh", self.fresh);
+        fields.maybe("folded", self.folded.then_some(true));
     }
 }
 

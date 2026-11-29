@@ -319,7 +319,7 @@ impl Start {
         fields.maybe("timeout", self.timeout).add("focus", self.focus);
         fields.maybe("profile", self.profile.as_ref()).maybe("accounts", chosen(&self.accounts));
         fields.maybe("machine", self.machine.as_ref()).maybe("placed", self.placed.then_some(true));
-        fields.maybe("fresh", self.fresh);
+        fields.maybe("fresh", self.fresh).maybe("folded", self.folded.then_some(true));
     }
 }
 

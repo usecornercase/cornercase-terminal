@@ -99,6 +99,7 @@ fn flow_run(run: args::FlowRunArgs) -> Result<()> {
         close_when_merged: run.close_when_merged,
         free_builds: run.free_builds,
         fresh: super::fresh(&run.fresh)?,
+        folded: super::folded(run.folded)?,
     };
     let value = ask("flow run", control::Command::FlowRun(request))?;
     if run.create.print.json {

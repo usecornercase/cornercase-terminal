@@ -86,6 +86,14 @@ mod holds {
     fn a_pane_always() {
         assert!(By::Pane.holds(Running::default()));
     }
+
+    #[rstest]
+    #[case::only_a_shell(Some(1), None, true)]
+    #[case::nothing_yet(None, None, true)]
+    #[case::an_agent_in_front(Some(1), Some(4), false)]
+    fn a_start_until_its_agent_runs(#[case] shell: Option<i32>, #[case] agent: Option<i32>, #[case] holds: bool) {
+        assert_eq!(By::Start.holds(now(None, agent, shell)), holds);
+    }
 }
 
 mod learn {
@@ -105,6 +113,7 @@ mod learn {
     #[case::a_shell(By::Shell(4), 4)]
     #[case::a_conversation(By::Conversation(conversation("s0")), 4)]
     #[case::a_pane(By::Pane, 4)]
+    #[case::a_start(By::Start, 4)]
     fn nothing_else_changes(#[case] by: By, #[case] pid: i32) {
         let mut learned = by.clone();
 
@@ -127,5 +136,26 @@ mod kept {
         let now = Running { conversation: Some(&resume), read: None, agent: Some(4), shell: Some(1) };
 
         assert_eq!(by.kept(now), kept);
+    }
+
+    #[test]
+    fn not_a_start_waiting_for_its_agent() {
+        let now = Running { conversation: None, read: None, agent: None, shell: Some(1) };
+
+        assert!(!By::Start.kept(now));
+    }
+}
+
+mod lasts {
+    use super::*;
+
+    #[rstest]
+    #[case::a_conversation(By::Conversation(conversation("s1")), true)]
+    #[case::a_pane(By::Pane, true)]
+    #[case::an_agent(By::Agent(4), false)]
+    #[case::a_shell(By::Shell(1), false)]
+    #[case::a_start(By::Start, false)]
+    fn only_a_conversation_or_a_pane(#[case] by: By, #[case] lasts: bool) {
+        assert_eq!(by.lasts(), lasts);
     }
 }

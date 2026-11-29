@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -51,7 +50,7 @@ mod watch;
 pub(crate) mod worktrees;
 
 use fields::{Fields, chosen};
-pub(crate) use panes::{NewTab, Split};
+pub(crate) use panes::{NewTab, Split, Start};
 pub(crate) use todo::{Todo, TodoItem, TodoList, TodoSend};
 
 pub(crate) use accounts::{
@@ -754,37 +753,6 @@ pub(crate) struct NewWorkspace {
     pub(crate) machine: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) machine_boot: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) fresh: Option<bool>,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub(crate) struct Start {
-    pub(crate) agent: Option<String>,
-    pub(crate) model: Option<String>,
-    pub(crate) mode: Option<String>,
-    pub(crate) effort: Option<String>,
-    pub(crate) project: Option<u64>,
-    pub(crate) worktree: Option<String>,
-    pub(crate) workspace: Option<u64>,
-    pub(crate) name: Option<String>,
-    pub(crate) prompt: Option<String>,
-    pub(crate) issue: Option<String>,
-    pub(crate) source: Option<String>,
-    pub(crate) workspace_name: Option<String>,
-    pub(crate) wait: bool,
-    pub(crate) until: Until,
-    pub(crate) timeout: Option<f64>,
-    pub(crate) focus: bool,
-    pub(crate) profile: Option<String>,
-    pub(crate) accounts: BTreeMap<String, String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) machine: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) machine_boot: Option<String>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub(crate) placed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) fresh: Option<bool>,
 }

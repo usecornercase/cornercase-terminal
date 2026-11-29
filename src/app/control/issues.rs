@@ -360,21 +360,17 @@ impl App {
         let (flow, note) = super::flow::pick(&self.flow_listing(Some(&self.projects[p].path)), &run.name)?;
         let accounts = self.requested_accounts(run.profile.as_deref(), &run.accounts)?;
         let mut starting = Starting {
-            flow,
-            task: "issue".into(),
-            branch: run.worktree.unwrap_or_default(),
             focus: run.focus,
             view: asker.view,
             note,
-            trees: Vec::new(),
             parent: self.caller_link(asker.caller),
-            accounts,
             name: run.workspace_name.clone(),
             close_when_merged: run.close_when_merged,
             free_builds: run.free_builds,
             fresh: run.fresh,
-            summary: false,
+            folded: run.folded,
             bot: asker.bot,
+            ..Starting::new(flow, "issue".into(), run.worktree.unwrap_or_default(), accounts)
         };
         self.run_refusal(p, &starting)?;
         starting.task = run.prompt.trim().to_string();
