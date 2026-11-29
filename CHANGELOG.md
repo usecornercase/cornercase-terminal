@@ -4,7 +4,7 @@ Every pull request that changes the app adds a section here for its new version.
 
 ## 0.14.14
 
-- **Start an agent with its team folded.** `cornercase start claude --folded` starts the agent collapsed in the agents section, as if you had collapsed its row: the agents it starts stay hidden under it (`▸ +n`), handy on a small screen or for a team you don't want to watch. Its `!`, `●` and `✓` still show on its row, so a hidden agent can still call you. Click `▸`, run `cornercase expand --pane ID` or jump to one of its agents to open it; a later agent in that pane starts expanded, as with any fold.
+- **Start an agent with its team folded.** `cornercase start claude --folded` starts the agent collapsed in the agents section, as if you had collapsed its row: the agents it starts stay hidden under it (`▸ +n`), handy on a small screen or for a team you don't want to watch. Its `!`, `●` and `✓` still show on its row, so a hidden agent can still call you. Click `▸`, run `cornercase expand --pane ID` or jump to one of its agents to open it; a later agent in that pane starts expanded, as with any fold. With `--machine`, that machine needs this version too, or it starts the agent expanded.
 - **A flow's team, folded from the start.** `cornercase flow run 'Full issue' --issue '#482' --folded` does the same for the orchestrator: its team hangs hidden under its row.
 - **For programs**: `folded` in `start`, `start-with` and `flow-run`, and the feature `start-folded` in `cornercase contract`; `status` says `collapsed` for that pane from its first answer.
 
