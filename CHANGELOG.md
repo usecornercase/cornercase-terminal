@@ -5,7 +5,7 @@ Every pull request that changes the app adds a section here for its new version.
 ## 0.14.12
 
 - **Add your own words to an issue's prompt.** `cornercase start claude --issue '#482' --prompt 'only the API'` starts the agent with the issue's prompt as before, then a blank line and your text; `--prompt-file` works too, and the branch, the worktree and the workspace's name are still the issue's. `--issue` alone and `--prompt` alone do what they did.
-- **For programs**: `prompt` together with `issue` in `start` and `start-with`, and the feature `start-issue-prompt` in `cornercase contract`; an older server refuses the two as `malformed`.
+- **For programs**: `prompt` together with `issue` in `start` and `start-with`, and the feature `start-issue-prompt` in `cornercase contract`; a server with `issues` but not this feature refuses the two as `malformed`, and one without `issues` ignores `issue` (or answers `unknown-field` to a request with `contract` or `boot`).
 
 ## 0.14.11
 
