@@ -164,6 +164,29 @@ mod a_pasted_file {
     }
 
     #[test]
+    fn written_after_are_followed_and_a_later_one_is_not() {
+        let now = Instant::now();
+        let mut typing = pasted(&[7, 8], now);
+        typing.follow();
+        typing.file(9, PID, now);
+        assert!(typing.followed(7));
+        assert!(typing.followed(8));
+        assert!(!typing.followed(9));
+        assert_eq!(typing.files(), &[7, 8, 9]);
+        assert!(typing.only_files(&[7, 8, 9]));
+    }
+
+    #[test]
+    fn followed_ends_with_the_draft() {
+        let now = Instant::now();
+        let mut typing = pasted(&[7], now);
+        typing.follow();
+        typing.clear();
+        typing.file(7, PID, now);
+        assert!(!typing.followed(7));
+    }
+
+    #[test]
     fn are_none_on_a_persons_draft_or_after_a_key() {
         let now = Instant::now();
         let mut typing = typed("fix", now);

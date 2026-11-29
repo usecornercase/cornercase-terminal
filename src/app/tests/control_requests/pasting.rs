@@ -279,6 +279,42 @@ fn a_path_already_sent_is_not_taken_back() {
     assert_eq!(folders(&temp).len(), 1);
 }
 
+#[rstest]
+#[case::enter(&["enter"])]
+#[case::a_key(&["x"])]
+fn keys_written_after_the_paste_keep_it(#[case] keys: &[&str]) {
+    let Pasting { mut app, rx: _rx, temp, id, path, .. } = cat_pasted();
+    ok(&mut app, "keys", &json!({"pane": id, "keys": keys}));
+    let before = pane(&app, id).input_at;
+
+    let said = take_back(&mut app, id, &path);
+
+    assert_eq!(said["why"], json!("typed"), "{said}");
+    assert_eq!(folders(&temp).len(), 1);
+    assert_eq!(pane(&app, id).input_at, before, "no Backspace is written");
+}
+
+#[test]
+fn text_sent_after_the_paste_without_enter_keeps_it() {
+    let Pasting { mut app, rx, temp, id, paste, path } = cat_pasted();
+    let send = wire::SendText {
+        pane: Some(id),
+        text: Some("what".into()),
+        after_paste: vec![paste],
+        ..wire::SendText::default()
+    };
+    ask(&mut app, None, Command::Send(send));
+    done(answered(&mut app, &rx, "the text is written"));
+
+    let said = take_back(&mut app, id, &path);
+
+    assert_eq!(said["why"], json!("typed"), "{said}");
+    assert_eq!(folders(&temp).len(), 1);
+    send_key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+    let line = format!("{path}what");
+    pump_until(&mut app, &rx, "cat reads the path and the text", |a| flat(a, id).contains(&line));
+}
+
 #[test]
 fn an_undo_from_an_earlier_boot_touches_nothing() {
     let Pasting { mut app, rx: _rx, temp, id, path, .. } = cat_pasted();

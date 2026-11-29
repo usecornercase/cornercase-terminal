@@ -174,6 +174,9 @@ fn erasing(term: &mut Term, paste: u64, typed: &str, now: Instant) -> Result<usi
     if files.last() != Some(&paste) {
         return Err(Stays::NotLast);
     }
+    if term.followed(paste) {
+        return Err(Stays::Typed);
+    }
     match term.pasted_keys(typed, files.len()) {
         Erase::Keys(keys) => Ok(keys),
         Erase::NotShown => Err(Stays::NotShown),

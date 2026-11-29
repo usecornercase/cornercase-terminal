@@ -16,8 +16,8 @@ The pane then counts as having a draft, so a `send` waits for it as for a person
 
 --undo takes a pasted file back: FILE is then the `path` that paste answered, a path of the server's machine. \
 cornercase erases it from the pane's input and removes its folder, but only while it is still the pane's draft \
-and nothing came after it: the last file pasted there, with nothing typed since. In a program whose input it \
-cannot read (anything but Claude Code) it must be the only pasted file. Otherwise nothing is touched and it says \
+and nothing came after it: the last file pasted there, with nothing typed, sent or pressed since. In a program \
+whose input it cannot read (anything but Claude Code) it must be the only pasted file. Otherwise nothing is touched and it says \
 why; --json prints `pane`, `path`, `removed` and `why` (unknown, not-draft, typed, not-last, not-alone, \
 not-shown) and exits 0 either way.
 

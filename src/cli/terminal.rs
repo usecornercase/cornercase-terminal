@@ -205,7 +205,7 @@ fn kept(why: Option<Stays>, pane: u64) -> String {
         Some(Stays::NotDraft) => {
             format!("the pasted path is no longer pane {pane}'s draft: it was sent or cleared, or a minute passed")
         }
-        Some(Stays::Typed) => format!("someone typed in pane {pane}, so its input is theirs"),
+        Some(Stays::Typed) => format!("something was typed, sent or pressed in pane {pane} after it"),
         Some(Stays::NotLast) => "another file was pasted after it: take that one back first".to_string(),
         Some(Stays::NotAlone) => {
             "other pasted files are in the input, and cornercase cannot read this program's input \

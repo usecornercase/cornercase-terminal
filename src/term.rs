@@ -401,6 +401,14 @@ impl Term {
         self.draft(now).then(|| self.typing.files())
     }
 
+    pub(crate) fn wrote_after_pastes(&mut self) {
+        self.typing.follow();
+    }
+
+    pub(crate) fn followed(&self, id: u64) -> bool {
+        self.typing.followed(id)
+    }
+
     pub(crate) fn took_back(&mut self, id: u64) {
         self.typing.unfile(id);
     }
