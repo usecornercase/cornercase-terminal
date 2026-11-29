@@ -2,6 +2,13 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.11
+
+- **Find an issue beyond the newest hundred.** `cornercase issue list --query login` asks each tracker's own search (GitHub, GitLab, Shortcut, Linear, Jira and Plane); Asana is filtered among the tasks it lists, and the answer says which it was.
+- **Ask for the next page.** A tracker that has more says so on standard error and gives a `next` with `--json`; `issue list --source github --after <next>` with the same filters prints the page after it.
+- **Every project in one call.** `issue list --all-projects` lists each account tracker once and GitHub or GitLab once per open project, and each of their issues says its `project`.
+- **For programs**: `query`, `after` and `all_projects` in `issue-list`; `next`, `search` and `project` in its `sources`, `project` in its issues and as the list's last column; the features `issue-search` and `issue-list-all-projects` in `cornercase contract`.
+
 ## 0.14.10
 
 - **Take a pasted file back.** `cornercase paste-file --undo --pane 12 <path>` removes a file you pasted with `paste-file` from the agent's input and deletes its copy, as long as it is still what the pane has waiting to be sent: the last file pasted there, with nothing typed since. In Claude Code it removes the `[Image #1]`; in another program it erases the path when it is the only pasted file there. If someone typed, the text was already sent or another file came after it, nothing is touched and it says why.
