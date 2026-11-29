@@ -629,6 +629,9 @@ fn close_agent_refuses_a_tab_it_was_not_given_then_keeps_the_agent() {
     let unconfirmed = app.session.cli(&["close", "--agent", "--pane", &pane, "--keep", "--tabs", "99999"]);
     assert!(refused(&unconfirmed, 1, "which was not confirmed; nothing was closed"), "{unconfirmed:?}");
     app.wait_for("the agent's tab still shows", |s| s.contains("helper"));
+    let unstopped = app.session.cli(&["close", "--agent", "--pane", &pane, "--stops", "99999"]);
+    assert!(refused(&unstopped, 1, "would now also stop pane"), "{unstopped:?}");
+    app.wait_for("the agent's tab still shows", |s| s.contains("helper"));
     let kept = app.session.says(&["close", "--agent", "--pane", &pane, "--keep", "--tabs", &tabs.join(",")]);
 
     assert!(kept.starts_with("closed and kept: 1 closed agent in workspace"), "{kept}");

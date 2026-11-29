@@ -289,6 +289,18 @@ mod opting_in {
         assert!(!answer.contains("unknown-field"), "{answer}");
     }
 
+    #[rstest::rstest]
+    #[case::keep(r#"{"contract":1,"command":"notify","args":{"text":"hi","keep":false}}"#)]
+    #[case::tabs(r#"{"contract":1,"command":"notify","args":{"text":"hi","tabs":null}}"#)]
+    #[case::stops(r#"{"contract":1,"command":"notify","args":{"text":"hi","stops":null}}"#)]
+    fn the_close_agent_fields_are_left_out_only_for_close_agent(#[case] text: &str) {
+        let (mut app, _rx) = app();
+
+        let refusal = refused(&mut app, text);
+
+        assert_eq!(refusal.0, Code::UnknownField, "{refusal:?}");
+    }
+
     #[test]
     fn an_unknown_envelope_key_is_still_refused_beside_a_null_bot() {
         let (mut app, _rx) = app();

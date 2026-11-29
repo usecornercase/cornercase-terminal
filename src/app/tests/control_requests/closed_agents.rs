@@ -296,6 +296,18 @@ mod keeping_one_agent {
     }
 
     #[test]
+    fn a_check_says_how_many_are_already_kept() {
+        let (mut app, rx, _dirs) = setup(true);
+        first_closed(&mut app, true);
+        one_tab_left(&mut app, &rx);
+        let pane = pane_in(&app, 0);
+
+        let found: AgentClosing = parsed(ok(&mut app, "close-agent", &json!({"pane": pane, "check": true})));
+
+        assert_eq!((found.closed, found.closed_agents), (false, 1));
+    }
+
+    #[test]
     fn a_check_keeps_and_closes_nothing() {
         let (mut app, _rx, _dirs) = setup(true);
         let pane = pane_in(&app, 0);
