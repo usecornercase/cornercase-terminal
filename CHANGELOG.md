@@ -5,7 +5,7 @@ Every pull request that changes the app adds a section here for its new version.
 ## 0.14.13
 
 - **Close one agent and bring it back.** `cornercase close --agent --keep --pane 12` closes the agent as before and keeps its tabs with the workspace's closed agents, so `cornercase agents reopen` or the workspace's `▶` brings it back in its conversation, and a flow's team with its run. Without `--keep` it is closed for good, as before, and so is an agent closed with its `×`.
-- **Close only what you confirmed.** `close --agent --check --json` says what would close; give its tabs back with `--tabs 9,11` (or its panes with `--stops`) and the close is refused, with nothing closed, if the agent started something else in between.
+- **Close only what you confirmed.** `close --agent --check --json` says what would close; give its tabs back with `--tabs 9,11` and its panes with `--stops 12,14`, and the close is refused, with nothing closed, if the agent started something else in between. `--tabs` catches a new tab and `--stops` a new pane, even one inside a tab you confirmed, so give both.
 - **For programs**: `keep`, `tabs` and `stops` in `close-agent`, `closed_agents` in its answer, and the features `close-agent-keep` and `close-agent-bound` in `cornercase contract`.
 
 ## 0.14.12
