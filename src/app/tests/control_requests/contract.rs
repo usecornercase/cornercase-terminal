@@ -278,12 +278,27 @@ mod opting_in {
     #[case::an_issue_list_without_a_search_a_page_or_every_project(
         r#"{"contract":1,"command":"issue-list","args":{"project":9999,"query":null,"after":null,"all_projects":false}}"#
     )]
+    #[case::a_close_agent_that_keeps_nothing_and_is_not_bounded(
+        r#"{"contract":1,"command":"close-agent","args":{"pane":999,"keep":false,"tabs":null,"stops":null}}"#
+    )]
     fn an_argument_left_out_by_its_empty_value_is_not_an_unknown_field(#[case] text: &str) {
         let (mut app, _rx) = app();
 
         let answer = raw(&mut app, text);
 
         assert!(!answer.contains("unknown-field"), "{answer}");
+    }
+
+    #[rstest::rstest]
+    #[case::keep(r#"{"contract":1,"command":"notify","args":{"text":"hi","keep":false}}"#)]
+    #[case::tabs(r#"{"contract":1,"command":"notify","args":{"text":"hi","tabs":null}}"#)]
+    #[case::stops(r#"{"contract":1,"command":"notify","args":{"text":"hi","stops":null}}"#)]
+    fn the_close_agent_fields_are_left_out_only_for_close_agent(#[case] text: &str) {
+        let (mut app, _rx) = app();
+
+        let refusal = refused(&mut app, text);
+
+        assert_eq!(refusal.0, Code::UnknownField, "{refusal:?}");
     }
 
     #[test]

@@ -112,3 +112,23 @@ fn forgetting_ends_the_run() {
     assert!(forgot.run.is_some());
     assert_eq!(closed_runs(&app).len(), 0);
 }
+
+#[test]
+fn keeping_one_member_keeps_the_whole_team_and_its_run() {
+    let (mut app, rx, _dir) = team();
+    commands_on_sh(&mut app);
+    with_resumes(&mut app);
+    let (id, run_id) = (workspace(&app), app.runs.all()[0].id);
+    let coder = app.runs.all()[0].pane_of("coder").expect("a coder");
+    let seen = app.projects.pane_by_mut(coder).expect("the coder");
+    seen.agent.update(Some(Activity::Idle), true, Instant::now());
+
+    ok(&mut app, "close-agent", &json!({"pane": coder, "keep": true}));
+    pump_until(&mut app, &rx, "the tabs go", |a| a.projects[0].workspaces[0].tabs.len() == 1);
+
+    assert!(app.runs.all().is_empty() && app.agents.closed.has_run(id));
+    assert_eq!(closed_runs(&app)[0].state.as_deref(), Some("closed"));
+    let reopened: AgentsReopened = parsed(ok(&mut app, "agents-reopen", &json!({"workspace": id})));
+    assert_eq!(reopened.run, Some(run_id));
+    assert_eq!(app.runs.all()[0].members.len(), 5);
+}

@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use super::fields::listed;
 use super::{Fields, Item};
 use crate::git::worktree;
 use crate::project::split;
@@ -187,12 +188,19 @@ pub(crate) struct CloseAgent {
     pub(crate) force: bool,
     #[serde(default)]
     pub(crate) unlock: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) keep: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) tabs: Option<Vec<u64>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) stops: Option<Vec<u64>>,
 }
 
 impl CloseAgent {
     pub(super) fn fields(&self, fields: &mut Fields) {
         fields.add("pane", self.pane).add("check", self.check).add("delete_branch", self.delete_branch);
-        fields.add("force", self.force).add("unlock", self.unlock);
+        fields.add("force", self.force).add("unlock", self.unlock).add("keep", self.keep);
+        fields.maybe("tabs", self.tabs.as_deref().map(listed)).maybe("stops", self.stops.as_deref().map(listed));
     }
 }
 
@@ -211,6 +219,7 @@ pub(crate) struct AgentClosing {
     pub(crate) run: Option<u64>,
     pub(crate) closed: bool,
     pub(crate) warning: Option<String>,
+    pub(crate) closed_agents: usize,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

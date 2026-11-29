@@ -62,6 +62,8 @@ fn left_out(command: &str, key: &str, value: &Value) -> bool {
         "undo" => value.is_null() && command == "paste-file",
         "query" | "after" => value.is_null() && command == "issue-list",
         "all_projects" => value == &Value::Bool(false) && command == "issue-list",
+        "keep" => value == &Value::Bool(false) && command == "close-agent",
+        "tabs" | "stops" => value.is_null() && command == "close-agent",
         "new_certificate" => value == &Value::Bool(false) && command == "config-pair",
         "item" | "section" => value.is_null() && matches!(command, "collapse" | "expand"),
         "machine_boot" => {

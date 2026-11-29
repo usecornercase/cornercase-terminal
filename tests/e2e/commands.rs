@@ -590,13 +590,7 @@ fn a_worktree_made_from_the_command_line_is_removed_by_its_branch() {
 fn close_agent_checks_then_closes_an_agents_tab_and_refuses_a_shell() {
     let mut app = Harness::start();
     let shell = app.session.report().shown.pane.expect("the first pane").to_string();
-    let (sessions, claude) = agents::claude_waiting(&app.session, "close-agent", "");
-    let (claude, sessions) = (claude.display().to_string(), sessions.display().to_string());
-    let pane = app.session.says(&["new-tab", "--name", "helper", "--", &claude, &sessions]);
-    let id: u64 = pane.parse().expect("a pane id");
-    app.session.wait_for_report("claude waits", |report| {
-        panes(report).any(|p| p.id == id && p.status.as_deref() == Some("waiting"))
-    });
+    let pane = claude_in_a_helper_tab(&app, "close-agent");
 
     let shell_refused = app.session.cli(&["close", "--agent", "--pane", &shell]);
     let check = app.session.says(&["close", "--agent", "--pane", &pane, "--check", "--json"]);
@@ -611,6 +605,40 @@ fn close_agent_checks_then_closes_an_agents_tab_and_refuses_a_shell() {
     app.session.says(&["close", "--agent", "--pane", &pane]);
 
     app.wait_for("the agent's tab goes", |s| !s.contains("helper"));
+}
+
+fn claude_in_a_helper_tab(app: &Harness, name: &str) -> String {
+    let (sessions, claude) = agents::claude_waiting(&app.session, name, "");
+    let (claude, sessions) = (claude.display().to_string(), sessions.display().to_string());
+    let pane = app.session.says(&["new-tab", "--name", "helper", "--", &claude, &sessions]);
+    let id: u64 = pane.parse().expect("a pane id");
+    app.session.wait_for_report("claude waits", |report| {
+        panes(report).any(|p| p.id == id && p.status.as_deref() == Some("waiting"))
+    });
+    pane
+}
+
+#[test]
+fn close_agent_refuses_a_tab_it_was_not_given_then_keeps_the_agent() {
+    let mut app = Harness::start();
+    let pane = claude_in_a_helper_tab(&app, "close-agent-keep");
+    let check = app.session.says(&["close", "--agent", "--pane", &pane, "--check", "--json"]);
+    let check: serde_json::Value = serde_json::from_str(&check).expect("the check");
+    let tabs = check["tabs"].as_array().expect("the tabs").iter().map(ToString::to_string).collect::<Vec<_>>();
+
+    let unconfirmed = app.session.cli(&["close", "--agent", "--pane", &pane, "--keep", "--tabs", "99999"]);
+    assert!(refused(&unconfirmed, 1, "which was not confirmed; nothing was closed"), "{unconfirmed:?}");
+    app.wait_for("the agent's tab still shows", |s| s.contains("helper"));
+    let unstopped = app.session.cli(&["close", "--agent", "--pane", &pane, "--stops", "99999"]);
+    assert!(refused(&unstopped, 1, "would now also stop pane"), "{unstopped:?}");
+    app.wait_for("the agent's tab still shows", |s| s.contains("helper"));
+    let kept = app.session.says(&["close", "--agent", "--pane", &pane, "--keep", "--tabs", &tabs.join(",")]);
+
+    assert!(kept.starts_with("closed and kept: 1 closed agent in workspace"), "{kept}");
+    app.wait_for("the agent's tab goes", |s| !s.contains("helper"));
+    let status: serde_json::Value = serde_json::from_str(&app.session.says(&["status", "--json"])).expect("status");
+    let workspace = &status["projects"][0]["workspaces"][0];
+    assert_eq!(workspace["closed_agents"], 1, "{status}");
 }
 
 #[test]

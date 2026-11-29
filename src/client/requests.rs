@@ -108,6 +108,17 @@ pub(crate) fn use_close_agent_tabs() -> Result<()> {
     require("close-agent-tabs", "would remove an agent's own worktree when it closes the agent")
 }
 
+pub(crate) fn use_close_agent_keep() -> Result<()> {
+    require("close-agent-keep", "cannot keep an agent it closes: it would close it for good")
+}
+
+pub(crate) fn use_close_agent_bound() -> Result<()> {
+    require(
+        "close-agent-bound",
+        "cannot close only what was confirmed: it would close whatever the agent has started since",
+    )
+}
+
 pub(crate) fn use_recap() -> Result<()> {
     require("recap", "has no recap")
 }

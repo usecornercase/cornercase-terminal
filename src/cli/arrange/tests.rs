@@ -46,6 +46,7 @@ mod parsing {
     #[case::an_agent(&["close", "--agent", "--pane", "7"])]
     #[case::an_agent_checked(&["close", "--agent", "--pane", "7", "--check", "--json"])]
     #[case::an_agent_as_json(&["close", "--agent", "--pane", "7", "--json"])]
+    #[case::an_agent_kept_and_bounded(&["close", "--agent", "--pane", "4", "--keep", "--tabs", "9,11", "--stops", "4,5"])]
     fn the_arranging_commands_parse(#[case] args: &[&str]) {
         parse(args).expect("parse");
     }
@@ -105,8 +106,28 @@ mod parsing {
     #[case::an_agent_forced(&["close", "--agent", "--pane", "1", "--force"])]
     #[case::an_agent_unlocked(&["close", "--agent", "--pane", "1", "--unlock"])]
     #[case::an_agent_with_its_branch(&["close", "--agent", "--pane", "1", "--delete-branch"])]
+    #[case::keeping_without_an_agent(&["close", "--pane", "1", "--keep"])]
+    #[case::a_bound_without_an_agent(&["close", "--pane", "1", "--tabs", "9"])]
+    #[case::stops_without_an_agent(&["close", "--pane", "1", "--stops", "9"])]
+    #[case::keeping_a_worktree(&["close", "--workspace", "1", "--remove-worktree", "--keep"])]
+    #[case::bounding_a_worktree(&["close", "--workspace", "1", "--remove-worktree", "--stops", "9"])]
+    #[case::keeping_a_check(&["close", "--agent", "--pane", "1", "--check", "--keep"])]
+    #[case::bounding_a_check(&["close", "--agent", "--pane", "1", "--check", "--tabs", "9"])]
+    #[case::stops_on_a_check(&["close", "--agent", "--pane", "1", "--check", "--stops", "9"])]
+    #[case::a_bound_that_is_not_ids(&["close", "--agent", "--pane", "1", "--tabs", "x"])]
     fn wrong_usage_exits_with_2(#[case] args: &[&str]) {
         assert_eq!(parse(args).expect_err("wrong usage").exit_code(), 2);
+    }
+
+    #[test]
+    fn a_kept_and_bounded_agent_carries_its_lists() {
+        let Control::Close(args) =
+            control(&["close", "--agent", "--pane", "4", "--keep", "--tabs", "9,11", "--stops", "4"])
+        else {
+            panic!("not close")
+        };
+
+        assert_eq!((args.keep, args.tabs, args.stops), (true, Some(vec![9, 11]), Some(vec![4])));
     }
 
     #[test]
@@ -236,5 +257,21 @@ mod agent_text {
                 "flow run 3 ends"
             ]
         );
+    }
+
+    #[rstest]
+    #[case::one(
+        1,
+        "closed and kept: 1 closed agent in workspace 7; `cornercase agents reopen --workspace 7` reopens it\n"
+    )]
+    #[case::several(
+        3,
+        "closed and kept: 3 closed agents in workspace 7; `cornercase agents reopen --workspace 7` reopens them\n"
+    )]
+    fn a_kept_agent_says_how_to_bring_it_back(#[case] count: usize, #[case] line: &str) {
+        let closing =
+            AgentClosing { pane: 4, workspace: 7, closed: true, closed_agents: count, ..AgentClosing::default() };
+
+        assert_eq!(kept_line(&closing), line);
     }
 }
