@@ -31,6 +31,10 @@ fn the_issues_are_read_and_started_through_the_server_and_never_logged() {
     session.wait_for_file(&got.display().to_string(), "the agent got the prompt", |text| {
         text == "https://github.com/acme/shop/issues/7"
     });
+    session.says(&["start", "--issue", "7", "--project", &project, "--prompt", "only the API"]);
+    session.wait_for_file(&got.display().to_string(), "the agent got the issue and the words", |text| {
+        text == "https://github.com/acme/shop/issues/7 only the API"
+    });
 
     let log = session.says(&["logs", "-n", "1000"]);
     assert!(log.contains("issues: "), "the log tells nothing of the issues:\n{log}");

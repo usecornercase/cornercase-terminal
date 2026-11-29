@@ -172,6 +172,10 @@ pub(crate) fn use_flow_issue_prompt() -> Result<()> {
     require("flow-issue-prompt", "cannot start a flow on an issue with a prompt of your own")
 }
 
+pub(crate) fn use_start_issue_prompt() -> Result<()> {
+    require("start-issue-prompt", "cannot start an agent on an issue with words of your own")
+}
+
 pub(crate) fn use_todo_panel() -> Result<()> {
     require("todo-panel", "cannot edit, uncheck, reorder or restore TODO items")
 }

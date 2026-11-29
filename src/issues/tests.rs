@@ -99,6 +99,17 @@ mod prompt {
     fn fills_in_the_issue(#[case] template: &str, #[case] expected: &str) {
         assert_eq!(prompt(template, &gh(7, "it's broken"), "issue-7"), expected);
     }
+
+    #[rstest]
+    #[case::no_words("Fix {key}: {title}\n", None, "Fix #7: it's broken\n")]
+    #[case::blank_words("Fix {key}: {title}\n", Some(" \n"), "Fix #7: it's broken\n")]
+    #[case::words_after_a_blank_line("Fix {key}: {title}", Some("only the API"), "Fix #7: it's broken\n\nonly the API")]
+    #[case::words_are_trimmed("Fix {key}", Some("  only the API\n"), "Fix #7\n\nonly the API")]
+    #[case::one_blank_line_after_a_newline("Fix {key}\n\n\n", Some("only the API"), "Fix #7\n\nonly the API")]
+    #[case::an_empty_template_gives_the_words_alone("", Some("only the API"), "only the API")]
+    fn adds_your_words_after_the_issue(#[case] template: &str, #[case] words: Option<&str>, #[case] expected: &str) {
+        assert_eq!(prompt_with(template, &gh(7, "it's broken"), "issue-7", words), expected);
+    }
 }
 
 mod meta {
