@@ -1,4 +1,5 @@
-use std::thread;
+mod list;
+
 use std::time::Instant;
 
 use ratatui::layout::Rect;
@@ -12,17 +13,15 @@ use crate::app::flow_runs::Starting;
 use crate::app::trackers::{IssueReply, Ticket};
 use crate::control::contract::{Code, Refusal};
 use crate::control::issues::{
-    CommentInfo, IssueInfo, ListedInfo, Lists, PeopleInfo, PersonInfo, PlaceInfo, ReadIssue, SourceInfo, SourceState,
-    Sources, Who,
+    CommentInfo, IssueInfo, PeopleInfo, PersonInfo, PlaceInfo, ReadIssue, SourceInfo, SourceState, Sources, Who,
 };
-use crate::control::{self, Done, IssueList, IssuePeople, IssueRead, IssueSources, Start};
-use crate::error::{Error, Result};
+use crate::control::{self, Done, IssuePeople, IssueRead, IssueSources, Start};
+use crate::error::Result;
 use crate::git;
 use crate::highlight::markdown;
 use crate::issues::browser::{self, Place, Tab};
-use crate::issues::cache::Key as CacheKey;
 use crate::issues::locate::{self, Locator};
-use crate::issues::{self, Account, Client, Detail, Issue, Listed, Person, Query, Source, gitlab};
+use crate::issues::{self, Account, Client, Detail, Issue, Person, Source, gitlab};
 use crate::log::{self, Job, Level};
 use crate::project::Hierarchy;
 
@@ -44,13 +43,6 @@ impl Asking {
     }
 }
 
-struct Entry {
-    source: Source,
-    issues: Vec<Issue>,
-    cached: bool,
-    error: Option<String>,
-}
-
 fn source_named(id: &str) -> std::result::Result<Source, Refusal> {
     Source::ALL.into_iter().find(|source| source.id() == id.trim()).ok_or_else(|| {
         let ids: Vec<&str> = Source::ALL.iter().map(|source| source.id()).collect();
@@ -64,29 +56,6 @@ fn failed(message: impl Into<String>) -> Refusal {
 
 fn stale(source: Source, doing: &str) -> String {
     format!("the {} settings changed while {doing}; try again", source.name())
-}
-
-struct Reached {
-    clients: Vec<(Source, Client)>,
-    epochs: Vec<(Source, u64)>,
-    unavailable: Vec<(Source, String)>,
-}
-
-fn unavailable_entries(unavailable: Vec<(Source, String)>) -> impl Iterator<Item = Entry> {
-    unavailable.into_iter().map(|(source, error)| Entry {
-        source,
-        issues: Vec::new(),
-        cached: false,
-        error: Some(error),
-    })
-}
-
-fn list_all(clients: &[(Source, Client)], query: &Query) -> Vec<(Source, Result<Listed>)> {
-    thread::scope(|scope| {
-        let handles: Vec<_> =
-            clients.iter().map(|(source, client)| (*source, scope.spawn(move || client.list(query)))).collect();
-        handles.into_iter().map(|(source, handle)| (source, handle.join().unwrap_or(Err(Error::Bug)))).collect()
-    })
 }
 
 impl App {
@@ -185,89 +154,9 @@ impl App {
         missing
     }
 
-    pub(super) fn issue_list_request(&mut self, client: u64, asker: Asker, list: &IssueList) -> Handled {
-        let (p, project) = self.issue_project(asker, list.project)?;
-        let chosen = list.source.as_deref().map(source_named).transpose()?;
-        let people = [list.people[0].to_issues().map_err(malformed)?, list.people[1].to_issues().map_err(malformed)?];
-        let named_person = people.iter().any(|who| matches!(who, issues::Who::Person(_) | issues::Who::User { .. }));
-        if chosen.is_none() && named_person {
-            return Err(malformed("a person belongs to one tracker: name its source"));
-        }
-        let query = Query { closed: list.closed, people };
-        let git = git::branch(&self.projects[p].path).is_some();
-        let sources: Vec<Source> = match chosen {
-            Some(source) => vec![source],
-            None => self.issue_sources(project),
-        };
-        let Reached { clients, epochs, unavailable } = self.reach_sources(sources, project, git);
-        if list.cached || clients.is_empty() {
-            let mut entries = self.cached_entries(&clients, project, &query);
-            entries.extend(unavailable_entries(unavailable));
-            return Ok(Some(json(&self.lists_answer(project, &entries))));
-        }
-        let ticket = Ticket { key: self.clients.requests.key(), project, epochs };
-        let key = ticket.key;
-        let order: Vec<Source> = clients.iter().map(|(source, _)| *source).collect();
-        let job = Job::new(Level::Info, "issues", "list").with("sources", clients.len()).with("project", project);
-        let wanted = query.clone();
-        self.spawn_job(
-            job,
-            move || Ok(list_all(&clients, &wanted)),
-            move |result, _| {
-                let lists = result.unwrap_or_else(|_| order.into_iter().map(|s| (s, Err(Error::Bug))).collect());
-                Some(ticket.replied(IssueReply::Lists { query, lists, unavailable }))
-            },
-        );
-        self.wait_reading(client, key);
-        Ok(None)
-    }
-
-    fn reach_sources(&self, sources: Vec<Source>, project: u64, git: bool) -> Reached {
-        let mut reached = Reached { clients: Vec::new(), epochs: Vec::new(), unavailable: Vec::new() };
-        for source in sources {
-            if source.in_repository() && !git {
-                reached.unavailable.push((source, "this project is not in a git repository".to_string()));
-            } else if let Some(api) = self.client(source, project) {
-                reached.epochs.push((source, self.epoch(source)));
-                reached.clients.push((source, api));
-            } else {
-                reached.unavailable.push((source, format!("{} is not connected", source.name())));
-            }
-        }
-        reached
-    }
-
-    fn cached_entries(&mut self, clients: &[(Source, Client)], project: u64, query: &Query) -> Vec<Entry> {
-        let mut entry = |source: Source| {
-            let key = self.cache_key(source, project, query);
-            let found = self.issues.cache.get(&key);
-            Entry { source, cached: found.is_some(), issues: found.unwrap_or_default(), error: None }
-        };
-        clients.iter().map(|(source, _)| entry(*source)).collect()
-    }
-
     fn wait_reading(&mut self, client: u64, key: u64) {
         let waits = Waits { done: Done::default(), stage: Stage::Reading, timeout: None };
         self.clients.requests.push(client, key, waits);
-    }
-
-    fn lists_answer(&self, project: u64, entries: &[Entry]) -> Lists {
-        let sources = entries
-            .iter()
-            .map(|entry| ListedInfo {
-                source: entry.source.id().into(),
-                count: entry.issues.len(),
-                cached: entry.cached,
-                account: self.issues.account(entry.source).map(Account::describe),
-                error: entry.error.clone(),
-            })
-            .collect();
-        let mut merged: Vec<&Issue> = entries.iter().flat_map(|entry| &entry.issues).collect();
-        if entries.len() > 1 {
-            issues::sort_by_updated(&mut merged);
-        }
-        let info = |issue: &Issue| IssueInfo { branch: self.issue_branch(issue, project), ..IssueInfo::from(issue) };
-        Lists { project, issues: merged.into_iter().map(info).collect(), sources }
     }
 
     pub(super) fn issue_read_request(&mut self, client: u64, asker: Asker, read: &IssueRead) -> Handled {
@@ -317,7 +206,9 @@ impl App {
 
     pub(in crate::app) fn issue_replied(&mut self, ticket: &Ticket, answer: IssueReply, area: Rect) {
         match answer {
-            IssueReply::Lists { query, lists, unavailable } => self.lists_replied(ticket, &query, lists, unavailable),
+            IssueReply::Lists { listing, lists, unavailable } => {
+                self.lists_replied(ticket, &listing, lists, unavailable);
+            }
             IssueReply::Read(result) => self.read_replied(ticket, result),
             IssueReply::People(source, result) => self.people_replied(ticket, source, result),
             IssueReply::Found(result) => self.found_replied(ticket.key, result, area),
@@ -326,49 +217,6 @@ impl App {
 
     fn epoch_moved(&self, epochs: &[(Source, u64)], source: Source) -> bool {
         epochs.iter().find(|(s, _)| *s == source).is_some_and(|(_, epoch)| *epoch != self.epoch(source))
-    }
-
-    fn lists_replied(
-        &mut self,
-        ticket: &Ticket,
-        query: &Query,
-        lists: Vec<(Source, Result<Listed>)>,
-        unavailable: Vec<(Source, String)>,
-    ) {
-        let project = ticket.project;
-        let mut entries = Vec::new();
-        for (source, result) in lists {
-            if self.epoch_moved(&ticket.epochs, source) {
-                let error = Some(stale(source, "it was listed"));
-                entries.push(Entry { source, issues: Vec::new(), cached: false, error });
-                continue;
-            }
-            let result = self.rejected_from(source, result);
-            self.note_list(source, project, &result);
-            entries.push(self.listed_entry(source, self.cache_key(source, project, query), result));
-        }
-        entries.extend(unavailable_entries(unavailable));
-        if let Some(pending) = self.clients.requests.take(ticket.key) {
-            let answer = self.lists_answer(project, &entries);
-            self.refuse_or_answer(pending.client, Ok(json(&answer)));
-        }
-    }
-
-    fn listed_entry(&mut self, source: Source, cache_key: CacheKey, result: Result<Listed>) -> Entry {
-        match result {
-            Ok(listed) => {
-                self.issues.cache.put(cache_key, listed.issues.clone());
-                if let Some(account) = &listed.account {
-                    self.learn_account(source, account);
-                }
-                Entry { source, issues: listed.issues, cached: false, error: None }
-            }
-            Err(error) => {
-                let found = self.issues.cache.get(&cache_key);
-                let error = Some(error.to_string());
-                Entry { source, cached: found.is_some(), issues: found.unwrap_or_default(), error }
-            }
-        }
     }
 
     fn read_replied(&mut self, ticket: &Ticket, result: Result<(Issue, Detail)>) {

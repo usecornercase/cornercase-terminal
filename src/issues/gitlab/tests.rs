@@ -28,14 +28,18 @@ fn on_the_server(server: &FakeHttp) -> TempDir {
 }
 
 fn listed(query: &Query, rows: &str) -> (Listed, FakeHttp) {
+    listed_page(query, &Page::default(), rows)
+}
+
+fn listed_page(query: &Query, page: &Page, rows: &str) -> (Listed, FakeHttp) {
     let server = FakeHttp::start(vec![("GET /api/v4/user", 200, USER.to_string()), (ISSUES, 200, rows.to_string())]);
     let repo = on_the_server(&server);
-    let listed = api(&server, &repo).list(query).expect("list");
+    let listed = api(&server, &repo).list(query, page).expect("list");
     (listed, server)
 }
 
 fn list_error(server: &FakeHttp, repo: &TempDir) -> Option<String> {
-    api(server, repo).list(&Query::default()).err().map(|e| e.to_string())
+    api(server, repo).list(&Query::default(), &Page::default()).err().map(|e| e.to_string())
 }
 
 fn query_sent(query: &Query) -> String {
@@ -171,6 +175,52 @@ mod list {
         let rows: Vec<String> = (1..=LIMIT + 5).map(|n| format!(r#"{{"iid":{n}}}"#)).collect();
         let (listed, _server) = listed(&Query::default(), &format!("[{}]", rows.join(",")));
         assert_eq!(listed.issues.len(), LIMIT);
+    }
+
+    fn page(search: &str, after: Option<&str>) -> Page {
+        Page { search: search.into(), after: after.map(String::from) }
+    }
+
+    fn rows(count: usize) -> String {
+        let rows: Vec<String> = (1..=count).map(|n| format!(r#"{{"iid":{n}}}"#)).collect();
+        format!("[{}]", rows.join(","))
+    }
+
+    #[test]
+    fn a_search_and_a_page_go_into_the_query() {
+        let (_, server) = listed_page(&Query::default(), &page("login fails", Some("3")), "[]");
+        let sent = decoded(&server.request(1));
+        for part in ["search=login fails", "page=3"] {
+            assert!(sent.contains(part), "{part} in {sent}");
+        }
+    }
+
+    #[test]
+    fn the_first_page_names_no_page() {
+        let sent = query_sent(&Query::default());
+        assert!(!sent.contains("&page=") && !sent.contains("?page="), "{sent}");
+    }
+
+    #[rstest]
+    #[case::a_full_first_page(None, PAGE, Some("2"))]
+    #[case::a_short_first_page(None, PAGE - 1, None)]
+    #[case::a_full_later_page(Some("2"), PAGE, Some("3"))]
+    fn next_follows_a_full_page(#[case] after: Option<&str>, #[case] count: usize, #[case] next: Option<&str>) {
+        let (listed, _server) = listed_page(&Query::default(), &page("", after), &rows(count));
+        assert_eq!(listed.next.as_deref(), next);
+    }
+
+    #[rstest]
+    #[case::not_a_number("abc")]
+    #[case::the_first_page("1")]
+    fn a_bad_page_is_refused_without_a_request(#[case] after: &str) {
+        let server = FakeHttp::start(vec![("GET /api/v4/user", 200, USER)]);
+        let repo = on_the_server(&server);
+
+        let err = api(&server, &repo).list(&Query::default(), &page("", Some(after))).err().map(|e| e.to_string());
+
+        assert_eq!(err, Some(bad_page(Source::Gitlab).to_string()));
+        assert_eq!(server.requests(), Vec::<String>::new());
     }
 
     #[test]

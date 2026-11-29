@@ -2,11 +2,12 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use super::{Comment, Detail, Issue, LIMIT, Person, Query, Source, Who};
+use super::{Comment, Detail, Issue, LIMIT, Listed, Page, Person, Query, Source, Who, bad_page};
 use crate::error::Result;
 use crate::gh::{run, run_raw};
 
 const LIST_FIELDS: &str = "number,title,state,labels,assignees,author,updatedAt,url";
+const ROWS_MAX: usize = 1000;
 const VIEW_FIELDS: &str = "number,title,state,labels,assignees,author,updatedAt,url,body,comments";
 
 #[derive(Deserialize)]
@@ -81,9 +82,23 @@ fn person(who: &Who) -> Option<String> {
     }
 }
 
-pub(crate) fn list(gh: &Path, dir: &Path, query: &Query) -> Result<Vec<Issue>> {
+pub(crate) fn list(gh: &Path, dir: &Path, query: &Query, page: &Page) -> Result<Listed> {
+    let offset = match &page.after {
+        Some(after) => after.parse::<usize>().ok().filter(|&n| n < ROWS_MAX).ok_or_else(|| bad_page(Source::Github))?,
+        None => 0,
+    };
+    let rows = offset + LIMIT;
+    let args = list_args(query, page, rows);
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let raw: Vec<RawIssue> = run(gh, dir, &args)?;
+    let next = (raw.len() == rows && rows < ROWS_MAX).then(|| rows.to_string());
+    let issues = raw.into_iter().skip(offset).map(Issue::from).collect();
+    Ok(Listed { issues, next, ..Listed::default() })
+}
+
+fn list_args(query: &Query, page: &Page, rows: usize) -> Vec<String> {
     let state = if query.closed { "all" } else { "open" };
-    let limit = LIMIT.to_string();
+    let limit = rows.to_string();
     let mut args: Vec<String> =
         ["issue", "list", "--state", state, "--limit", &limit, "--json", LIST_FIELDS].map(String::from).to_vec();
     for (flag, who) in ["--assignee", "--author"].iter().zip(&query.people) {
@@ -91,9 +106,10 @@ pub(crate) fn list(gh: &Path, dir: &Path, query: &Query) -> Result<Vec<Issue>> {
             args.extend([(*flag).to_string(), person]);
         }
     }
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let raw: Vec<RawIssue> = run(gh, dir, &args)?;
-    Ok(raw.into_iter().map(Issue::from).collect())
+    if !page.search.is_empty() {
+        args.push(format!("--search={}", page.search));
+    }
+    args
 }
 
 pub(crate) fn people(gh: &Path, dir: &Path) -> Result<Vec<Person>> {

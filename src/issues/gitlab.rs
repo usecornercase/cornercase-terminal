@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
-use super::{Account, Comment, Detail, Issue, LIMIT, Listed, Person, Query, Source, Who};
+use super::{Account, Comment, Detail, Issue, LIMIT, Listed, Page, Person, Query, Source, Who, bad_page};
 use crate::error::{Error, Result};
 use crate::git::remote::{Remote, remote, remotes, split_url};
 use crate::git::worktree;
@@ -79,12 +79,14 @@ impl Api {
         format!("no GitLab project {project} on {}, or the token cannot see it", self.host())
     }
 
-    pub(crate) fn list(&self, query: &Query) -> Result<Listed> {
+    pub(crate) fn list(&self, query: &Query, page: &Page) -> Result<Listed> {
+        let number = page_number(page)?;
         let user = self.user()?;
         let project = self.project()?;
         let me = text(&user, "/username");
         let account = Account { handle: me.clone(), workspace: self.host() };
         let per_page = PAGE.to_string();
+        let number_text = number.to_string();
         let mut params = vec![("per_page", per_page.as_str()), ("order_by", "updated_at"), ("sort", "desc")];
         if !query.closed {
             params.push(("state", "opened"));
@@ -95,10 +97,18 @@ impl Api {
             .filter_map(|(field, who)| person(who, &me).map(|name| (field, name)))
             .collect();
         params.extend(people.iter().map(|(field, name)| (*field, name.as_str())));
+        if !page.search.is_empty() {
+            params.push(("search", page.search.as_str()));
+        }
+        if page.after.is_some() {
+            params.push(("page", number_text.as_str()));
+        }
         let rows = self.get(&Self::project_path(&project, "/issues"), &params, &self.missing(&project))?;
-        let mut issues: Vec<Issue> = rows.as_array().into_iter().flatten().filter_map(issue).collect();
+        let rows = rows.as_array().cloned().unwrap_or_default();
+        let next = (rows.len() == PAGE).then(|| (number + 1).to_string());
+        let mut issues: Vec<Issue> = rows.iter().filter_map(issue).collect();
         issues.truncate(LIMIT);
-        Ok(Listed { account: Some(account), issues })
+        Ok(Listed { account: Some(account), issues, next, ..Listed::default() })
     }
 
     pub(crate) fn people(&self) -> Result<Vec<Person>> {
@@ -157,6 +167,13 @@ impl Api {
             .filter(|c| !c.body.trim().is_empty())
             .collect();
         Ok(detail(&node, comments))
+    }
+}
+
+fn page_number(page: &Page) -> Result<usize> {
+    match &page.after {
+        None => Ok(1),
+        Some(after) => after.parse::<usize>().ok().filter(|&n| n >= 2).ok_or_else(|| bad_page(Source::Gitlab)),
     }
 }
 

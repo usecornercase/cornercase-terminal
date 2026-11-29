@@ -74,6 +74,12 @@ pub(crate) struct IssueList {
     pub(crate) closed: bool,
     pub(crate) people: [Who; 2],
     pub(crate) cached: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) query: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) after: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) all_projects: bool,
 }
 
 impl IssueList {
@@ -81,7 +87,18 @@ impl IssueList {
         fields.maybe("project", self.project).maybe("source", self.source.as_ref()).add("closed", self.closed);
         let kinds: Vec<&str> = self.people.iter().map(Who::kind).collect();
         fields.add("people", kinds.join(",")).add("cached", self.cached);
+        fields.maybe("query_bytes", self.query.as_ref().map(String::len)).add("after", self.after.is_some());
+        fields.add("all_projects", self.all_projects);
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Searched {
+    Tracker,
+    Local,
+    #[serde(other)]
+    Other,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -181,6 +198,8 @@ pub(crate) struct IssueInfo {
     pub(crate) author: String,
     pub(crate) updated_at: String,
     pub(crate) branch: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) project: Option<u64>,
 }
 
 impl From<&Issue> for IssueInfo {
@@ -198,6 +217,7 @@ impl From<&Issue> for IssueInfo {
             author: issue.author.clone(),
             updated_at: issue.updated_at.clone(),
             branch: issues::branch(issue),
+            project: None,
         }
     }
 }
@@ -212,6 +232,12 @@ pub(crate) struct ListedInfo {
     pub(crate) account: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) project: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) next: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) search: Option<Searched>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

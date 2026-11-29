@@ -55,12 +55,16 @@ mod list {
     use super::*;
 
     fn listed(query: &Query, pages: Vec<Route>) -> (Listed, FakeHttp) {
+        listed_page(query, &Page::default(), pages)
+    }
+
+    fn listed_page(query: &Query, page: &Page, pages: Vec<Route>) -> (Listed, FakeHttp) {
         let mut routes = vec![("GET /api/v3/member", 200, crate::test_util::SHORTCUT_MEMBER.to_string())];
         routes.extend(lookup_routes());
         routes.extend(pages);
         let server = FakeHttp::start(routes);
         let base = api_url(&server);
-        let listed = Api { base: &base, token: "t0k" }.list(query).expect("list");
+        let listed = Api { base: &base, token: "t0k" }.list(query, page).expect("list");
         (listed, server)
     }
 
@@ -116,6 +120,60 @@ mod list {
         let (_, server) = listed(&query, vec![("GET /api/v3/search/stories", 200, r#"{"data":[]}"#.into())]);
         let request = search_request(&server);
         assert!(request.contains("query=!is%3Aarchived%20owner%3Aana%20requester%3Abo&"), "{request}");
+    }
+
+    fn full_page(first: u64, next: &str) -> Route {
+        let stories: Vec<String> = (first..first + 25).map(|id| format!(r#"{{"id":{id},"name":"s"}}"#)).collect();
+        ("GET /api/v3/search/stories", 200, format!(r#"{{"data":[{}],"next":"{next}"}}"#, stories.join(",")))
+    }
+
+    #[test]
+    fn the_text_comes_before_the_operators() {
+        let page = Page { search: "login".into(), after: None };
+        let routes = vec![("GET /api/v3/search/stories", 200, r#"{"data":[]}"#.into())];
+        let (_, server) = listed_page(&Query::default(), &page, routes);
+        let request = search_request(&server);
+        assert!(request.contains("query=login%20!is%3Adone%20!is%3Aarchived&"), "{request}");
+    }
+
+    #[test]
+    fn next_is_the_cursor_after_the_limit() {
+        let pages = (0..4).map(|n| full_page(n * 25, &format!("/api/v3/search/stories?next=p{}", n + 1))).collect();
+
+        let (listed, server) = listed(&Query::default(), pages);
+
+        assert_eq!(listed.issues.len(), LIMIT);
+        assert_eq!(listed.next.as_deref(), Some("/api/v3/search/stories?next=p4"));
+        assert_eq!(server.requests().len(), 7);
+    }
+
+    #[test]
+    fn a_page_asks_for_that_very_cursor() {
+        let page = Page { search: String::new(), after: Some("/api/v3/search/stories?next=p4".into()) };
+        let routes = vec![("GET /api/v3/search/stories", 200, r#"{"data":[{"id":9,"name":"s"}],"next":null}"#.into())];
+
+        let (listed, server) = listed_page(&Query::default(), &page, routes);
+
+        assert!(
+            search_request(&server).starts_with("GET /api/v3/search/stories?next=p4 "),
+            "{}",
+            search_request(&server)
+        );
+        assert_eq!((listed.issues.len(), listed.next), (1, None));
+    }
+
+    #[rstest::rstest]
+    #[case::another_origin("https://evil.example/api/v3/search/stories?next=p4")]
+    #[case::another_path("/api/v3/members")]
+    fn a_bad_page_is_refused_without_a_request(#[case] after: &str) {
+        let server = FakeHttp::start::<String>(vec![]);
+        let base = api_url(&server);
+        let page = Page { search: String::new(), after: Some(after.into()) };
+
+        let err = Api { base: &base, token: "t0k" }.list(&Query::default(), &page).err().map(|e| e.to_string());
+
+        assert!(err.is_some(), "refused");
+        assert_eq!(server.requests(), Vec::<String>::new());
     }
 }
 

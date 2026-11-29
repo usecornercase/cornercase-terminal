@@ -67,6 +67,16 @@ mod describing {
     }
 
     #[test]
+    fn searching_and_paging_issues_is_a_feature() {
+        assert!(FEATURES.contains(&"issue-search"));
+    }
+
+    #[test]
+    fn listing_every_project_s_issues_is_a_feature() {
+        assert!(FEATURES.contains(&"issue-list-all-projects"));
+    }
+
+    #[test]
     fn cli_endpoint_is_a_feature() {
         assert!(FEATURES.contains(&"cli-endpoint"));
     }

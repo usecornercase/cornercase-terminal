@@ -391,6 +391,24 @@ mod streams {
         "\"command\":\"paste-file\"",
         "take a pasted file back"
     )]
+    #[case::an_issue_search(
+        r#"{"args": ["issue", "list", "--query", "login"]}"#,
+        "issue-search",
+        "\"command\":\"issue-list\"",
+        "search the trackers"
+    )]
+    #[case::an_issue_page(
+        r#"{"args": ["issue", "list", "--source", "github", "--after", "100"]}"#,
+        "issue-search",
+        "\"command\":\"issue-list\"",
+        "page their lists"
+    )]
+    #[case::every_project_s_issues(
+        r#"{"args": ["issue", "list", "--all-projects"]}"#,
+        "issue-list-all-projects",
+        "\"command\":\"issue-list\"",
+        "every project's issues"
+    )]
     fn a_flag_an_older_server_would_ignore_is_refused_up_front(
         #[case] line: &str,
         #[case] feature: &str,
