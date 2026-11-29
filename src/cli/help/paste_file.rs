@@ -19,7 +19,8 @@ cornercase erases it from the pane's input and removes its folder, but only whil
 and nothing came after it: the last file pasted there, with nothing typed, sent or pressed since. In a program \
 whose input it cannot read (anything but Claude Code) it must be the only pasted file. Otherwise nothing is touched and it says \
 why; --json prints `pane`, `path`, `removed` and `why` (unknown, not-draft, typed, not-last, not-alone, \
-not-shown) and exits 0 either way.
+not-shown) and exits 0 either way. Right after the paste, Claude Code may not have drawn the file's \
+`[Image #N]` yet, and the undo answers not-shown and leaves it: wait for it to show, then take it back again.
 
 Like `input`, it pastes whatever the program in the pane is doing: a dialog or a question there gets the path too.
 
