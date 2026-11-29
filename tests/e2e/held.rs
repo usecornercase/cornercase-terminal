@@ -231,7 +231,7 @@ fn text_typed_after_a_paste_keeps_it() {
     let plain = session.cli(&["paste-file", "--undo", "--pane", &pane, &path]);
     let json = session.cli(&["paste-file", "--undo", "--pane", &pane, &path, "--json"]);
 
-    assert!(refused(&plain, 1, "someone typed") && plain.stdout.is_empty(), "{plain:?}");
+    assert!(refused(&plain, 1, "something was typed, sent or pressed") && plain.stdout.is_empty(), "{plain:?}");
     assert!(json.status.success(), "{json:?}");
     assert_eq!(parsed(&String::from_utf8_lossy(&json.stdout))["why"], "typed");
     assert!(std::path::Path::new(&path).exists(), "the file is kept");
