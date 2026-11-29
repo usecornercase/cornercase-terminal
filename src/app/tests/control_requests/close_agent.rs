@@ -140,12 +140,14 @@ mod bounded {
         let kid = child(&mut app, (0, 0), pane);
         let new = app.projects[0].workspaces[0].tabs[0].id;
 
-        let refused = refused(&mut app, "close-agent", &json!({"pane": pane, "tabs": tabs}));
+        let refused = refused(&mut app, "close-agent", &json!({"pane": pane, "keep": true, "tabs": tabs}));
 
         assert_eq!(refused.code, "conflict");
         assert!(refused.message.contains(&format!("close tab {new}, which was not confirmed")), "{}", refused.message);
         assert!(refused.message.contains("nothing was closed"), "{}", refused.message);
         assert!(running(&app, pane) && running(&app, kid));
+        assert_eq!(app.agents.closed.count(app.projects[0].workspaces[0].id), 0);
+        assert!(!app.agents.closed.closing(pane) && !app.agents.closed.closing(kid));
     }
 
     #[rstest]
