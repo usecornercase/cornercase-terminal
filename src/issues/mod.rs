@@ -498,6 +498,15 @@ pub(crate) fn prompt(template: &str, issue: &Issue, branch: &str) -> String {
     out
 }
 
+pub(crate) fn prompt_with(template: &str, issue: &Issue, branch: &str, words: Option<&str>) -> String {
+    let filled = prompt(template, issue, branch);
+    let Some(words) = words.map(str::trim).filter(|words| !words.is_empty()) else {
+        return filled;
+    };
+    let filled = filled.trim_end();
+    if filled.is_empty() { words.to_string() } else { format!("{filled}\n\n{words}") }
+}
+
 pub(crate) fn meta(issue: &Issue, now: i64) -> String {
     let state = if issue.source.in_repository() && !issue.closed { "" } else { issue.state.as_str() };
     let labels = issue.labels.join(", ");

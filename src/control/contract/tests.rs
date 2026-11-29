@@ -41,6 +41,11 @@ mod describing {
     }
 
     #[test]
+    fn adding_words_to_an_issue_s_prompt_is_a_feature() {
+        assert!(FEATURES.contains(&"start-issue-prompt"));
+    }
+
+    #[test]
     fn reading_a_conversation_is_a_feature() {
         assert!(FEATURES.contains(&"read-messages"));
     }

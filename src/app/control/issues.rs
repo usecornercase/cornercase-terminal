@@ -327,9 +327,6 @@ impl App {
         let (mode, model, effort) = (start.mode.as_deref(), start.model.as_deref(), start.effort.as_deref());
         agents::start_line(&self.config, &kind, mode, model, effort)?;
         self.bot_starts(client, &kind, mode)?;
-        if start.prompt.as_deref().is_some_and(|prompt| !prompt.trim().is_empty()) {
-            return Err(malformed("give the prompt or the issue, not both"));
-        }
         let scope = match (start.workspace, start.project) {
             (Some(id), _) => self.projects[self.usable_workspace(id)?.project()].id,
             (None, project) => self.issue_project(asker, project)?.1,
@@ -467,7 +464,7 @@ impl App {
             .map(|name| name.trim().to_string())
             .filter(|name| !name.is_empty())
             .unwrap_or_else(|| issues::workspace_name(issue));
-        start.prompt = Some(issues::prompt(&self.config.prompt, issue, &branch));
+        start.prompt = Some(issues::prompt_with(&self.config.prompt, issue, &branch, start.prompt.as_deref()));
         start.issue = None;
         start.source = None;
         let mut named = None;

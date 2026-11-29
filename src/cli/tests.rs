@@ -34,18 +34,36 @@ mod parsing {
     }
 
     #[test]
-    fn start_takes_an_issue_and_its_source_but_not_a_prompt_with_it() {
+    fn start_takes_an_issue_its_source_and_words_of_your_own() {
         let cli = parse(&["start", "claude", "--issue", "7", "--source", "github", "--project", "3"]).expect("parse");
         let Some(Command::Control(Control::Start(start))) = cli.command else { panic!("not a start") };
         assert_eq!(
             (start.issue.key.as_deref(), start.issue.source.as_deref(), start.project),
             (Some("7"), Some("github"), Some(3))
         );
-        assert!(parse(&["start", "--issue", "7", "--prompt", "x"]).is_err());
-        assert!(parse(&["start", "--issue", "7", "--prompt-file", "task.md"]).is_err());
+        let start = |args: &[&str]| match parse(args).expect("parse").command {
+            Some(Command::Control(Control::Start(start))) => (start.prompt, start.prompt_file),
+            _ => panic!("not a start"),
+        };
+        assert_eq!(start(&["start", "--issue", "7", "--prompt", "x"]), (Some("x".into()), None));
+        assert_eq!(start(&["start", "--issue", "7", "--prompt-file", "task.md"]), (None, Some("task.md".into())));
+        assert!(parse(&["start", "--prompt", "x", "--prompt-file", "task.md"]).is_err());
         assert!(parse(&["start", "--source", "github"]).is_err());
         assert!(parse(&["start", "--issue", "7", "--source", "bugzilla"]).is_err());
         assert!(parse(&["start", "--issue", "7", "--project", "1", "--workspace", "2"]).is_err());
+    }
+
+    #[rstest]
+    #[case::only_an_issue("--issue 7", false)]
+    #[case::only_a_prompt("--prompt x", false)]
+    #[case::words_after_an_issue("--issue 7 --prompt x", true)]
+    #[case::a_file_after_an_issue("--issue 7 --prompt-file -", true)]
+    fn start_asks_for_the_feature_only_to_add_words_to_an_issue(#[case] line: &str, #[case] asks: bool) {
+        let args: Vec<&str> = ["start", "claude"].into_iter().chain(line.split(' ')).collect();
+        let Some(Command::Control(Control::Start(start))) = parse(&args).expect("parse").command else {
+            panic!("not a start")
+        };
+        assert_eq!(adds_to_issue_prompt(&start), asks);
     }
 
     #[test]

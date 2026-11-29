@@ -379,11 +379,26 @@ fn an_issue_in_a_workspace_opens_a_tab_named_after_it() {
 }
 
 #[test]
-fn start_takes_an_issue_or_a_prompt_not_both() {
+fn a_source_without_an_issue_is_malformed() {
     let mut s = listing();
-    assert_eq!(bad(&mut s, "start", &json!({"issue": "#7", "prompt": "do it"})).code, "malformed");
     assert_eq!(bad(&mut s, "start", &json!({"source": "github"})).code, "malformed");
     assert_eq!(s.app.projects[0].workspaces.len(), 1);
+}
+
+#[rstest]
+#[case::words_after_the_issue_s_prompt(" only the API\n", "Work on #7: Fix the login only the API")]
+#[case::a_blank_prompt_is_the_issue_s_alone(" \n", "Work on #7: Fix the login")]
+fn start_adds_your_words_to_the_issue_s_prompt(#[case] prompt: &str, #[case] expected: &str) {
+    let mut s = listing();
+    s.app.config.prompt = "Work on {key}: {title}".into();
+    let done: Done = good(&mut s, "start", &json!({"issue": "#7", "prompt": prompt}));
+    assert!(done.ids.pane.is_some());
+    assert_eq!(s.app.projects[0].workspaces[1].name.as_deref(), Some("#7 Fix the login"));
+    wait_until("the agent got the prompt", || {
+        drain(&mut s.app, &s.rx);
+        s.app.refresh(Instant::now());
+        std::fs::read_to_string(checkout(&s).join("got")).is_ok_and(|got| got == expected)
+    });
 }
 
 #[test]
@@ -448,11 +463,13 @@ fn an_issue_started_from_a_pane_takes_that_pane_s_accounts() {
     assert_eq!(term.accounts().name(crate::agents::Known::Claude), Some("personal"));
 }
 
-#[test]
-fn the_contract_lists_the_issues_feature() {
+#[rstest]
+#[case::issues("issues")]
+#[case::start_issue_prompt("start-issue-prompt")]
+fn the_contract_lists_the_issues_features(#[case] feature: &str) {
     let mut s = listing();
     let described = good::<Value>(&mut s, "contract", &json!({}));
-    assert!(described["features"].as_array().expect("features").contains(&json!("issues")));
+    assert!(described["features"].as_array().expect("features").contains(&json!(feature)));
 }
 
 mod branch_names {

@@ -673,6 +673,18 @@ fn issue_features(issue: &args::issue::IssueArg) -> Result<()> {
     Ok(())
 }
 
+fn adds_to_issue_prompt(start: &StartArgs) -> bool {
+    start.issue.key.is_some() && (start.prompt.is_some() || start.prompt_file.is_some())
+}
+
+fn start_features(start: &StartArgs) -> Result<()> {
+    issue_features(&start.issue)?;
+    if adds_to_issue_prompt(start) {
+        client::use_start_issue_prompt()?;
+    }
+    Ok(())
+}
+
 fn machine(on: args::machine::MachineArg) -> Result<Option<String>> {
     if on.machine.is_some() {
         client::use_machine_start()?;
@@ -712,10 +724,10 @@ fn unwaited(start: &StartArgs) -> Result<()> {
 
 fn run_start(start: StartArgs) -> Result<()> {
     unwaited(&start)?;
+    start_features(&start)?;
     let prompt = read_prompt(start.prompt, start.prompt_file)?;
     let chosen = start.model.is_some() || start.mode.is_some() || start.effort.is_some();
     let name = if chosen { "start-with" } else { "start" };
-    issue_features(&start.issue)?;
     let (profile, accounts) = accounts::profile_arg(start.profile)?;
     let machine_boot = machine_boot(&start.on, &start.boot);
     let request = control::Start {
