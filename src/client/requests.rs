@@ -280,6 +280,14 @@ pub(crate) fn use_paste_undo() -> Result<()> {
     require("paste-undo", "cannot take a pasted file back: it would refuse the request as a paste without a file")
 }
 
+pub(crate) fn use_issue_search() -> Result<()> {
+    require("issue-search", "cannot search the trackers or page their lists: it would list the first page unfiltered")
+}
+
+pub(crate) fn use_issue_list_all_projects() -> Result<()> {
+    require("issue-list-all-projects", "cannot list every project's issues at once: it would list one project's")
+}
+
 pub(crate) fn use_accounts() -> Result<()> {
     require("accounts", "has no account profiles")
 }

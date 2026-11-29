@@ -125,6 +125,8 @@ pub(crate) const FEATURES: &[&str] = &[
     "status-since",
     "paste-then-send",
     "paste-undo",
+    "issue-search",
+    "issue-list-all-projects",
 ];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

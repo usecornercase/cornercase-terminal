@@ -60,6 +60,8 @@ fn left_out(command: &str, key: &str, value: &Value) -> bool {
         "seen" => value == &Value::Bool(false) && command == "mark",
         "after_paste" => command == "send" && value.as_array().is_some_and(Vec::is_empty),
         "undo" => value.is_null() && command == "paste-file",
+        "query" | "after" => value.is_null() && command == "issue-list",
+        "all_projects" => value == &Value::Bool(false) && command == "issue-list",
         "new_certificate" => value == &Value::Bool(false) && command == "config-pair",
         "item" | "section" => value.is_null() && matches!(command, "collapse" | "expand"),
         "machine_boot" => {

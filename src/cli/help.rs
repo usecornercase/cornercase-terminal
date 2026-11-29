@@ -729,6 +729,7 @@ mod files;
 mod flow;
 mod held;
 mod input;
+mod issue;
 mod machines;
 mod open;
 mod pair;
@@ -766,6 +767,7 @@ pub(in crate::cli) use flow::{
 };
 pub(in crate::cli) use held::HELD_HELP;
 pub(in crate::cli) use input::INPUT_HELP;
+pub(in crate::cli) use issue::ISSUE_LIST_HELP;
 pub(in crate::cli) use machines::{MACHINES_ADD_HELP, MACHINES_HELP, MACHINES_UPDATE_HELP};
 pub(in crate::cli) use open::OPEN_HELP;
 pub(in crate::cli) use pair::CONFIG_PAIR_HELP;
@@ -856,11 +858,6 @@ Examples:
   cornercase tour start todo
   cornercase tour list --json
   cornercase tour reset";
-
-pub(crate) const ISSUE_LIST_HELP: &str =
-    "A tracker that fails does not stop the others: it is named on stderr with its reason, its cached
-list is still printed (with --json, its entry in sources has an error), and the command exits 3
-after listing the others.";
 
 pub(super) const USAGE_HELP: &str =
     "Asks Claude Code and Codex for your plan limits as the Limits tab of the Usage dialog does, and

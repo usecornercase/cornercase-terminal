@@ -20,7 +20,7 @@ use crate::issues::browser::{
     self, Action, Browser, Connection, Field, IssuesHit, Listing, Naming, Pick, Place, Room, Screen, Step, Tab,
     TokenForm,
 };
-use crate::issues::{self, Account, Detail, Issue, Listed, Person, Query, Secret, Source, gitlab};
+use crate::issues::{self, Account, Detail, Issue, Listed, Page, Person, Query, Secret, Source, gitlab};
 use crate::list::Search;
 use crate::log::{self, Job, Level};
 use crate::project::{Hierarchy, Project};
@@ -37,7 +37,7 @@ struct IssueStart<'a> {
 
 #[derive(Debug)]
 pub(crate) enum IssueEvent {
-    Listed { project: u64, source: Source, epoch: u64, query: Query, result: Result<Listed> },
+    Listed { project: u64, source: Source, epoch: u64, query: Query, result: Box<Result<Listed>> },
     Read { source: Source, epoch: u64, key: String, result: Result<Detail> },
     TokenChecked { source: Source, epoch: u64, token: Secret, result: Result<Account>, request: Option<u64> },
     People { project: u64, source: Source, epoch: u64, result: Result<Vec<Person>> },
@@ -66,7 +66,7 @@ impl App {
         match event {
             IssueEvent::Listed { project, source, epoch, query, result } => {
                 if epoch == self.epoch(source) {
-                    let result = self.rejected_from(source, result);
+                    let result = self.rejected_from(source, *result);
                     self.issues_loaded(project, source, &query, result);
                 }
             }
@@ -365,8 +365,11 @@ impl App {
         let listing = query.clone();
         self.spawn_job(
             job,
-            move || client.list(&listing),
-            move |result, _| Some(AppEvent::Issues(IssueEvent::Listed { project, source, epoch, query, result })),
+            move || client.list(&listing, &Page::default()),
+            move |result, _| {
+                let result = Box::new(result);
+                Some(AppEvent::Issues(IssueEvent::Listed { project, source, epoch, query, result }))
+            },
         );
     }
 

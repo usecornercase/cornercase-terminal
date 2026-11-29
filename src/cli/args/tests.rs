@@ -370,3 +370,21 @@ fn an_undo_needs_the_path_and_takes_no_name() {
     let Some(Command::Control(Control::PasteFile(paste))) = cli.command else { panic!("not a paste-file") };
     assert!(paste.undo);
 }
+
+#[rstest]
+#[case::a_page_without_a_source(&["issue", "list", "--after", "100"])]
+#[case::a_page_of_a_cached_list(&["issue", "list", "--source", "github", "--after", "100", "--cached"])]
+#[case::a_page_of_every_project(&["issue", "list", "--source", "github", "--after", "100", "--all-projects"])]
+#[case::every_project_and_one(&["issue", "list", "--all-projects", "--project", "3"])]
+fn an_issue_page_or_every_project_is_refused_where_it_means_nothing(#[case] args: &[&str]) {
+    assert!(parsed(args).is_err());
+}
+
+#[test]
+fn an_issue_list_takes_a_query_a_page_and_every_project() {
+    let cli = parsed(&["issue", "list", "--source", "github", "--query", "login", "--after", "100"]).expect("parse");
+    let Some(Command::Control(Control::Issue(issue))) = cli.command else { panic!("not an issue command") };
+    let crate::cli::args::issue::IssueAction::List(list) = issue.action else { panic!("not a list") };
+    assert_eq!((list.query.as_deref(), list.after.as_deref(), list.all_projects), (Some("login"), Some("100"), false));
+    assert!(parsed(&["issue", "list", "--all-projects", "--query", "x"]).is_ok());
+}

@@ -3,7 +3,7 @@
 use rstest::rstest;
 use serde_json::{Value, json};
 
-use super::super::issue_list::{Setup, VIEW, checkout, listing, secrets_file, setup, shortcut};
+use super::super::issue_list::{LIST, Setup, VIEW, checkout, listing, secrets_file, setup, shortcut};
 use super::*;
 use crate::control::issues::{Lists, PeopleInfo, ReadIssue, SourceInfo, SourceState, Sources};
 use crate::issues::secrets;
@@ -550,5 +550,174 @@ mod branch_names {
         let mut s = listing();
         let described = good::<Value>(&mut s, "contract", &json!({}));
         assert!(described["features"].as_array().expect("features").contains(&json!("issue-names")));
+    }
+}
+
+mod search_pages_and_projects {
+    use super::*;
+    use crate::control::issues::Searched;
+    use crate::test_util::git_repo;
+
+    const ROWS: &str = "limit=100; prev=; for a in \"$@\"; do [ \"$prev\" = --limit ] && limit=$a; prev=$a; done\n\
+        [ \"$limit\" -gt 150 ] && limit=150\nprintf '['; i=1\nwhile [ $i -le $limit ]; do [ $i -gt 1 ] && printf ','\n\
+        printf '{\"number\":%d,\"title\":\"t%d\",\"state\":\"OPEN\",\"url\":\"u\"}' $i $i; i=$((i+1)); done; printf ']'";
+
+    fn gh_args(s: &Setup) -> String {
+        std::fs::read_to_string(s.config.path().join("gh.args")).unwrap_or_default()
+    }
+
+    fn list(s: &mut Setup, args: &Value) -> Lists {
+        good(s, "issue-list", args)
+    }
+
+    #[test]
+    fn a_query_reaches_gh_and_the_source_says_the_tracker_searched() {
+        let mut s = listing();
+        let lists = list(&mut s, &json!({"source": "github", "query": "  login "}));
+        assert!(gh_args(&s).contains("--search=login"), "{}", gh_args(&s));
+        assert_eq!(lists.sources[0].search, Some(Searched::Tracker));
+    }
+
+    #[test]
+    fn a_plain_list_says_nothing_of_a_search() {
+        let mut s = listing();
+        let lists = list(&mut s, &json!({"source": "github"}));
+        assert_eq!((lists.sources[0].search, lists.sources[0].next.as_deref()), (None, None));
+        assert!(!gh_args(&s).contains("--search"), "{}", gh_args(&s));
+    }
+
+    #[test]
+    fn a_searched_list_is_not_cached() {
+        let mut s = listing();
+        let _ = list(&mut s, &json!({"source": "github", "query": "login"}));
+        let calls = gh_calls(&s);
+        let held = list(&mut s, &json!({"source": "github", "cached": true}));
+        assert_eq!((held.issues.len(), held.sources[0].cached, gh_calls(&s)), (0, false, calls));
+    }
+
+    #[test]
+    fn a_cached_list_with_a_query_filters_what_is_held_without_asking() {
+        let mut s = listing();
+        let _ = list(&mut s, &json!({"source": "github"}));
+        let calls = gh_calls(&s);
+        let held = list(&mut s, &json!({"source": "github", "cached": true, "query": "LOGIN"}));
+        assert_eq!((keys(&held), held.sources[0].search, gh_calls(&s)), (vec!["#7"], Some(Searched::Local), calls));
+    }
+
+    #[test]
+    fn a_full_page_gives_next_and_after_gives_the_rest_without_repeats() {
+        let mut s = setup(true, ROWS);
+        let first = list(&mut s, &json!({"source": "github"}));
+        assert_eq!((first.issues.len(), first.sources[0].next.as_deref()), (100, Some("100")));
+        let rest = list(&mut s, &json!({"source": "github", "after": "100"}));
+        assert_eq!((rest.issues.len(), rest.sources[0].next.as_deref()), (50, None));
+        let seen: Vec<&str> = keys(&first);
+        assert!(keys(&rest).iter().all(|key| !seen.contains(key)), "{:?}", keys(&rest));
+        assert_eq!(gh_calls(&s), 2);
+    }
+
+    #[test]
+    fn a_later_page_is_not_cached_either() {
+        let mut s = setup(true, ROWS);
+        let _ = list(&mut s, &json!({"source": "github", "after": "100"}));
+        let held = list(&mut s, &json!({"source": "github", "cached": true}));
+        assert!(!held.sources[0].cached, "{held:?}");
+    }
+
+    #[test]
+    fn a_failed_search_keeps_the_source_connected_and_answers_the_held_list_filtered() {
+        let mut s = listing();
+        let _ = list(&mut s, &json!({"source": "github"}));
+        write_executable(&s.config.path().join("gh"), "#!/bin/sh\necho boom >&2\nexit 1\n");
+        let lists = list(&mut s, &json!({"source": "github", "query": "login"}));
+        let entry = &lists.sources[0];
+        assert_eq!((keys(&lists), entry.cached, entry.search), (vec!["#7"], true, Some(Searched::Local)));
+        assert!(entry.error.as_deref().is_some_and(|e| e.contains("boom")), "{lists:?}");
+        assert_eq!(info(&sources(&mut s), "github").state, SourceState::Connected);
+    }
+
+    #[test]
+    fn a_failed_later_page_answers_its_error_alone() {
+        let mut s = listing();
+        let _ = list(&mut s, &json!({"source": "github"}));
+        write_executable(&s.config.path().join("gh"), "#!/bin/sh\necho boom >&2\nexit 1\n");
+        let lists = list(&mut s, &json!({"source": "github", "after": "100"}));
+        assert_eq!((lists.issues.len(), lists.sources[0].cached), (0, false));
+        assert!(lists.sources[0].error.is_some(), "{lists:?}");
+    }
+
+    #[rstest]
+    #[case::a_page_without_a_source(json!({"after": "100"}), "name its source")]
+    #[case::a_page_of_a_cached_list(json!({"source": "github", "after": "100", "cached": true}), "one page")]
+    #[case::a_page_of_every_project(json!({"source": "github", "after": "100", "all_projects": true}), "name the project")]
+    #[case::a_page_of_asana(json!({"source": "asana", "after": "o-2"}), "Asana lists have no pages")]
+    #[case::every_project_and_one(json!({"all_projects": true, "project": 1}), "leave the project out")]
+    fn a_list_is_refused_for_a_page_or_projects_it_cannot_mean(#[case] args: Value, #[case] why: &str) {
+        let mut s = listing();
+        let args = match args.get("project") {
+            Some(_) => json!({"all_projects": true, "project": s.app.projects[0].id}),
+            None => args,
+        };
+        let refused = bad(&mut s, "issue-list", &args);
+        assert_eq!(refused.code, "malformed");
+        assert!(refused.message.contains(why), "{}", refused.message);
+    }
+
+    fn two_repositories() -> (Setup, TempDir) {
+        let lists = format!("pwd >> \"$0.dirs\"\ncat <<'EOF'\n{LIST}\nEOF");
+        let mut s = setup(true, &lists);
+        let second = git_repo(&[("README", "hi")]);
+        s.app.add_project(second.path().to_path_buf(), AREA).expect("a second project");
+        (s, second)
+    }
+
+    fn gh_dirs(s: &Setup) -> Vec<String> {
+        let text = std::fs::read_to_string(s.config.path().join("gh.dirs")).unwrap_or_default();
+        let mut dirs: Vec<String> = text.lines().map(String::from).collect();
+        dirs.sort();
+        dirs
+    }
+
+    #[test]
+    fn every_project_asks_an_account_tracker_once_and_each_repository_once() {
+        let (mut s, _second) = two_repositories();
+        let server = with_token(&mut s, Vec::new());
+        let ids = [s.app.projects[0].id, s.app.projects[1].id];
+
+        let lists = list(&mut s, &json!({"all_projects": true}));
+
+        let searches = server.requests().iter().filter(|r| r.starts_with("GET /api/v3/search/stories")).count();
+        let dirs = gh_dirs(&s);
+        assert_eq!((searches, dirs.len()), (1, 2), "{dirs:?}");
+        assert_ne!(dirs[0], dirs[1]);
+        let github: Vec<Option<u64>> =
+            lists.sources.iter().filter(|e| e.source == "github").map(|e| e.project).collect();
+        assert_eq!(github, [Some(ids[0]), Some(ids[1])]);
+        let shortcut: Vec<Option<u64>> =
+            lists.sources.iter().filter(|e| e.source == "shortcut").map(|e| e.project).collect();
+        assert_eq!(shortcut, [None]);
+        for project in ids {
+            let count = lists.issues.iter().filter(|i| i.source == "github" && i.project == Some(project)).count();
+            assert_eq!(count, 2, "{lists:?}");
+        }
+        assert!(lists.issues.iter().filter(|i| i.source == "shortcut").all(|i| i.project.is_none()));
+    }
+
+    #[test]
+    fn every_project_skips_a_folder_that_is_no_repository() {
+        let mut s = listing();
+        let _folder = other_project(&mut s);
+        let lists = list(&mut s, &json!({"all_projects": true}));
+        assert_eq!(lists.sources.len(), 1, "{lists:?}");
+        assert_eq!((lists.sources[0].error.clone(), lists.sources[0].project), (None, Some(s.app.projects[0].id)));
+    }
+
+    #[test]
+    fn every_project_with_a_source_lists_only_that_tracker() {
+        let (mut s, _second) = two_repositories();
+        let server = with_token(&mut s, Vec::new());
+        let lists = list(&mut s, &json!({"all_projects": true, "source": "github"}));
+        assert!(lists.sources.iter().all(|e| e.source == "github") && lists.sources.len() == 2, "{lists:?}");
+        assert_eq!(server.requests(), Vec::<String>::new());
     }
 }

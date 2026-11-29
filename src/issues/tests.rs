@@ -29,6 +29,20 @@ mod filter {
     fn keeps_the_matching_issues_in_order(#[case] query: &str, #[case] expected: Vec<u64>) {
         assert_eq!(found(query), expected);
     }
+
+    #[test]
+    fn found_in_takes_a_lower_case_needle_and_matches_the_assignees() {
+        let issue = Issue { assignees: vec!["Marta".into()], ..gh(7, "Login") };
+        assert!(found_in(&issue, "marta") && found_in(&issue, "login") && !found_in(&issue, "zzz"));
+    }
+}
+
+#[rstest]
+#[case::nothing(Page::default(), true)]
+#[case::a_search(Page { search: "x".into(), after: None }, false)]
+#[case::a_later_page(Page { search: String::new(), after: Some("100".into()) }, false)]
+fn a_page_is_plain_without_a_search_or_a_cursor(#[case] page: Page, #[case] plain: bool) {
+    assert_eq!(page.plain(), plain);
 }
 
 #[test]

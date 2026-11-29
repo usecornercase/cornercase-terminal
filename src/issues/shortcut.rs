@@ -2,7 +2,9 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use super::{Account, Comment, Detail, Issue, LIMIT, Listed, Person, Query, Source, Who, checklist, join_body};
+use super::{
+    Account, Comment, Detail, Issue, LIMIT, Listed, Page, Person, Query, Source, Who, bad_page, checklist, join_body,
+};
 use crate::error::{Error, Result};
 use crate::http::{self, Service, text};
 
@@ -89,24 +91,38 @@ impl Api<'_> {
         Ok(people)
     }
 
-    pub(crate) fn list(&self, query: &Query) -> Result<Listed> {
+    pub(crate) fn list(&self, query: &Query, page: &Page) -> Result<Listed> {
+        let cursor = page.after.as_deref().map(|after| self.cursor(after)).transpose()?;
         let account = self.whoami()?;
         let lookups = self.lookups()?;
-        let search = search_query(query, &account.handle);
+        let mut answer = if let Some(url) = cursor {
+            self.request(&url, &[], "search")?
+        } else {
+            let search = search_query(query, &account.handle, &page.search);
+            let params = [("query", search.as_str()), ("page_size", PAGE_SIZE), ("detail", "slim")];
+            self.request(&self.path("/search/stories"), &params, "search")?
+        };
         let mut stories = Vec::new();
-        let params = [("query", search.as_str()), ("page_size", PAGE_SIZE), ("detail", "slim")];
-        let mut page = self.request(&self.path("/search/stories"), &params, "search")?;
-        loop {
-            stories.extend(page["data"].as_array().cloned().unwrap_or_default());
-            let next = text(&page, "/next");
+        let next = loop {
+            stories.extend(answer["data"].as_array().cloned().unwrap_or_default());
+            let next = text(&answer, "/next");
             if next.is_empty() || stories.len() >= LIMIT {
-                break;
+                break next;
             }
-            page = self.request(&self.next_url(&next)?, &[], "search")?;
-        }
+            answer = self.request(&self.next_url(&next)?, &[], "search")?;
+        };
         stories.truncate(LIMIT);
         let issues = stories.iter().map(|story| issue(story, &lookups)).collect();
-        Ok(Listed { account: Some(account), issues })
+        Ok(Listed { account: Some(account), issues, next: (!next.is_empty()).then_some(next), ..Listed::default() })
+    }
+
+    fn cursor(&self, after: &str) -> Result<String> {
+        let url = self.next_url(after)?;
+        let path = url[http::origin(&url).len()..].split(['?', '#']).next().unwrap_or_default();
+        if !path.ends_with("/search/stories") {
+            return Err(bad_page(Source::Shortcut));
+        }
+        Ok(url)
     }
 
     fn next_url(&self, next: &str) -> Result<String> {
@@ -140,8 +156,9 @@ fn mention(name: &str) -> String {
     name.trim_start_matches('@').chars().filter(|c| c.is_alphanumeric() || "._-".contains(*c)).collect()
 }
 
-fn search_query(query: &Query, me: &str) -> String {
-    let mut search = if query.closed { ANY_QUERY } else { OPEN_QUERY }.to_string();
+fn search_query(query: &Query, me: &str, text: &str) -> String {
+    let filters = if query.closed { ANY_QUERY } else { OPEN_QUERY };
+    let mut search = if text.is_empty() { filters.to_string() } else { format!("{text} {filters}") };
     for (field, who) in ["owner", "requester"].iter().zip(&query.people) {
         let name = match who {
             Who::Anyone => continue,

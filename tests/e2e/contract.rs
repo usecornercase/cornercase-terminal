@@ -112,7 +112,8 @@ fn assert_features_and_streams(contract: &Value) {
         .chain(["focus-reveal", "files", "queue-routines", "queue-results", "tunnel-orders"])
         .chain(["tunnel-reverse", "machine-tunnels", "tunnel-hold-ended", "merged-builds", "section-folds"])
         .chain(["pending-question", "view-no-claim", "mark-seen", "read-messages", "last-message-events"])
-        .chain(["cli-tls", "status-since", "paste-then-send", "paste-undo"])
+        .chain(["cli-tls", "status-since", "paste-then-send", "paste-undo", "issue-search"])
+        .chain(["issue-list-all-projects"])
     {
         assert!(has_feature(contract, feature), "{feature}: {contract}");
     }

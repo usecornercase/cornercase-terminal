@@ -71,6 +71,26 @@ pub(crate) struct ListArgs {
     pub(crate) author: Option<String>,
     #[arg(long, help = "Answer from what the server already holds, without asking the trackers")]
     pub(crate) cached: bool,
+    #[arg(
+        long,
+        value_name = "TEXT",
+        help = "Only issues matching this text, searched by each tracker (Asana is filtered here, among what it lists)"
+    )]
+    pub(crate) query: Option<String>,
+    #[arg(
+        long,
+        value_name = "NEXT",
+        requires = "source",
+        conflicts_with_all = ["cached", "all_projects"],
+        help = "The page after the one that gave this `next` in --json; repeat --source and the filters"
+    )]
+    pub(crate) after: Option<String>,
+    #[arg(
+        long,
+        conflicts_with = "project",
+        help = "Every open project at once: each account tracker once, GitHub or GitLab once per project"
+    )]
+    pub(crate) all_projects: bool,
     #[command(flatten)]
     pub(crate) print: Print,
     #[command(flatten)]

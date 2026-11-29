@@ -155,6 +155,10 @@ mod opting_in {
         r#"{"contract":1,"command":"notify","args":{"text":"hi","undo":null}}"#,
         "args.undo"
     )]
+    #[case::every_project_where_nothing_is_listed(
+        r#"{"contract":1,"command":"notify","args":{"text":"hi","all_projects":false}}"#,
+        "args.all_projects"
+    )]
     fn an_unknown_field_is_refused_and_does_nothing(#[case] text: &str, #[case] field: &str) {
         let (mut app, _rx) = app();
 
@@ -270,6 +274,9 @@ mod opting_in {
     )]
     #[case::not_freeing_builds_when_merged(
         r#"{"contract":1,"command":"flow-close-when-merged","args":{"workspace":9999,"off":false,"free_builds":false}}"#
+    )]
+    #[case::an_issue_list_without_a_search_a_page_or_every_project(
+        r#"{"contract":1,"command":"issue-list","args":{"project":9999,"query":null,"after":null,"all_projects":false}}"#
     )]
     fn an_argument_left_out_by_its_empty_value_is_not_an_unknown_field(#[case] text: &str) {
         let (mut app, _rx) = app();
