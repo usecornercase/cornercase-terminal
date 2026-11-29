@@ -147,6 +147,57 @@ mod a_pasted_file {
     }
 
     #[test]
+    fn taken_back_ends_the_draft_it_made() {
+        let mut typing = pasted(&[7], Instant::now());
+        typing.unfile(7);
+        assert!(!typing.drafting());
+        assert_eq!(typing.files(), &[] as &[u64]);
+    }
+
+    #[test]
+    fn taken_back_leaves_the_earlier_files_drafting() {
+        let now = Instant::now();
+        let mut typing = pasted(&[7, 8], now);
+        typing.unfile(8);
+        assert_eq!(typing.files(), &[7]);
+        assert!(typing.draft(PID, now));
+    }
+
+    #[test]
+    fn written_after_are_followed_and_a_later_one_is_not() {
+        let now = Instant::now();
+        let mut typing = pasted(&[7, 8], now);
+        typing.follow();
+        typing.file(9, PID, now);
+        assert!(typing.followed(7));
+        assert!(typing.followed(8));
+        assert!(!typing.followed(9));
+        assert_eq!(typing.files(), &[7, 8, 9]);
+        assert!(typing.only_files(&[7, 8, 9]));
+    }
+
+    #[test]
+    fn followed_ends_with_the_draft() {
+        let now = Instant::now();
+        let mut typing = pasted(&[7], now);
+        typing.follow();
+        typing.clear();
+        typing.file(7, PID, now);
+        assert!(!typing.followed(7));
+    }
+
+    #[test]
+    fn are_none_on_a_persons_draft_or_after_a_key() {
+        let now = Instant::now();
+        let mut typing = typed("fix", now);
+        typing.file(7, PID, now);
+        assert_eq!(typing.files(), &[] as &[u64]);
+        let mut typing = pasted(&[7], now);
+        typing.key(press(KeyCode::Left, KeyModifiers::NONE), PID, now);
+        assert_eq!(typing.files(), &[] as &[u64]);
+    }
+
+    #[test]
     fn over_a_persons_draft_stays_theirs() {
         let now = Instant::now();
         let mut typing = typed("fix", now);

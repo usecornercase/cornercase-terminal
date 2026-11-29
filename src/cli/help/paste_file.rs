@@ -14,6 +14,14 @@ earlier server left there after 7 days. Prints the path; --json prints the pane,
 The pane then counts as having a draft, so a `send` waits for it as for a person's. Pass that `paste` to \
 `send --after-paste` to send the text that goes with the file: once per file when you pasted several.
 
+--undo takes a pasted file back: FILE is then the `path` that paste answered, a path of the server's machine. \
+cornercase erases it from the pane's input and removes its folder, but only while it is still the pane's draft \
+and nothing came after it: the last file pasted there, with nothing typed, sent or pressed since. In a program \
+whose input it cannot read (anything but Claude Code) it must be the only pasted file. Otherwise nothing is touched and it says \
+why; --json prints `pane`, `path`, `removed` and `why` (unknown, not-draft, typed, not-last, not-alone, \
+not-shown) and exits 0 either way. Right after the paste, Claude Code may not have drawn the file's \
+`[Image #N]` yet, and the undo answers not-shown and leaves it: wait for it to show, then take it back again.
+
 Like `input`, it pastes whatever the program in the pane is doing: a dialog or a question there gets the path too.
 
 --boot BOOT says which run of the server the pane id is from: `boot` in `status --json`, or in a machine's \
@@ -26,4 +34,6 @@ Examples:
   pngpaste - | cornercase --remote devbox paste-file --pane 12
   wl-paste --type image/png | cornercase --remote devbox paste-file --pane 12 --name error.png
   id=$(cornercase paste-file --pane 12 shot.png --json | jq .paste)
-  cornercase send --pane 12 --after-paste \"$id\" --enter 'what is this?'";
+  cornercase send --pane 12 --after-paste \"$id\" --enter 'what is this?'
+  path=$(cornercase paste-file --pane 12 shot.png)
+  cornercase paste-file --undo --pane 12 \"$path\"";

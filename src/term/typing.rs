@@ -9,6 +9,7 @@ pub(crate) struct Typing {
     pub(crate) at: Option<Instant>,
     draft: Option<Draft>,
     files: Vec<u64>,
+    followed: usize,
     shown: bool,
 }
 
@@ -55,6 +56,7 @@ impl Typing {
         let live = self.draft(pid, now);
         if !live {
             self.files.clear();
+            self.followed = 0;
         }
         if !live || !self.files.is_empty() {
             self.files.push(id);
@@ -68,6 +70,25 @@ impl Typing {
         self.shown |= filled == Some(true);
         let emptied = filled == Some(false) && (self.shown || self.files.is_empty());
         if emptied || !self.draft(pid, now) {
+            self.clear();
+        }
+    }
+
+    pub(crate) fn files(&self) -> &[u64] {
+        &self.files
+    }
+
+    pub(crate) fn follow(&mut self) {
+        self.followed = self.files.len();
+    }
+
+    pub(crate) fn followed(&self, id: u64) -> bool {
+        self.files.iter().take(self.followed).any(|file| *file == id)
+    }
+
+    pub(crate) fn unfile(&mut self, id: u64) {
+        self.files.retain(|file| *file != id);
+        if self.files.is_empty() {
             self.clear();
         }
     }
@@ -91,6 +112,7 @@ impl Typing {
     pub(crate) fn clear(&mut self) {
         self.draft = None;
         self.files.clear();
+        self.followed = 0;
     }
 }
 

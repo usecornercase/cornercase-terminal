@@ -63,6 +63,7 @@ mod boot {
     #[case::input_into_a_popup(&["input", "--popup", "--pane", "4", r#"{"key": {"code": "enter"}}"#])]
     #[case::paste_a_file(&["paste-file", "--pane", "4", "shot.png"])]
     #[case::paste_standard_input(&["paste-file", "--pane", "4", "--name", "x.png", "--json"])]
+    #[case::paste_undo(&["paste-file", "--undo", "--pane", "4", "/s/pasted/a/shot.png"])]
     #[case::keys_a_pane(&["keys", "--pane", "4", "enter"])]
     #[case::keys_a_tab(&["keys", "--tab", "4", "ctrl+c"])]
     #[case::held_send_now(&["held", "--pane", "4", "--send-now"])]
@@ -359,4 +360,13 @@ fn a_send_names_each_paste_it_follows() {
     let Some(Command::Control(Control::Send(send))) = cli.command else { panic!("not a send") };
     assert_eq!(send.after_paste, [7, 8]);
     assert!(parsed(&["send", "--pane", "4", "--after-paste", "x", "hi"]).is_err());
+}
+
+#[test]
+fn an_undo_needs_the_path_and_takes_no_name() {
+    assert!(parsed(&["paste-file", "--undo", "--pane", "4"]).is_err());
+    assert!(parsed(&["paste-file", "--undo", "--pane", "4", "--name", "x.png", "/s/a.png"]).is_err());
+    let cli = parsed(&["paste-file", "--undo", "--pane", "4", "/s/a.png"]).expect("parse");
+    let Some(Command::Control(Control::PasteFile(paste))) = cli.command else { panic!("not a paste-file") };
+    assert!(paste.undo);
 }

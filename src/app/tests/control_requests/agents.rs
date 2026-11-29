@@ -213,7 +213,7 @@ fn send_refuses_an_agent_showing_a_panel_and_says_when_a_forced_prompt_was_not_t
     assert!(unconfirmed.starts_with("not confirmed: the prompt may not have been submitted"), "{unconfirmed}");
 }
 
-fn showing_a_panel(agent: &mut Agent) -> u64 {
+pub(super) fn showing_a_panel(agent: &mut Agent) -> u64 {
     let id = agent.start(None);
     agent.until("its input box is seen", |a| pane(a, id).input_seen.is_some());
     done(now(&mut agent.app, None, press_keys(id, &["p", "a", "n", "e", "l", "enter"])));

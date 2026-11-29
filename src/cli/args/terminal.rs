@@ -109,8 +109,20 @@ pub(crate) struct PasteFileArgs {
         help = "The file's name there [default: FILE's name, else pasted, with an image's extension]"
     )]
     pub(crate) name: Option<String>,
-    #[arg(value_name = "FILE", help = "The file to paste, on this machine; - or none reads standard input")]
+    #[arg(
+        value_name = "FILE",
+        help = "The file to paste, on this machine; - or none reads standard input; with --undo, the `path` a paste \
+                answered, on the server's machine"
+    )]
     pub(crate) file: Option<PathBuf>,
+    #[arg(
+        long,
+        requires = "file",
+        conflicts_with = "name",
+        help = "Take a pasted file back: FILE is the `path` that paste answered, and the path is erased from the \
+                pane's input while it is still its draft"
+    )]
+    pub(crate) undo: bool,
     #[command(flatten)]
     pub(crate) print: Print,
     #[command(flatten)]

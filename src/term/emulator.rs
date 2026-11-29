@@ -110,6 +110,18 @@ impl Snapshot {
         self.rows.iter().map(|row| (line(row, false), line(row, true))).collect()
     }
 
+    pub(crate) fn end_of_input(&self) -> Option<(usize, usize)> {
+        let cursor = self.cursor?;
+        let (row, col) = (usize::from(cursor.y), usize::from(cursor.x));
+        let cells = self.rows.get(row)?;
+        if cells.iter().skip(col).any(lit) {
+            return None;
+        }
+        let before = &cells[..col.min(cells.len())];
+        let blanks = before.iter().rev().filter(|cell| !cell.spacer).take_while(|cell| !lit(cell)).count();
+        Some((row, blanks + col.saturating_sub(cells.len())))
+    }
+
     pub(crate) fn contents(&self) -> String {
         self.rows
             .iter()
@@ -117,6 +129,10 @@ impl Snapshot {
             .collect::<Vec<_>>()
             .join("\n")
     }
+}
+
+fn lit(cell: &Cell) -> bool {
+    !cell.style.add_modifier.contains(Modifier::DIM) && !cell.symbol.trim().is_empty()
 }
 
 pub(crate) struct Emulator {

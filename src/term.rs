@@ -51,6 +51,13 @@ struct Writer {
     queued: Arc<AtomicUsize>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Erase {
+    Unread,
+    NotShown,
+    Keys(usize),
+}
+
 pub(crate) struct Term {
     pub(crate) id: u64,
     pub(crate) emulator: Emulator,
@@ -388,6 +395,32 @@ impl Term {
 
     pub(crate) fn draft_of(&self, files: &[u64], now: Instant) -> bool {
         self.draft(now) && self.typing.only_files(files)
+    }
+
+    pub(crate) fn pasted_files(&self, now: Instant) -> Option<&[u64]> {
+        self.draft(now).then(|| self.typing.files())
+    }
+
+    pub(crate) fn wrote_after_pastes(&mut self) {
+        self.typing.follow();
+    }
+
+    pub(crate) fn followed(&self, id: u64) -> bool {
+        self.typing.followed(id)
+    }
+
+    pub(crate) fn took_back(&mut self, id: u64) {
+        self.typing.unfile(id);
+    }
+
+    pub(crate) fn pasted_keys(&mut self, typed: &str, files: usize) -> Erase {
+        let Some((agent, screen)) = self.seen_agent_screen() else { return Erase::Unread };
+        if agent.input_box(|| screen).is_none() {
+            return Erase::Unread;
+        }
+        let Ok(snapshot) = self.emulator.active_snapshot() else { return Erase::NotShown };
+        let keys = snapshot.end_of_input().and_then(|at| agent.pasted(&snapshot.lit_lines(), at, typed, files));
+        keys.map_or(Erase::NotShown, Erase::Keys)
     }
 
     pub(crate) fn entered(&mut self, now: Instant) {

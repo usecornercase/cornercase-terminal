@@ -155,11 +155,18 @@ fn held_from_names_the_pane_that_sent_it_even_once_that_pane_closed() {
     Session::output(send);
 }
 
-fn pasted_file(session: &Session, pane: &str) -> String {
+fn pasted(session: &Session, pane: &str) -> Value {
     let file = session.dir.join("shot.png");
     std::fs::write(&file, b"png").expect("write the file");
-    let pasted = parsed(&session.says(&["paste-file", "--pane", pane, &file.display().to_string(), "--json"]));
-    pasted["paste"].as_u64().expect("the paste's id").to_string()
+    parsed(&session.says(&["paste-file", "--pane", pane, &file.display().to_string(), "--json"]))
+}
+
+fn pasted_file(session: &Session, pane: &str) -> String {
+    pasted(session, pane)["paste"].as_u64().expect("the paste's id").to_string()
+}
+
+fn pasted_path(session: &Session, pane: &str) -> String {
+    pasted(session, pane)["path"].as_str().expect("the path").to_string()
 }
 
 #[test]
@@ -194,4 +201,38 @@ fn a_person_typing_after_the_paste_still_holds_that_send() {
     let out = session.cli(&["send", "--pane", &pane, "--after-paste", &paste, "--enter", "--timeout", "1", "late"]);
 
     assert!(refused(&out, 1, "has a draft"), "{out:?}");
+}
+
+#[test]
+fn a_pasted_file_is_taken_back() {
+    let session = Session::new();
+    let pane = shell_pane(&session);
+    let path = pasted_path(&session, &pane);
+    wait_until("the path is pasted", || session.says(&["read", "--pane", &pane]).contains("shot.png"));
+
+    let said = parsed(&session.says(&["paste-file", "--undo", "--pane", &pane, &path, "--json"]));
+
+    assert_eq!(said, json!({"pane": id(&pane), "path": path, "removed": true, "why": null}));
+    assert_eq!(pane_of(&session, &pane)["draft"], false);
+    let folder = std::path::Path::new(&path).parent().expect("its folder").to_path_buf();
+    wait_until("the folder is removed", || !folder.exists());
+    session.says(&["input", "--pane", &pane, r#"{"text": "echo clean-\"\"line"}"#, r#"{"key": {"code": "enter"}}"#]);
+    wait_until("the shell runs the line", || session.says(&["read", "--pane", &pane]).contains("clean-line"));
+    assert!(!session.says(&["read", "--pane", &pane]).contains("shot.png"));
+}
+
+#[test]
+fn text_typed_after_a_paste_keeps_it() {
+    let session = Session::new();
+    let pane = shell_pane(&session);
+    let path = pasted_path(&session, &pane);
+    session.says(&["input", "--pane", &pane, r#"{"text": "x"}"#]);
+
+    let plain = session.cli(&["paste-file", "--undo", "--pane", &pane, &path]);
+    let json = session.cli(&["paste-file", "--undo", "--pane", &pane, &path, "--json"]);
+
+    assert!(refused(&plain, 1, "something was typed, sent or pressed") && plain.stdout.is_empty(), "{plain:?}");
+    assert!(json.status.success(), "{json:?}");
+    assert_eq!(parsed(&String::from_utf8_lossy(&json.stdout))["why"], "typed");
+    assert!(std::path::Path::new(&path).exists(), "the file is kept");
 }

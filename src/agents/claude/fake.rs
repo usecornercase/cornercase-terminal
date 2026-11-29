@@ -123,6 +123,33 @@ printf '\033[?2004l'
 rm -f "$s"
 "#;
 
+    pub(crate) const ATTACHING: &str = r#"#!/bin/sh
+d="$1"; s="$d/sessions/$$.json"
+printf '{"pid":%s,"sessionId":"s%s","cwd":"%s","status":"idle"}' $$ $$ "$PWD" > "$s"
+trap 'exit 1' TERM HUP INT
+trap 'printf "\033[?2004l"; rm -f "$s"' EXIT
+stty raw -echo
+e=$(printf '\033'); del=$(printf '\177'); b=''; n=0; in=''
+draw() { printf '\033[H\033[2J\r\n────────────\r\n❯\302\240%s' "$b"; }
+printf '\033[?2004h'; draw
+while c=$(dd bs=1 count=1 2>/dev/null; printf x); c=${c%x}; [ -n "$c" ]; do
+  if [ "$c" = "$e" ]; then
+    q=$(dd bs=1 count=5 2>/dev/null)
+    case "$q" in
+      "[200~") in=1 ;;
+      "[201~") in=''; n=$((n + 1)); [ -n "$b" ] && b="$b "; b="$b[Image #$n]" ;;
+    esac
+  elif [ -n "$in" ]; then
+    :
+  elif [ "$c" = "$del" ]; then
+    case "$b" in *"]") b=${b%"[Image #"*"]"} ;; *) b=${b%?} ;; esac
+  else
+    b="$b$c"
+  fi
+  draw
+done
+"#;
+
     pub(crate) const PROBE: &str = r#"#!/bin/sh
 printf '%s|%s|%s\n' "$*" "$PWD" "${CLAUDE_CONFIG_DIR-unset}" >> "$0.args"
 [ -e "$0.fail" ] && exit 1

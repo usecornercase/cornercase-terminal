@@ -149,9 +149,11 @@ impl App {
             && self.foreground_agent(term).is_some_and(|agent| held.text.as_deref().is_some_and(|t| agent.compacts(t)));
         if let Some(text) = &held.text
             && let Some(term) = self.projects.pane_by_mut(pane)
-            && !term.paste(text)
         {
-            return Err(not_reading(pane).into());
+            if !term.paste(text) {
+                return Err(not_reading(pane).into());
+            }
+            term.wrote_after_pastes();
         }
         if held.enter {
             self.runs.prompted(held.from, pane, now);
@@ -198,6 +200,7 @@ impl App {
         if !term.write(&bytes) {
             return Err(not_reading(pane).into());
         }
+        term.wrote_after_pastes();
         if enter {
             term.submitted = Some(now);
         }

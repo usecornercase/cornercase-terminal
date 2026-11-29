@@ -271,8 +271,12 @@ struct Agent {
 #[cfg(unix)]
 impl Agent {
     fn new() -> Self {
+        Self::running(FakeClaude::CONTROL)
+    }
+
+    fn running(script: &str) -> Self {
         let (config, project) = (TempDir::new(), TempDir::new());
-        let fake = FakeClaude::running(FakeClaude::CONTROL);
+        let fake = FakeClaude::running(script);
         let settings = Config {
             agent_commands: [("claude".to_string(), fake.script().display().to_string())].into(),
             agent_args: [("claude".to_string(), vec![fake.dir().display().to_string()])].into(),

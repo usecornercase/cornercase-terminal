@@ -62,6 +62,11 @@ mod describing {
     }
 
     #[test]
+    fn taking_a_pasted_file_back_is_a_feature() {
+        assert!(FEATURES.contains(&"paste-undo"));
+    }
+
+    #[test]
     fn cli_endpoint_is_a_feature() {
         assert!(FEATURES.contains(&"cli-endpoint"));
     }

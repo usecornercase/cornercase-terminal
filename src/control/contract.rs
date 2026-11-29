@@ -124,6 +124,7 @@ pub(crate) const FEATURES: &[&str] = &[
     "cli-tls",
     "status-since",
     "paste-then-send",
+    "paste-undo",
 ];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

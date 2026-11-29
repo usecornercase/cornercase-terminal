@@ -2,23 +2,11 @@
 
 use rstest::rstest;
 
-use super::pasting::{encoded, keeping};
+use super::pasting::{cat_with, keeping, pasted_file, quiet_cat_pane};
 use super::*;
 
 fn cat_pane(app: &mut App, rx: &Receiver<AppEvent>) -> u64 {
     cat_with(app, rx, "")
-}
-
-fn quiet_cat_pane(app: &mut App, rx: &Receiver<AppEvent>) -> u64 {
-    cat_with(app, rx, "stty -echo; ")
-}
-
-fn cat_with(app: &mut App, rx: &Receiver<AppEvent>, before: &str) -> u64 {
-    let id = first(app);
-    type_line(app, &format!("{before}echo cat-\"\"starts; cat -v"));
-    pump_until(app, rx, "cat runs", |a| pane_screen(a, id).contains("cat-starts"));
-    pump_until(app, rx, "cat is in the foreground", |a| pane(a, id).program(&a.config).as_deref() == Some("cat"));
-    id
 }
 
 fn drafting() -> (App, Receiver<AppEvent>, u64) {
@@ -343,13 +331,6 @@ fn claude_codes_dim_suggestion_is_not_a_draft() {
     term.settle_draft(Instant::now());
 
     assert!(!pane(&agent.app, id).draft(Instant::now()));
-}
-
-fn pasted_file(app: &mut App, rx: &Receiver<AppEvent>, id: u64) -> (u64, String) {
-    let reply = asked(app, rx, "paste-file", &json!({"pane": id, "name": "shot.png", "data": encoded(b"png")}))
-        .expect("pasted");
-    let path = reply["path"].as_str().expect("path").to_string();
-    (reply["paste"].as_u64().expect("its paste"), path)
 }
 
 fn after_paste(id: u64, text: &str, pastes: &[u64]) -> Command {

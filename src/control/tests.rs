@@ -700,6 +700,17 @@ fn a_send_names_the_pastes_it_follows_only_when_it_has_some() {
     assert!(!plain.fields().iter().any(|(key, _)| *key == "after_paste"), "{:?}", plain.fields());
 }
 
+#[test]
+fn a_paste_file_names_its_undo_only_when_it_has_one() {
+    let plain = Command::PasteFile(PasteFile { pane: Some(4), data: "aGk=".into(), ..PasteFile::default() });
+    let undo = Command::PasteFile(PasteFile { pane: Some(4), undo: Some("/s/a.png".into()), ..PasteFile::default() });
+    let sent = |command: &Command| serde_json::to_value(command).expect("json");
+
+    assert_eq!(sent(&plain)["args"].get("undo"), None);
+    assert_eq!(sent(&undo)["args"]["undo"], json!("/s/a.png"));
+    assert_eq!(serde_json::from_value::<Command>(sent(&undo)).expect("read back"), undo);
+}
+
 mod events_v1;
 
 mod answers {
