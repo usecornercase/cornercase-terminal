@@ -1,7 +1,10 @@
 use super::args::CloseArgs;
 use super::args::arrange::{FoldArgs, GroupAction, MoveArgs, MovePaneArgs};
 use super::{id, note, print_json, print_out, say, workspace};
-use crate::client::{answer, ask, use_agent_folds, use_close_agent_tabs, use_section_folds};
+use crate::client::{
+    self, answer, ask, use_agent_folds, use_close_agent_bound, use_close_agent_keep, use_close_agent_tabs,
+    use_section_folds,
+};
 use crate::control::arrange::{
     AgentClosing, CloseAgent, Fold, GroupDelete, GroupNew, GroupStyle, Locked, Move, MovePane, PaneRef, Removal,
     RemovalCheck, Styled,
@@ -113,7 +116,14 @@ pub(super) fn check_removal(item: Item, json: bool) -> Result<()> {
 pub(super) fn close_agent(args: &CloseArgs) -> Result<()> {
     let pane = args.which.pane.ok_or_else(|| Error::WrongUsage("--agent needs the agent's --pane ID".into()))?;
     use_close_agent_tabs()?;
-    let request = CloseAgent { pane, check: args.check, ..CloseAgent::default() };
+    if args.keep {
+        use_close_agent_keep()?;
+    }
+    if args.tabs.is_some() || args.stops.is_some() {
+        use_close_agent_bound()?;
+    }
+    let (keep, tabs, stops) = (args.keep, args.tabs.clone(), args.stops.clone());
+    let request = CloseAgent { pane, check: args.check, keep, tabs, stops, ..CloseAgent::default() };
     let value = ask("close-agent", Command::CloseAgent(request))?;
     if args.json {
         return print_json(&value);
@@ -125,7 +135,17 @@ pub(super) fn close_agent(args: &CloseArgs) -> Result<()> {
     if args.check {
         return print_out(&(closing_lines(&closing).join("\n") + "\n"));
     }
+    if args.keep {
+        return print_out(&client::hinted(kept_line(&closing)));
+    }
     Ok(())
+}
+
+fn kept_line(closing: &AgentClosing) -> String {
+    let (count, id) = (closing.closed_agents, closing.workspace);
+    let (agents, them) =
+        if count == 1 { ("1 closed agent".to_string(), "it") } else { (format!("{count} closed agents"), "them") };
+    format!("closed and kept: {agents} in workspace {id}; `cornercase agents reopen --workspace {id}` reopens {them}\n")
 }
 
 fn closing_lines(closing: &AgentClosing) -> Vec<String> {

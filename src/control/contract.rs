@@ -128,6 +128,8 @@ pub(crate) const FEATURES: &[&str] = &[
     "issue-search",
     "issue-list-all-projects",
     "start-issue-prompt",
+    "close-agent-keep",
+    "close-agent-bound",
 ];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

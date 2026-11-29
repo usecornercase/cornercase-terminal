@@ -1,6 +1,7 @@
 use ratatui::layout::Rect;
 
 use super::App;
+use super::close_agent;
 use super::control::{conflict, sized};
 use super::menus::MenuAction;
 use super::toast::{Toast, Undo};
@@ -135,6 +136,29 @@ impl App {
     }
 
     pub(in crate::app) fn close_agents(&mut self, plan: &Plan) {
+        self.keep_agents(plan);
+        self.close_tabs(&plan.tabs);
+        self.archive_post(plan.place.1);
+    }
+
+    pub(in crate::app) fn keep_closing_agent(&mut self, closing: &close_agent::Plan) {
+        let workspace = closing.place.1;
+        let mut plan = Plan { place: closing.place, run: closing.run, ..Plan::default() };
+        for &id in &closing.closing.tabs {
+            if let Some(at) = self.projects.tab_index(id) {
+                self.plan_tab(&mut plan, self.projects.tab(at), self.run_of(workspace));
+            }
+        }
+        if plan.tabs.is_empty() {
+            return;
+        }
+        self.keep_agents(&plan);
+        if self.agents_close_plan(workspace).is_err() {
+            self.archive_post(workspace);
+        }
+    }
+
+    fn keep_agents(&mut self, plan: &Plan) {
         let live = self.pane_ids();
         let run = plan.run.and_then(|_| self.runs.take_of(plan.place.1));
         let (mut tabs, mut seats, mut panes) = (Vec::new(), Vec::new(), Vec::new());
@@ -157,8 +181,6 @@ impl App {
         );
         self.agents.closed.keep(plan.place.1, tabs, run.map(|run| KeptRun { run, seats }));
         self.agents.closed.mark_closing(panes);
-        self.close_tabs(&plan.tabs);
-        self.archive_post(plan.place.1);
     }
 
     fn closed_tab(&self, tab: &Tab, plan: &Plan, run: Option<&Run>, live: &std::collections::HashSet<u64>) -> TabState {

@@ -409,6 +409,18 @@ mod streams {
         "\"command\":\"issue-list\"",
         "every project's issues"
     )]
+    #[case::an_agent_kept(
+        r#"{"args": ["close", "--agent", "--pane", "4", "--keep"]}"#,
+        "close-agent-keep",
+        "\"command\":\"close-agent\"",
+        "keep an agent it closes"
+    )]
+    #[case::an_agent_bounded(
+        r#"{"args": ["close", "--agent", "--pane", "4", "--tabs", "9"]}"#,
+        "close-agent-bound",
+        "\"command\":\"close-agent\"",
+        "only what was confirmed"
+    )]
     fn a_flag_an_older_server_would_ignore_is_refused_up_front(
         #[case] line: &str,
         #[case] feature: &str,

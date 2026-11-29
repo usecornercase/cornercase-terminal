@@ -278,6 +278,9 @@ mod opting_in {
     #[case::an_issue_list_without_a_search_a_page_or_every_project(
         r#"{"contract":1,"command":"issue-list","args":{"project":9999,"query":null,"after":null,"all_projects":false}}"#
     )]
+    #[case::a_close_agent_that_keeps_nothing_and_is_not_bounded(
+        r#"{"contract":1,"command":"close-agent","args":{"pane":999,"keep":false,"tabs":null,"stops":null}}"#
+    )]
     fn an_argument_left_out_by_its_empty_value_is_not_an_unknown_field(#[case] text: &str) {
         let (mut app, _rx) = app();
 

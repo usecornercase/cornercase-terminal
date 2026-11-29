@@ -160,7 +160,10 @@ the dialog's unlock and remove does; changes still need --force.
 and the tabs of the agents it started in the same workspace, at any depth. For a member of a flow
 run, its whole team closes and the run ends. Agents it started elsewhere keep running. Nothing is
 removed from disk, a worktree and its branch stay (close --workspace ID --remove-worktree removes
-a worktree). With --check it only says what would stop and keep running.
+a worktree). With --check it only says what would stop and keep running. --keep keeps what it
+closes with the workspace's closed agents, as agents close does: agents reopen brings it back and
+agents forget drops it; without it the agent is closed for good. --tabs and --stops take the lists
+of --check --json: if the agent started something since, it is refused and nothing closes.
 --boot BOOT says which run of the server the id is from: `boot` in `status --json`, or in a machine's
 entry there. Ids last one run, so a server that restarted since refuses, nothing closes, and the
 command prints why and exits with 4.
@@ -173,6 +176,8 @@ Examples:
   cornercase close --worktree fix/login --remove-worktree --unlock
   cornercase close --agent --pane 12 --check
   cornercase close --agent --pane 12
+  cornercase close --agent --pane 12 --keep
+  cornercase close --agent --pane 12 --keep --tabs 9,11
   cornercase --remote vps close --workspace 7 --boot 4242-1700000000";
 pub(super) const RENAME_HELP: &str =
     "--boot BOOT says which run of the server the id is from: `boot` in `status --json`, or in a machine's

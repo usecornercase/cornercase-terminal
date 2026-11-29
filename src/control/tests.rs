@@ -711,6 +711,20 @@ fn a_paste_file_names_its_undo_only_when_it_has_one() {
     assert_eq!(serde_json::from_value::<Command>(sent(&undo)).expect("read back"), undo);
 }
 
+#[test]
+fn a_close_agent_names_keep_and_its_bound_only_when_given() {
+    let plain = Command::CloseAgent(CloseAgent { pane: 4, ..CloseAgent::default() });
+    let kept =
+        CloseAgent { pane: 4, keep: true, tabs: Some(vec![9, 11]), stops: Some(vec![]), ..CloseAgent::default() };
+    let kept = Command::CloseAgent(kept);
+    let sent = |command: &Command| serde_json::to_value(command).expect("json")["args"].clone();
+
+    assert!(["keep", "tabs", "stops"].iter().all(|key| sent(&plain).get(key).is_none()), "{}", sent(&plain));
+    assert_eq!((sent(&kept)["keep"].clone(), sent(&kept)["tabs"].clone()), (json!(true), json!([9, 11])));
+    assert!(kept.fields().contains(&("tabs", "9,11".to_string())), "{:?}", kept.fields());
+    assert!(!plain.fields().iter().any(|(key, _)| matches!(*key, "tabs" | "stops")), "{:?}", plain.fields());
+}
+
 mod events_v1;
 
 mod answers {

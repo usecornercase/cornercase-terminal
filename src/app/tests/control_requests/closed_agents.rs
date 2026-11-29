@@ -3,6 +3,7 @@
 use super::super::close_agent::{agent, tabs};
 use super::*;
 use crate::agents::activity::Activity;
+use crate::control::arrange::AgentClosing;
 use crate::control::closed_agents::{AgentsClosed, AgentsForgot, AgentsReopened};
 use crate::project::Project;
 
@@ -228,4 +229,93 @@ fn closed_agents_survive_a_restart_of_the_server_and_reopen_there() {
     assert_eq!(closed.closed_agents, 2);
     assert_eq!(status["projects"][0]["workspaces"][0]["closed_agents"], 2);
     assert_eq!(resuming(&again), ["c-0", "c-1"]);
+}
+
+mod keeping_one_agent {
+    use super::*;
+
+    fn closed_one(app: &mut App, pane: u64, keep: bool) -> AgentClosing {
+        parsed(ok(app, "close-agent", &json!({"pane": pane, "keep": keep})))
+    }
+
+    fn first_closed(app: &mut App, keep: bool) -> AgentClosing {
+        let pane = pane_in(app, 0);
+        closed_one(app, pane, keep)
+    }
+
+    fn pane_in(app: &App, t: usize) -> u64 {
+        app.projects[0].workspaces[0].tabs[t].panes[0].id
+    }
+
+    fn one_tab_left(app: &mut App, rx: &Receiver<AppEvent>) {
+        pump_until(app, rx, "the kept tab goes", |a| a.projects[0].workspaces[0].tabs.len() == 1);
+    }
+
+    #[test]
+    fn and_reopening_it_resumes_its_conversation() {
+        let (mut app, rx, _dirs) = setup(true);
+        let (pane, other) = (pane_in(&app, 0), app.projects[0].workspaces[0].tabs[1].id);
+
+        let closed = closed_one(&mut app, pane, true);
+        assert_eq!((closed.closed, closed.closed_agents), (true, 1));
+        assert!(app.agents.closed.closing(pane));
+        one_tab_left(&mut app, &rx);
+        let status = ok(&mut app, "status", &json!({}));
+        let reopened: AgentsReopened = parsed(ok(&mut app, "agents-reopen", &json!({"workspace": closed.workspace})));
+
+        assert_eq!(app.projects[0].workspaces[0].tabs[0].id, other);
+        assert_eq!(status["projects"][0]["workspaces"][0]["closed_agents"], 1);
+        assert_eq!(reopened.panes.len(), 1);
+        assert!(reopened.panes[0].resumes);
+        assert_eq!(resuming(&app), ["c-0"]);
+    }
+
+    #[test]
+    fn adds_to_what_is_already_kept() {
+        let (mut app, rx, _dirs) = setup(true);
+        first_closed(&mut app, true);
+        one_tab_left(&mut app, &rx);
+
+        let again = first_closed(&mut app, true);
+        pump_until(&mut app, &rx, "the tabs go", |a| a.projects[0].workspaces[0].tabs.is_empty());
+        let reopened: AgentsReopened = parsed(ok(&mut app, "agents-reopen", &json!({"workspace": again.workspace})));
+
+        assert_eq!(again.closed_agents, 2);
+        assert_eq!(reopened.panes.len(), 2);
+        assert_eq!(resuming(&app), ["c-0", "c-1"]);
+    }
+
+    #[test]
+    fn without_keep_keeps_nothing() {
+        let (mut app, _rx, _dirs) = setup(true);
+
+        let closed = first_closed(&mut app, false);
+
+        assert_eq!((closed.closed, closed.closed_agents), (true, 0));
+        assert_eq!(refused(&mut app, "agents-reopen", &json!({"workspace": closed.workspace})).code, "conflict");
+    }
+
+    #[test]
+    fn a_check_keeps_and_closes_nothing() {
+        let (mut app, _rx, _dirs) = setup(true);
+        let pane = pane_in(&app, 0);
+
+        let found: AgentClosing =
+            parsed(ok(&mut app, "close-agent", &json!({"pane": pane, "check": true, "keep": true})));
+
+        assert_eq!((found.closed, found.closed_agents), (false, 0));
+        assert_eq!(app.agents.closed.count(found.workspace), 0);
+        assert!(!app.agents.closed.closing(pane));
+    }
+
+    #[test]
+    fn twice_while_it_is_dying_keeps_it_once() {
+        let (mut app, _rx, _dirs) = setup(true);
+        let pane = pane_in(&app, 0);
+        closed_one(&mut app, pane, true);
+
+        let again = closed_one(&mut app, pane, true);
+
+        assert_eq!(again.closed_agents, 1);
+    }
 }

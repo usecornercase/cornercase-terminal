@@ -46,6 +46,11 @@ mod describing {
     }
 
     #[test]
+    fn keeping_an_agent_it_closes_and_closing_only_what_was_confirmed_are_features() {
+        assert!(FEATURES.contains(&"close-agent-keep") && FEATURES.contains(&"close-agent-bound"));
+    }
+
+    #[test]
     fn reading_a_conversation_is_a_feature() {
         assert!(FEATURES.contains(&"read-messages"));
     }
