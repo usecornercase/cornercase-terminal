@@ -706,6 +706,13 @@ fn placed(asked: bool) -> Result<bool> {
     Ok(asked)
 }
 
+fn folded(asked: bool) -> Result<bool> {
+    if asked {
+        client::use_start_folded()?;
+    }
+    Ok(asked)
+}
+
 fn fresh(arg: &args::FreshArg) -> Result<Option<bool>> {
     let asked = arg.asked();
     if asked == Some(true) {
@@ -753,6 +760,7 @@ fn run_start(start: StartArgs) -> Result<()> {
         machine_boot,
         placed: placed(start.placed)?,
         fresh: fresh(&start.fresh)?,
+        folded: folded(start.folded)?,
     };
     let command = if name == "start" { control::Command::Start(request) } else { control::Command::StartWith(request) };
     let value = ask(name, command)?;

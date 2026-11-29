@@ -152,9 +152,19 @@ impl App {
             self.refuse_bots_enter(key, pane);
         }
         for (i, outcome) in finished.into_iter().rev() {
-            if let Some(key) = self.agents.launches.list.remove(i).key {
+            let launch = self.agents.launches.list.remove(i);
+            if launch.kind() == "agent" {
+                self.settle_waiting_fold(launch.term);
+            }
+            if let Some(key) = launch.key {
                 self.clients.requests.launched(key, outcome);
             }
+        }
+    }
+
+    fn settle_waiting_fold(&mut self, pane: u64) {
+        if let Some(term) = self.projects.pane_by_mut(pane) {
+            term.settle_waiting_fold(&self.config);
         }
     }
 

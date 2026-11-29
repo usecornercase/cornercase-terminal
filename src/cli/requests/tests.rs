@@ -841,6 +841,7 @@ mod streams {
     }
 
     const PLACED: &str = r#"{"args": ["start", "claude", "--placed", "--json"]}"#;
+    const FOLDED: &str = r#"{"args": ["start", "claude", "--folded", "--json"]}"#;
     const PLAIN: &str = r#"{"args": ["start", "claude", "--json"]}"#;
 
     fn start_on(features: control::contract::Descriptor, line: &str) -> (Answer, Vec<String>) {
@@ -848,22 +849,30 @@ mod streams {
         (answers.remove(0), seen)
     }
 
-    #[test]
-    fn a_placed_start_checks_the_server_then_sends_the_field() {
-        let (answer, seen) = start_on(control::contract::describe("boot", &[]), PLACED);
+    #[rstest]
+    #[case::placed(PLACED, "\"placed\":true")]
+    #[case::folded(FOLDED, "\"folded\":true")]
+    fn a_start_with_a_newer_field_checks_the_server_then_sends_it(#[case] line: &str, #[case] field: &str) {
+        let (answer, seen) = start_on(control::contract::describe("boot", &[]), line);
 
         assert_eq!(answer.status, 0, "{answer:?}");
         let [asked, start] = &seen[..] else { panic!("not a check and a start: {seen:?}") };
-        assert!(asked.contains("\"contract\"") && start.contains("\"placed\":true"), "{seen:?}");
+        assert!(asked.contains("\"contract\"") && start.contains(field), "{seen:?}");
     }
 
-    #[test]
-    fn a_placed_start_is_refused_before_it_is_sent_when_the_server_would_drop_the_field() {
-        let (answer, seen) = start_on(lacking("machine-start"), PLACED);
+    #[rstest]
+    #[case::placed(PLACED, "machine-start", "cannot answer a start as soon as its tab is open")]
+    #[case::folded(FOLDED, "start-folded", "cannot start an agent with its agents collapsed")]
+    fn a_start_with_a_newer_field_is_refused_before_it_is_sent_when_the_server_would_drop_it(
+        #[case] line: &str,
+        #[case] feature: &str,
+        #[case] says: &str,
+    ) {
+        let (answer, seen) = start_on(lacking(feature), line);
 
         assert_eq!(answer.status, 1, "{answer:?}");
         let error = answer.error.expect("an error");
-        assert!(error.contains("cannot answer a start as soon as its tab is open"), "{error}");
+        assert!(error.contains(says), "{error}");
         let [asked] = &seen[..] else { panic!("not only the check: {seen:?}") };
         assert!(asked.contains("\"contract\""), "{seen:?}");
     }
@@ -906,7 +915,7 @@ mod streams {
 
         assert_eq!(answer.status, 0, "{answer:?}");
         let [start] = &seen[..] else { panic!("not only the start: {seen:?}") };
-        assert!(start.contains("\"start\"") && !start.contains("placed"), "{seen:?}");
+        assert!(start.contains("\"start\"") && !start.contains("placed") && !start.contains("folded"), "{seen:?}");
     }
 }
 

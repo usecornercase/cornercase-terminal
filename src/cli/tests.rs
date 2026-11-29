@@ -104,6 +104,20 @@ mod parsing {
     }
 
     #[test]
+    fn a_start_and_a_flow_run_take_the_fold() {
+        let Some(Command::Control(Control::Start(start))) =
+            parse(&["start", "claude", "--folded"]).expect("parse").command
+        else {
+            panic!("not a start")
+        };
+        assert!(start.folded);
+        let cli = parse(&["flow", "run", "Quick", "--prompt", "p", "--folded"]);
+        let Some(Command::Control(Control::Flow(flow))) = cli.expect("parse").command else { panic!("not flow") };
+        let args::FlowAction::Run(run) = flow.action else { panic!("not run") };
+        assert!(run.folded);
+    }
+
+    #[test]
     fn freeing_builds_needs_the_close_and_never_comes_with_off() {
         assert!(parse(&["flow", "run", "Quick", "--prompt", "p", "--close-when-merged", "--free-builds"]).is_ok());
         assert!(parse(&["flow", "close-when-merged", "--worktree", "b", "--free-builds"]).is_ok());

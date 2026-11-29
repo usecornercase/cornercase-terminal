@@ -333,7 +333,27 @@ impl Term {
         let args = pid.map(process::args).unwrap_or_default();
         let name = agents::detect(config, &args);
         self.agent_pid = pid.filter(|_| name.is_some());
+        self.bind_waiting_fold();
         (pid, args, name)
+    }
+
+    fn bind_waiting_fold(&mut self) {
+        if self.fold == Some(By::Start) && self.agent_pid.is_some() {
+            self.fold = self.running().by();
+        }
+    }
+
+    pub(crate) fn settle_waiting_fold(&mut self, config: &Config) {
+        if self.fold == Some(By::Start) {
+            let _ = self.see_agent(config);
+            self.unstarted();
+        }
+    }
+
+    fn unstarted(&mut self) {
+        if self.fold == Some(By::Start) {
+            self.fold = None;
+        }
     }
 
     pub(crate) fn shell_pid(&self) -> Option<i32> {

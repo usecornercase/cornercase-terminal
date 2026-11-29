@@ -67,6 +67,10 @@ keeps them, and the toast and the `flow-merged` message say what was freed or wh
 and the run's folder stay, so reopening the agents rebuilds what they need. --free-builds needs --close-when-merged
 and a server that knows the `flow-free-builds` feature.
 
+With --folded the orchestrator starts collapsed in the agents section, as `collapse --pane` folds it, its team
+hidden under its row (▸ +n); its members get no fold. `expand --pane` opens it. It needs a server that knows the
+`start-folded` feature.
+
 With --machine NAME the flow runs on that machine of `cornercase machines`, by its server: the flow,
 its agents and accounts are the machine's, --project and the ids printed are that machine's, as
 `status --json` lists them under machines, and so is the run's folder. --focus shows the run in this
@@ -82,7 +86,8 @@ Examples:
   cornercase flow run 'Full issue' --issue '#482' --prompt-file task.md
   cornercase flow run Quick --issue '#482' --project 2 --machine vps
   cornercase flow run 'Full issue' --issue '#482' --close-when-merged
-  cornercase flow run 'Full issue' --issue '#482' --close-when-merged --free-builds";
+  cornercase flow run 'Full issue' --issue '#482' --close-when-merged --free-builds
+  cornercase flow run 'Full issue' --issue '#482' --folded";
 pub(in crate::cli) const FLOW_EXPORT_HELP: &str =
     "It prints the flow as TOML, the file a flow is kept in, so a teammate can read its prompts, variables
 and arguments before importing it. A name is looked up as `flow run` does. Variables a flow sets are

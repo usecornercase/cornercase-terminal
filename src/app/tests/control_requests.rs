@@ -672,6 +672,7 @@ mod flow_sharing;
 mod flow_sync;
 #[cfg(unix)]
 mod flows;
+mod folded;
 mod following_the_app;
 mod fresh_branches;
 mod gemini;

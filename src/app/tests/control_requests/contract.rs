@@ -215,6 +215,13 @@ mod opting_in {
     )]
     #[case::no_files(r#"{"contract":1,"command":"clone","args":{"url":"","files":[]}}"#)]
     #[case::not_placed(r#"{"contract":1,"command":"start","args":{"project":999,"placed":false}}"#)]
+    #[case::not_folded(r#"{"contract":1,"command":"start","args":{"project":999,"folded":false}}"#)]
+    #[case::not_folded_to_start_with(
+        r#"{"contract":1,"command":"start-with","args":{"project":999,"model":"opus","folded":false}}"#
+    )]
+    #[case::not_folded_for_a_flow(
+        r#"{"contract":1,"command":"flow-run","args":{"name":"Quick","prompt":"x","project":999,"folded":false}}"#
+    )]
     #[case::into_no_group(r#"{"contract":1,"command":"open","args":{"path":"/nonexistent","into":null}}"#)]
     #[case::not_cached(r#"{"contract":1,"command":"stats","args":{"cached":false}}"#)]
     #[case::no_choice_for_a_new_workspace(
