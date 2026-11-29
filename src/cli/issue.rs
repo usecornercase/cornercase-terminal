@@ -110,18 +110,26 @@ fn list(args: &ListArgs) -> Result<bool> {
     } else {
         print_out(&tsv(&LIST_COLUMNS, &lists.issues)?)?;
     }
-    for line in page_lines(&lists) {
+    for line in page_lines(&lists, &filter_words(args)) {
         note(&format!("{line}\n"));
     }
     super::partial_unless(failures(&lists))
 }
 
-pub(crate) fn page_lines(lists: &Lists) -> Vec<String> {
+fn filter_words(args: &ListArgs) -> String {
+    let closed = args.closed.then(|| " --closed".to_string());
+    let given = [("--assignee", &args.assignee), ("--author", &args.author), ("--query", &args.query)];
+    let named =
+        given.into_iter().filter_map(|(flag, value)| Some(format!(" {flag} {}", agents::quote(value.as_ref()?))));
+    closed.into_iter().chain(named).collect()
+}
+
+pub(crate) fn page_lines(lists: &Lists, filters: &str) -> Vec<String> {
     let more =
         lists.sources.iter().filter_map(|source| Some((source, source.next.as_deref()?))).map(|(source, next)| {
             let project = source.project.map(|project| format!(" --project {project}")).unwrap_or_default();
             format!(
-                "{}: more with --source {}{project} --after {}",
+                "{}: more with --source {}{project}{filters} --after {}",
                 source_name(&source.source),
                 source.source,
                 agents::quote(next)

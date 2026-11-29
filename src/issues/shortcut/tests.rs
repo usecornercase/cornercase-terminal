@@ -165,6 +165,7 @@ mod list {
     #[rstest::rstest]
     #[case::another_origin("https://evil.example/api/v3/search/stories?next=p4")]
     #[case::another_path("/api/v3/members")]
+    #[case::the_search_path_only_in_the_query("/api/v3/members?ignored=/search/stories")]
     fn a_bad_page_is_refused_without_a_request(#[case] after: &str) {
         let server = FakeHttp::start::<String>(vec![]);
         let base = api_url(&server);

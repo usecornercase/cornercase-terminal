@@ -87,7 +87,7 @@ pub(crate) fn list(gh: &Path, dir: &Path, query: &Query, page: &Page) -> Result<
         Some(after) => after.parse::<usize>().ok().filter(|&n| n < ROWS_MAX).ok_or_else(|| bad_page(Source::Github))?,
         None => 0,
     };
-    let rows = offset + LIMIT;
+    let rows = (offset + LIMIT).min(ROWS_MAX);
     let args = list_args(query, page, rows);
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let raw: Vec<RawIssue> = run(gh, dir, &args)?;

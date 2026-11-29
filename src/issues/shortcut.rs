@@ -117,10 +117,12 @@ impl Api<'_> {
     }
 
     fn cursor(&self, after: &str) -> Result<String> {
-        if !after.contains("/search/stories") {
+        let url = self.next_url(after)?;
+        let path = url[http::origin(&url).len()..].split(['?', '#']).next().unwrap_or_default();
+        if !path.ends_with("/search/stories") {
             return Err(bad_page(Source::Shortcut));
         }
-        self.next_url(after)
+        Ok(url)
     }
 
     fn next_url(&self, next: &str) -> Result<String> {

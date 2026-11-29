@@ -141,6 +141,17 @@ mod pages {
         assert_eq!(listed.next, None);
     }
 
+    #[test]
+    fn a_page_near_the_cap_asks_for_no_more_than_the_cap() {
+        let tmp = TempDir::new();
+
+        let listed =
+            list(&gh_printing(&tmp, &rows(1000)), tmp.path(), &Query::default(), &page("", Some("950"))).expect("list");
+
+        assert!(args(&tmp).contains("--limit 1000 "), "{}", args(&tmp));
+        assert_eq!((listed.issues.len(), listed.next), (50, None));
+    }
+
     #[rstest]
     #[case::a_full_first_page(None, 100, Some("100"))]
     #[case::a_short_first_page(None, 99, None)]
