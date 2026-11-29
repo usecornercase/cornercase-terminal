@@ -67,7 +67,6 @@ enum ServerEvent {
     Shutdown,
 }
 
-#[cfg_attr(not(unix), expect(clippy::large_enum_variant, reason = "paths are larger on Windows"))]
 enum Step {
     Refresh,
     Answer,
