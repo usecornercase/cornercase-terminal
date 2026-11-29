@@ -2,6 +2,12 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.13
+
+- **Close one agent and bring it back.** `cornercase close --agent --keep --pane 12` closes the agent as before and keeps its tabs with the workspace's closed agents, so `cornercase agents reopen` or the workspace's `▶` brings it back in its conversation, and a flow's team with its run. Without `--keep` it is closed for good, as before, and so is an agent closed with its `×`.
+- **Close only what you confirmed.** `close --agent --check --json` says what would close; give its tabs back with `--tabs 9,11` (or its panes with `--stops`) and the close is refused, with nothing closed, if the agent started something else in between.
+- **For programs**: `keep`, `tabs` and `stops` in `close-agent`, `closed_agents` in its answer, and the features `close-agent-keep` and `close-agent-bound` in `cornercase contract`.
+
 ## 0.14.12
 
 - **Add your own words to an issue's prompt.** `cornercase start claude --issue '#482' --prompt 'only the API'` starts the agent with the issue's prompt as before, then a blank line and your text; `--prompt-file` works too, and the branch, the worktree and the workspace's name are still the issue's. `--issue` alone and `--prompt` alone do what they did.
