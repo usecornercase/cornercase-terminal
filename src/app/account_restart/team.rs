@@ -217,7 +217,7 @@ impl App {
                 .iter()
                 .filter_map(|member| self.projects.pane_by(member.pane))
                 .all(|term| self.seat_quiet(term, now))
-            && self.plan_team(run.id).is_ok_and(|plan| plan.blocked.is_empty())
+            && self.plan_team(run.id).ok().is_none_or(|plan| plan.blocked.is_empty())
     }
 
     fn seat_quiet(&self, term: &Term, now: Instant) -> bool {

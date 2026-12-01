@@ -331,6 +331,21 @@ mod once_idle {
         assert!(toast(&team.setup.app).is_some_and(|t| t.starts_with("could not restart the team")));
         team.quit();
     }
+
+    #[test]
+    fn an_account_folder_gone_from_disk_ends_the_change_with_why() {
+        let mut team = Team::new(false);
+        team.waits_for_personal();
+        std::fs::remove_dir_all(team.setup.config.path().join("accounts/claude/personal")).expect("remove it");
+
+        team.drive(later());
+
+        assert_eq!(team.setup.app.team_change_text(RUN), None);
+        let gone = "could not restart the team: the claude account `personal` is gone";
+        assert_eq!(toast(&team.setup.app), Some(gone));
+        assert_eq!(team.generations(), [0, 0]);
+        team.quit();
+    }
 }
 
 mod held_meanwhile {
@@ -682,16 +697,8 @@ mod moving {
 
     #[test]
     fn a_move_whose_every_seat_changed_meanwhile_restarts_nothing_and_says_so() {
-        let mut team = moving_shaped(Shape { lead_agent: "codex", ..TALKING });
+        let (team, answers) = the_coder_exits_during_the_move(Shape { lead_agent: "codex", ..TALKING });
         let coder = team.coder;
-        let arrived = team.moved();
-        team.app().projects.pane_by_mut(coder).expect("the coder").write(b"\x03");
-        team.setup.watch_until("the coder's agent exits", |app| {
-            app.projects.pane_by(coder).is_some_and(|term| term.agent_account().is_none())
-        });
-        team.app().handle_event(arrived, AREA).expect("the move's answer");
-
-        let answers = one_answer(&mut team);
         let why = format!("no agent of the team restarted: pane {coder}: the pane changed before it could restart");
         assert!(answers[0].1.contains(&why), "{answers:?}");
         assert!(toast(&team.setup.app).is_some_and(|t| t.starts_with("no agent of the team restarted")));
@@ -708,6 +715,58 @@ mod moving {
 
         let answers = one_answer(&mut team);
         assert!(answers[0].1.contains("the run ended"), "{answers:?}");
+        team.quit();
+    }
+
+    fn agent_exits(team: &mut Team, pane: u64) {
+        team.app().projects.pane_by_mut(pane).expect("the pane").write(b"\x03");
+        team.setup.watch_until("the agent exits", |app| {
+            app.projects.pane_by(pane).is_some_and(|term| term.agent_account().is_none())
+        });
+    }
+
+    fn the_coder_exits_during_the_move(shape: Shape) -> (Team, Vec<(u64, String)>) {
+        let mut team = moving_shaped(shape);
+        let coder = team.coder;
+        let arrived = team.moved();
+        agent_exits(&mut team, coder);
+        team.app().handle_event(arrived, AREA).expect("the move's answer");
+        let answers = one_answer(&mut team);
+        (team, answers)
+    }
+
+    #[test]
+    fn a_shell_that_starts_a_program_while_the_conversations_move_restarts_nobody() {
+        let mut team = Team::shaped(Shape { coder_runs: false, ..TALKING });
+        let coder = team.coder;
+        team.ask(&serde_json::json!({"run": RUN, "accounts": {"claude": "personal"}, "now": true}));
+        assert_eq!(team.app().take_answers(), Vec::new(), "it waits for the move");
+        let arrived = team.moved();
+        team.app().projects.pane_by_mut(coder).expect("the coder").write(b"sleep 30\r");
+        pump_until(&mut team.setup.app, &team.setup.rx, "sleep runs", |app| {
+            app.projects.pane_by(coder).is_some_and(|term| !term.shell_in_foreground())
+        });
+        team.app().handle_event(arrived, AREA).expect("the move's answer");
+
+        let answers = one_answer(&mut team);
+        let why = format!("the shell in pane {coder} cannot restart yet: stop sleep first");
+        assert!(answers[0].1.contains(&why), "{answers:?}");
+        assert_eq!(team.generations(), [0, 0], "the orchestrator did not restart");
+        team.quit();
+    }
+
+    #[test]
+    fn a_restart_that_skips_a_seat_names_it() {
+        let (team, answers) = the_coder_exits_during_the_move(TALKING);
+        let coder = team.coder;
+        let answer: serde_json::Value = serde_json::from_str(&answers[0].1).expect("json");
+        let result = &answer["ok"];
+        assert_eq!(result["state"], "restarted", "{answer}");
+        assert_eq!(result["skipped"][0]["pane"], coder, "{answer}");
+        let skipped = format!("but not everywhere: pane {coder}: the pane changed before it could restart");
+        let shown = toast(&team.setup.app).unwrap_or_default();
+        assert!(shown.starts_with("the team restarted on") && shown.contains(&skipped), "{shown}");
+        assert_eq!(team.generations(), [1, 0]);
         team.quit();
     }
 }
