@@ -2,6 +2,13 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.15
+
+- **Change the account of a running flow.** When the account a flow's team runs on reaches its plan limit, or the run started on the wrong one, the Flow panel's heading now has a button per agent of the team with accounts (` claude: work ▾ `): pick another account and the whole team, the orchestrator included, restarts on it in its own panes and goes on in its own conversations, with the same pane ids. It waits until the team is idle (` restarting claude on personal… `, with ` now ` and ` cancel `); meanwhile the orchestrator is not woken and its sends to the team are refused, so no new turn starts in between. ` now ` restarts at once, after saying whose turn it would cut and who starts over. The orchestrator is told its team moved.
+- **From the command line**: `cornercase flow account --worktree fix-login --account claude=personal` (`--now` to restart at once), and `cornercase flow runs` shows each role's account and a change that waits.
+- **For programs**: the `flow-account` request, each role's `account` and the run's `account_change` in `flow runs`, and the feature `flow-account` in `cornercase contract`.
+- The account row under a flow member's pane now says to change its account in the Flow panel, and so does `account restart` for the panes it skips.
+
 ## 0.14.14
 
 - **Start an agent with its team folded.** `cornercase start claude --folded` starts the agent collapsed in the agents section, as if you had collapsed its row: the agents it starts stay hidden under it (`▸ +n`), handy on a small screen or for a team you don't want to watch. Its `!`, `●` and `✓` still show on its row, so a hidden agent can still call you. Click `▸`, run `cornercase expand --pane ID` or jump to one of its agents to open it; a later agent in that pane starts expanded, as with any fold. With `--machine`, that machine needs this version too: an older one refuses the start, or starts the agent expanded if it has only just connected.
