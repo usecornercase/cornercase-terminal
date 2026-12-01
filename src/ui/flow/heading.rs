@@ -8,14 +8,17 @@ use super::{Hit, View, dim};
 use crate::flows::ORCHESTRATOR;
 use crate::flows::progress::stages_in_words;
 use crate::text;
-use crate::ui::put;
+use crate::ui::accounts_bar::pills as pill_rects;
 use crate::ui::theme::{BRAND_COLOR, WAITING_COLOR, line_colour};
 use crate::ui::widgets::action_style;
+use crate::ui::{AccountPill, put};
 
 const RUNNING: &str = "running";
 const REACHED: &str = "reached its end";
 const LEAD_BUTTON: &str = " orchestrator ";
 const STOP_BUTTON: &str = " stop ";
+const NOW_BUTTON: &str = " now ";
+const CANCEL_BUTTON: &str = " cancel ";
 const NOT_RUN: &str = "not run since the last change";
 const NOT_STARTED: &str = "not started";
 const MIN_NAME: usize = 4;
@@ -29,6 +32,9 @@ pub(crate) struct Heading {
     pub(crate) active: Option<usize>,
     pub(crate) not_run: Vec<usize>,
     pub(crate) lead: bool,
+    pub(crate) accounts: Vec<AccountPill>,
+    pub(crate) change: Option<String>,
+    pub(crate) moving: bool,
 }
 
 fn reached(view: &View) -> bool {
@@ -96,9 +102,67 @@ fn rows(view: &View, width: u16) -> Rows {
     Rows { inline, note: own.then_some(3), buttons: if fits { 2 } else { 3 + u16::from(own) } }
 }
 
-pub(super) fn height(view: &View, width: u16) -> u16 {
+fn base_height(view: &View, width: u16) -> u16 {
     let rows = rows(view, width);
     rows.note.unwrap_or_default().max(rows.buttons) + 1
+}
+
+fn has_account_row(view: &View) -> bool {
+    !view.heading.accounts.is_empty() || view.heading.change.is_some()
+}
+
+pub(super) fn height(view: &View, width: u16) -> u16 {
+    base_height(view, width) + u16::from(has_account_row(view))
+}
+
+fn account_row(slot: &Slot, view: &View) -> Option<Rect> {
+    if !has_account_row(view) {
+        return None;
+    }
+    let y = slot.y(base_height(view, slot.area.width))?;
+    Some(Rect { y, height: 1, ..slot.area })
+}
+
+fn change_buttons(row: Rect, moving: bool) -> Vec<(Rect, &'static str, Hit)> {
+    let mut out = Vec::new();
+    let mut right = row.right();
+    let labels: &[(&'static str, Hit)] = if moving {
+        &[(CANCEL_BUTTON, Hit::AccountCancel)]
+    } else {
+        &[(CANCEL_BUTTON, Hit::AccountCancel), (NOW_BUTTON, Hit::AccountNow)]
+    };
+    for (label, hit) in labels {
+        let width = cells(label);
+        let gap = u16::from(!out.is_empty());
+        if right < row.x.saturating_add(width).saturating_add(gap) {
+            break;
+        }
+        right -= width + gap;
+        out.push((Rect { x: right, width, ..row }, *label, hit.clone()));
+    }
+    out
+}
+
+fn account_buttons(slot: &Slot, view: &View) -> Vec<(Rect, String, Hit)> {
+    let Some(row) = account_row(slot, view) else { return Vec::new() };
+    if view.heading.change.is_some() {
+        let buttons = change_buttons(row, view.heading.moving);
+        return buttons.into_iter().map(|(rect, label, hit)| (rect, label.to_string(), hit)).collect();
+    }
+    pill_rects(row, &view.heading.accounts).into_iter().map(|(i, rect, text)| (rect, text, Hit::Account(i))).collect()
+}
+
+fn draw_accounts(buf: &mut Buffer, slot: &Slot, view: &View, look: Look) {
+    let buttons = account_buttons(slot, view);
+    for (rect, label, _) in &buttons {
+        let lit = look.hover.is_some_and(|pos| rect.contains(pos));
+        put(buf, (rect.x, rect.y), label, action_style(lit), slot.area.right());
+    }
+    let (Some(row), Some(change)) = (account_row(slot, view), view.heading.change.as_deref()) else { return };
+    let left = buttons.iter().map(|(rect, ..)| rect.x).min().unwrap_or(row.right());
+    let room = usize::from(left.saturating_sub(row.x).saturating_sub(1));
+    let text = text::truncate_cells(change, room);
+    put(buf, (row.x, row.y), &text, Style::default().fg(WAITING_COLOR), left);
 }
 
 fn buttons(slot: &Slot, view: &View) -> Vec<(Rect, &'static str, Hit)> {
@@ -117,7 +181,8 @@ fn buttons(slot: &Slot, view: &View) -> Vec<(Rect, &'static str, Hit)> {
 }
 
 pub(super) fn hit(slot: &Slot, view: &View, pos: Position) -> Option<Hit> {
-    buttons(slot, view).into_iter().find(|(rect, ..)| rect.contains(pos)).map(|(.., hit)| hit)
+    let found = buttons(slot, view).into_iter().find(|(rect, ..)| rect.contains(pos)).map(|(.., hit)| hit);
+    found.or_else(|| account_buttons(slot, view).into_iter().find(|(rect, ..)| rect.contains(pos)).map(|(.., hit)| hit))
 }
 
 fn segments(width: u16, n: usize) -> Vec<(u16, u16)> {
@@ -179,4 +244,5 @@ pub(super) fn draw(buf: &mut Buffer, slot: &Slot, view: &View, look: Look) {
         let lit = look.hover.is_some_and(|pos| rect.contains(pos));
         put(buf, (rect.x, rect.y), label, action_style(lit), slot.area.right());
     }
+    draw_accounts(buf, slot, view, look);
 }

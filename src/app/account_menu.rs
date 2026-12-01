@@ -48,18 +48,18 @@ impl App {
         }
     }
 
-    fn account_in(term: &Term, kind: Known) -> &str {
+    pub(super) fn account_in(term: &Term, kind: Known) -> &str {
         match term.agent_account().filter(|(k, _)| *k == kind) {
             Some((_, name)) => name.unwrap_or_default(),
             None => term.accounts().name(kind).unwrap_or_default(),
         }
     }
 
-    fn switchable(&self) -> Vec<Known> {
+    pub(super) fn switchable(&self) -> Vec<Known> {
         self.listed_accounts().iter().filter(|(_, names)| !names.is_empty()).map(|(kind, _)| *kind).collect()
     }
 
-    fn account_names(&self, kind: Known) -> &[String] {
+    pub(super) fn account_names(&self, kind: Known) -> &[String] {
         self.listed_accounts().iter().find(|(k, _)| *k == kind).map_or(&[], |(_, names)| names.as_slice())
     }
 
@@ -68,7 +68,7 @@ impl App {
         if self.account_names(kind).iter().any(|name| name == chosen) { chosen } else { "" }
     }
 
-    fn account_revision(&self) -> (u64, u64) {
+    pub(super) fn account_revision(&self) -> (u64, u64) {
         (self.config_file.revision(), self.accounts.logins.generation())
     }
 
@@ -108,16 +108,25 @@ impl App {
 
     pub(super) fn open_account_menu(&mut self, pane: u64, kind: Known, at: Position) {
         let Some(generation) = self.projects.pane_by(pane).map(Term::generation) else { return };
-        let (revision, count) = (self.account_revision(), self.account_names(kind).len());
+        let revision = self.account_revision();
         let item = |index| AccountItem { pane, generation, kind, index };
         let note = self.account_blocker(pane, kind).map(|_| MenuAction::AccountNote(item(0)));
-        let actions = (0..=count)
+        let actions = self.account_actions(kind, |i| MenuAction::Account(item(i), revision), note);
+        self.overlay = Some(Overlay::Menu { at, actions });
+    }
+
+    pub(super) fn account_actions(
+        &self,
+        kind: Known,
+        entry: impl Fn(u16) -> MenuAction,
+        note: Option<MenuAction>,
+    ) -> Vec<MenuAction> {
+        (0..=self.account_names(kind).len())
             .filter_map(|i| u16::try_from(i).ok())
-            .map(|i| MenuAction::Account(item(i), revision))
+            .map(entry)
             .chain(note)
             .chain(std::iter::once(MenuAction::ManageAccounts))
-            .collect::<Vec<_>>();
-        self.overlay = Some(Overlay::Menu { at, actions });
+            .collect()
     }
 
     fn account_blocker(&self, pane: u64, kind: Known) -> Option<String> {
@@ -129,6 +138,13 @@ impl App {
     }
 
     pub(super) fn menu_blocker(&self, actions: &[MenuAction]) -> Option<String> {
+        let flow = actions.iter().find_map(|action| match action {
+            MenuAction::FlowAccount(item, _) | MenuAction::FlowAccountNote(item) => Some(*item),
+            _ => None,
+        });
+        if let Some(item) = flow {
+            return self.flow_account_blocker(item.run, item.kind);
+        }
         let item = actions.iter().find_map(|action| match action {
             MenuAction::Account(item, _) | MenuAction::AccountNote(item) => Some(*item),
             _ => None,
@@ -138,8 +154,8 @@ impl App {
 
     pub(super) fn account_disabled(action: MenuAction, blocked: bool) -> bool {
         match action {
-            MenuAction::AccountNote(_) => true,
-            MenuAction::Account(..) => blocked,
+            MenuAction::AccountNote(_) | MenuAction::FlowAccountNote(_) => true,
+            MenuAction::Account(..) | MenuAction::FlowAccount(..) => blocked,
             _ => false,
         }
     }
@@ -150,7 +166,7 @@ impl App {
         }
     }
 
-    fn account_at(&self, kind: Known, index: u16) -> Option<String> {
+    pub(super) fn account_at(&self, kind: Known, index: u16) -> Option<String> {
         match usize::from(index).checked_sub(1) {
             None => Some(String::new()),
             Some(i) => self.account_names(kind).get(i).cloned(),
@@ -160,7 +176,10 @@ impl App {
     pub(super) fn account_menu_label(&self, action: MenuAction, blocker: Option<&str>) -> Option<String> {
         Some(match action {
             MenuAction::Account(item, _) => self.account_item_label(item),
-            MenuAction::AccountNote(_) => blocker.unwrap_or("it can change now").to_string(),
+            MenuAction::AccountNote(_) | MenuAction::FlowAccountNote(_) => {
+                blocker.unwrap_or("it can change now").to_string()
+            }
+            MenuAction::FlowAccount(item, _) => self.flow_account_label(item),
             MenuAction::AccountsOf(AccountItem { pane, kind, .. }) => {
                 let account = self.projects.pane_by(pane).map(|term| self.pill_label(term, kind)).unwrap_or_default();
                 format!("{}: {account} ›", kind.name())

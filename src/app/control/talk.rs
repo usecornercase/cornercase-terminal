@@ -54,6 +54,9 @@ fn exited_text(pane: u64, role: &str, workspace: u64) -> String {
     )
 }
 
+const TEAM_RESTART_THEN: &str =
+    ": end your turn now; you will be told when the team is back, and can send it again then";
+
 fn turn_over(agent: &activity::Pane) -> Option<bool> {
     agent.status().map(|_| turn_ended(agent).is_some())
 }
@@ -105,6 +108,9 @@ impl App {
         if let Some(refusal) = self.exited_role(pane) {
             return Err(refusal);
         }
+        if let Some(why) = self.team_restart_holds(pane) {
+            return Err(conflict(format!("{why}, so nothing was sent to pane {pane}{TEAM_RESTART_THEN}")));
+        }
         if !force && self.resume_holds(pane) {
             return Err(format!(
                 "pane {pane} is restarting or resuming its agent, and what you send would reach its shell or its \
@@ -129,6 +135,10 @@ impl App {
             .into());
         }
         Ok(())
+    }
+
+    fn asks(&self, pane: u64) -> bool {
+        self.projects.pane_by(pane).is_some_and(|term| term.agent.status() == Some(Status::Waiting))
     }
 
     fn exited_role(&self, pane: u64) -> Option<Refusal> {
@@ -193,6 +203,9 @@ impl App {
             .collect::<Result<Vec<_>, _>>()?;
         if events.is_empty() {
             return Err("no keys given".into());
+        }
+        if let Some(why) = self.team_restart_holds(pane).filter(|_| !self.asks(pane)) {
+            return Err(conflict(format!("{why}, so no key was pressed in pane {pane}{TEAM_RESTART_THEN}")));
         }
         let term = self.projects.pane_by_mut(pane).ok_or_else(|| none("pane", pane))?;
         let enter = events.iter().any(|key| key.code == KeyCode::Enter);

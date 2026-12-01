@@ -1,0 +1,359 @@
+use std::path::PathBuf;
+use std::time::{Instant, SystemTime};
+
+use super::{Line, Plan};
+use crate::accounts::transfer::{self, Tally};
+use crate::agents::Known;
+use crate::agents::activity::Status;
+use crate::app::App;
+use crate::app::event::AppEvent;
+use crate::app::toast::Toast;
+use crate::error::Result;
+use crate::flows::run::Run;
+use crate::flows::{ORCHESTRATOR, Role};
+use crate::log::{self, Job, Level};
+use crate::project::Hierarchy;
+use crate::term::Term;
+use crate::ui;
+
+mod launch;
+
+pub(in crate::app) const TEAM_CANCELLED: &str = "the account change was cancelled in the window";
+const RUN_ENDED: &str = "the run ended before its team could restart";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::app) enum Asked {
+    Waiting,
+    Cancelled,
+    Unchanged,
+}
+
+#[derive(Debug, Clone)]
+pub(in crate::app) struct TeamChange {
+    pub(in crate::app) to: Vec<(Known, String)>,
+    pub(in crate::app) since: SystemTime,
+    pub(in crate::app) moving: Option<u64>,
+    pub(in crate::app) panes: Vec<u64>,
+    pub(in crate::app) notice: String,
+    pub(in crate::app) requests: Vec<u64>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(in crate::app) struct Seats {
+    pub(in crate::app) skipped: Vec<(u64, String)>,
+    pub(in crate::app) cut: Vec<String>,
+    pub(in crate::app) fresh: Vec<String>,
+}
+
+#[derive(Debug, Default)]
+pub(in crate::app) struct TeamPlan {
+    plans: Vec<(Plan, Role)>,
+    shells: Vec<(u64, Known, String)>,
+    pub(in crate::app) seats: Seats,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(in crate::app) struct TeamOutcome {
+    pub(in crate::app) restarted: Vec<u64>,
+    pub(in crate::app) seats: Seats,
+}
+
+#[derive(Debug)]
+pub(crate) struct TeamRestarted {
+    run: u64,
+    job: u64,
+    plan: TeamPlan,
+    moved: Result<Vec<Option<Tally>>>,
+}
+
+type Moves = Vec<Option<(PathBuf, Vec<(PathBuf, PathBuf)>)>>;
+
+fn in_order(to: &mut [(Known, String)]) {
+    to.sort_by_key(|(kind, _)| Known::ALL.iter().position(|k| k == kind));
+}
+
+impl App {
+    pub(in crate::app) fn team_kinds(&self, run: &Run) -> Vec<Known> {
+        let switchable = self.switchable();
+        let roles = std::iter::once(&run.flow.orchestrator).chain(&run.flow.roles);
+        let kinds: Vec<Known> = roles.filter_map(|role| Known::of(&role.agent)).collect();
+        Known::ALL.into_iter().filter(|kind| kinds.contains(kind) && switchable.contains(kind)).collect()
+    }
+
+    pub(in crate::app) fn team_seats(&self, run: &Run, kind: Known) -> Vec<(u64, Role)> {
+        let mut seats: Vec<(u64, Role)> = run
+            .members
+            .iter()
+            .filter(|member| self.projects.pane_by(member.pane).is_some())
+            .filter_map(|member| Some((member.pane, run.flow.role(&member.role)?.clone())))
+            .filter(|(_, role)| Known::of(&role.agent) == Some(kind))
+            .collect();
+        seats.sort_by_key(|(_, role)| role.name == ORCHESTRATOR);
+        seats
+    }
+
+    pub(in crate::app) fn team_accounts(&self, run: &Run, kind: Known) -> Vec<String> {
+        let terms = self.team_seats(run, kind).into_iter().filter_map(|(pane, _)| self.projects.pane_by(pane));
+        let mut accounts: Vec<String> = terms.map(|term| Self::account_in(term, kind).to_string()).collect();
+        accounts.sort();
+        accounts.dedup();
+        accounts
+    }
+
+    pub(in crate::app) fn team_account(&self, run: &Run, kind: Known) -> Option<String> {
+        match self.team_accounts(run, kind).as_slice() {
+            [one] => Some(one.clone()),
+            _ => None,
+        }
+    }
+
+    pub(in crate::app) fn ask_team_account(
+        &mut self,
+        id: u64,
+        kind: Known,
+        to: &str,
+    ) -> std::result::Result<Asked, String> {
+        let run = self.runs.get(id).ok_or_else(|| format!("run {id} ended"))?;
+        if !self.team_kinds(run).contains(&kind) {
+            return Err(format!("the team of run {id} has no {} role that can change accounts", kind.name()));
+        }
+        if self.team_seats(run, kind).is_empty() {
+            return Err(format!("no {} agent of run {id} is open", kind.name()));
+        }
+        self.restart_home(kind, to)?;
+        if let Some(notice) = self.agents.restarts.team(id).filter(|change| change.moving.is_some()) {
+            return Err(format!("the team's conversations are already moving: {}", notice.notice));
+        }
+        if self.team_account(run, kind).is_some_and(|account| account == to) {
+            return Ok(if self.drop_team_kind(id, kind) { Asked::Cancelled } else { Asked::Unchanged });
+        }
+        self.merge_team_kind(id, kind, to);
+        log::info!("accounts", "a team change waits for the team to be quiet", run = id, provider = kind.name());
+        Ok(Asked::Waiting)
+    }
+
+    fn merge_team_kind(&mut self, id: u64, kind: Known, to: &str) {
+        if let Some(change) = self.agents.restarts.team_mut(id) {
+            change.to.retain(|(k, _)| *k != kind);
+            change.to.push((kind, to.to_string()));
+            in_order(&mut change.to);
+            return;
+        }
+        let change = TeamChange {
+            to: vec![(kind, to.to_string())],
+            since: SystemTime::now(),
+            moving: None,
+            panes: Vec::new(),
+            notice: String::new(),
+            requests: Vec::new(),
+        };
+        self.agents.restarts.set_team(id, change);
+    }
+
+    fn drop_team_kind(&mut self, id: u64, kind: Known) -> bool {
+        let Some(change) = self.agents.restarts.team_mut(id) else { return false };
+        let had = change.to.iter().any(|(k, _)| *k == kind);
+        change.to.retain(|(k, _)| *k != kind);
+        if change.to.is_empty() {
+            self.end_team_change(id, TEAM_CANCELLED);
+        }
+        had
+    }
+
+    pub(in crate::app) fn cancel_team_account(&mut self, id: u64) -> bool {
+        let ended = self.end_team_change(id, TEAM_CANCELLED);
+        if ended {
+            log::info!("accounts", "a team change was cancelled", run = id);
+        }
+        ended
+    }
+
+    fn end_team_change(&mut self, id: u64, why: &str) -> bool {
+        let Some(change) = self.agents.restarts.take_team(id) else { return false };
+        self.flow_account_answered(id, &change, &Err(why.to_string()));
+        true
+    }
+
+    pub(in crate::app) fn team_restart_holds(&self, pane: u64) -> Option<String> {
+        let (run, _) = self.runs.seat(pane)?;
+        let change = self.agents.restarts.team(run.id)?;
+        let to: Vec<String> = change
+            .to
+            .iter()
+            .map(|(kind, to)| format!("{}: {}", kind.name(), self.config.account_label(kind.name(), to)))
+            .collect();
+        Some(format!("the team of run {} restarts on {} once it is idle", run.id, to.join(", ")))
+    }
+
+    pub(in crate::app) fn team_change_text(&self, id: u64) -> Option<(String, bool)> {
+        let change = self.agents.restarts.team(id)?;
+        let to: Vec<String> = change
+            .to
+            .iter()
+            .map(|(kind, to)| format!("{} on {}", kind.name(), self.config.account_label(kind.name(), to)))
+            .collect();
+        Some((format!("restarting {}…", to.join(", ")), change.moving.is_some()))
+    }
+
+    fn team_quiet(&self, run: &Run, now: Instant) -> bool {
+        !self.runs.waking(run.id)
+            && run
+                .members
+                .iter()
+                .filter_map(|member| self.projects.pane_by(member.pane))
+                .all(|term| self.seat_quiet(term, now))
+    }
+
+    fn seat_quiet(&self, term: &Term, now: Instant) -> bool {
+        !self.busy(term, now)
+            && self.agents.launches.of_pane(term.id).next().is_none()
+            && term.resuming.is_none()
+            && !self.agents.restarts.holds(term.id)
+    }
+
+    pub(in crate::app) fn drive_team_accounts(&mut self, now: Instant) {
+        if self.agents.watched() != Some(now) {
+            return;
+        }
+        for id in self.agents.restarts.team_runs() {
+            if self.agents.restarts.team(id).is_some_and(|change| change.moving.is_some()) {
+                continue;
+            }
+            match self.runs.get(id) {
+                None => {
+                    self.end_team_change(id, RUN_ENDED);
+                }
+                Some(run) if self.team_quiet(run, now) => self.restart_team_or_say(id),
+                Some(_) => {}
+            }
+        }
+    }
+
+    pub(in crate::app) fn forget_team_accounts(&mut self) {
+        for id in self.agents.restarts.team_runs() {
+            if !self.runs.has(id) {
+                self.end_team_change(id, RUN_ENDED);
+            }
+        }
+    }
+
+    pub(in crate::app) fn forget_team_accounts_to(&mut self, kind: Known, account: &str) {
+        for id in self.agents.restarts.team_runs() {
+            let Some(change) = self.agents.restarts.team(id).filter(|change| change.moving.is_none()) else { continue };
+            if change.to.iter().any(|(k, to)| *k == kind && to == account) {
+                log::info!("accounts", "a team change was dropped: its account was removed", run = id);
+                self.drop_team_kind(id, kind);
+            }
+        }
+    }
+
+    pub(in crate::app) fn restart_team_or_say(&mut self, id: u64) {
+        if let Err(e) = self.restart_team(id) {
+            log::warning!("accounts", "could not restart a team", run = id, error = e);
+            self.end_team_change(id, &e);
+            let message = format!("could not restart the team: {e}");
+            self.messages.toast = Some(Toast::new(message, ui::ToastIcon::Bug));
+        }
+    }
+
+    pub(in crate::app) fn team_plan(&self, id: u64) -> std::result::Result<TeamPlan, String> {
+        let change = self.agents.restarts.team(id).ok_or_else(|| format!("no account change waits for run {id}"))?;
+        let run = self.runs.get(id).ok_or_else(|| RUN_ENDED.to_string())?;
+        let mut plan = TeamPlan::default();
+        for (kind, to) in &change.to {
+            self.restart_home(*kind, to)?;
+            for seat in self.team_seats(run, *kind) {
+                self.plan_seat(&mut plan, run, seat, (*kind, to));
+            }
+        }
+        plan.plans.sort_by_key(|(_, role)| role.name == ORCHESTRATOR);
+        Ok(plan)
+    }
+
+    fn plan_seat(&self, plan: &mut TeamPlan, run: &Run, (pane, role): (u64, Role), (kind, to): (Known, &str)) {
+        let Some(term) = self.projects.pane_by(pane) else { return };
+        if Self::account_in(term, kind) == to {
+            return;
+        }
+        if !term.agent_account().is_some_and(|(k, _)| k == kind) {
+            plan.shells.push((pane, kind, to.to_string()));
+            return;
+        }
+        match self.plan_pane(pane, kind, to, Line::Role(&role, run.dir.as_deref())) {
+            Ok(planned) => {
+                if matches!(term.agent.status(), Some(Status::Working | Status::Waiting)) {
+                    plan.seats.cut.push(role.name.clone());
+                }
+                if planned.resume.is_none() {
+                    plan.seats.fresh.push(role.name.clone());
+                }
+                plan.plans.push((planned, role));
+            }
+            Err(why) => plan.seats.skipped.push((pane, why)),
+        }
+    }
+
+    pub(in crate::app) fn restart_team(&mut self, id: u64) -> std::result::Result<(), String> {
+        let plan = self.team_plan(id)?;
+        let transfers = self.team_moves(&plan)?;
+        let job = self.agents.restarts.next_move();
+        let panes: Vec<u64> = plan
+            .plans
+            .iter()
+            .map(|(planned, _)| planned.pane)
+            .chain(plan.shells.iter().map(|(pane, ..)| *pane))
+            .collect();
+        let notice =
+            self.team_change_text(id).map(|(text, _)| text.trim_end_matches('…').to_string()).unwrap_or_default();
+        if let Some(change) = self.agents.restarts.team_mut(id) {
+            change.moving = Some(job);
+            change.panes.clone_from(&panes);
+            change.notice = notice;
+        }
+        self.forget_cut_work(id, &panes);
+        if transfers.iter().all(Option::is_none) {
+            let moved = Ok(transfers.iter().map(|_| None).collect());
+            self.team_restarted(TeamRestarted { run: id, job, plan, moved });
+            return Ok(());
+        }
+        let work =
+            Job::new(Level::Info, "accounts", "team conversations").with("run", id).with("agents", transfers.len());
+        self.spawn_job(
+            work,
+            move || move_all(&transfers),
+            move |moved, _| Some(AppEvent::TeamRestarted(Box::new(TeamRestarted { run: id, job, plan, moved }))),
+        );
+        Ok(())
+    }
+
+    fn team_moves(&self, plan: &TeamPlan) -> std::result::Result<Moves, String> {
+        let mut moves = Vec::new();
+        for (planned, _) in &plan.plans {
+            let files =
+                planned.resume.as_ref().and_then(|_| self.projects.pane_by(planned.pane)?.context.conversation_files());
+            let entry = match files {
+                Some(files) => Some((self.restart_home(planned.kind, &planned.to)?, files)),
+                None => None,
+            };
+            moves.push(entry);
+        }
+        Ok(moves)
+    }
+
+    fn forget_cut_work(&mut self, id: u64, panes: &[u64]) {
+        if let Some(run) = self.runs.run_mut(id) {
+            run.sent.retain(|sent| sent.finished || !panes.contains(&sent.pane));
+        }
+    }
+}
+
+fn move_all(moves: &Moves) -> Result<Vec<Option<Tally>>> {
+    let mut tallies = Vec::new();
+    for entry in moves {
+        tallies.push(match entry {
+            Some((home, files)) => Some(transfer::conversation(home, files, &transfer::Disk)?),
+            None => None,
+        });
+    }
+    Ok(tallies)
+}

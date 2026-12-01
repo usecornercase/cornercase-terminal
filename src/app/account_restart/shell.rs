@@ -12,10 +12,14 @@ use crate::term::Term;
 
 impl App {
     pub(in crate::app) fn shell_blocker(&self, pane: u64, kind: Known) -> Option<String> {
-        let Some(term) = self.projects.pane_by(pane) else { return Some(format!("pane {pane} is gone")) };
         if let Some((_, role)) = self.seat(pane) {
-            return Some(format!("it is the {role} of a flow run"));
+            return Some(super::seat_note(role));
         }
+        self.shell_blocker_besides_seat(pane, kind)
+    }
+
+    fn shell_blocker_besides_seat(&self, pane: u64, kind: Known) -> Option<String> {
+        let Some(term) = self.projects.pane_by(pane) else { return Some(format!("pane {pane} is gone")) };
         if term.setup.as_ref().is_some_and(setup::Pane::running) {
             return Some("wait for its setup".to_string());
         }
@@ -29,7 +33,7 @@ impl App {
             let program = term.program(&self.config).unwrap_or_else(|| "its program".to_string());
             return Some(format!("stop {program} first"));
         }
-        self.custom_shell(term, kind).then(|| "its account was not set by cornercase".to_string())
+        self.custom_shell(term, kind).then(|| super::CUSTOM_ACCOUNT.to_string())
     }
 
     fn resuming_shell(&self, term: &Term) -> bool {
@@ -53,6 +57,17 @@ impl App {
         if let Some(why) = self.shell_blocker(pane, kind) {
             return Err(why);
         }
+        self.respawn_shell_unchecked(pane, kind, to)
+    }
+
+    pub(in crate::app) fn respawn_team_shell(&mut self, pane: u64, kind: Known, to: &str) -> Result<(), String> {
+        if let Some(why) = self.shell_blocker_besides_seat(pane, kind) {
+            return Err(why);
+        }
+        self.respawn_shell_unchecked(pane, kind, to)
+    }
+
+    fn respawn_shell_unchecked(&mut self, pane: u64, kind: Known, to: &str) -> Result<(), String> {
         let term = self.projects.pane_by(pane).ok_or_else(|| format!("pane {pane} is gone"))?;
         if term.accounts().name(kind).unwrap_or_default() == to {
             return Err(format!("pane {pane} already uses that account"));

@@ -737,6 +737,7 @@ fn a_run_is_saved_and_comes_back_with_its_roles_resumed_and_the_orchestrator_tol
 mod accounts;
 mod close_when_merged;
 mod feed;
+mod flow_account;
 mod manage;
 mod own_worktrees;
 mod parents;

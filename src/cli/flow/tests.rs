@@ -140,7 +140,7 @@ fn ordering_says_the_order_the_flows_are_in() {
 
 mod runs {
     use super::*;
-    use crate::control::{BackSpec, FlowSpec, RoleSpec, RoleState, RunFile, StageSpec, StepInfo};
+    use crate::control::{AccountChange, BackSpec, FlowSpec, RoleSpec, RoleState, RunFile, StageSpec, StepInfo};
 
     fn spec() -> FlowSpec {
         let role = |name: &str| RoleSpec { name: name.into(), agent: "claude".into(), ..RoleSpec::default() };
@@ -230,6 +230,21 @@ mod runs {
         assert!(text.contains("  tester        -          -\n"), "{text}");
         assert!(text.contains("  exited: coder; `cornercase agents reopen --workspace 4` brings it back\n"), "{text}");
         assert!(text.contains("  reviewer      pane 14    closed\n"), "{text}");
+    }
+
+    #[test]
+    fn a_role_says_its_account_and_a_change_that_waits_says_where_the_team_goes() {
+        let mut waiting = run();
+        waiting.roles[1].account = Some("work".into());
+        let accounts = [("claude".to_string(), "personal".to_string())].into_iter().collect();
+        waiting.account_change = Some(AccountChange { accounts, state: "waiting".into(), since: String::new() });
+
+        let text = runs_text_at(&FlowRuns { runs: vec![waiting], ..FlowRuns::default() });
+
+        assert!(text.contains("  coder         pane 13    idle on work\n"), "{text}");
+        assert!(text.contains("  orchestrator  pane 12    working\n"), "{text}");
+        assert!(text.contains("  restarts on claude: personal once its team is idle\n"), "{text}");
+        assert!(!runs_text_at(&FlowRuns { runs: vec![run()], ..FlowRuns::default() }).contains("restarts on"));
     }
 
     #[test]

@@ -71,6 +71,8 @@ impl App {
             None => place,
         };
         let lead = run.pane_of(ORCHESTRATOR).is_some_and(|pane| self.projects.pane_by(pane).is_some());
+        let (change, moving) =
+            self.team_change_text(run.id).map_or((None, false), |(text, moving)| (Some(text), moving));
         flow::Heading {
             place,
             run: run.id,
@@ -78,6 +80,9 @@ impl App {
             active: run.progress.active,
             not_run: run.progress.not_run().to_vec(),
             lead,
+            accounts: self.flow_pills(run),
+            change,
+            moving,
         }
     }
 

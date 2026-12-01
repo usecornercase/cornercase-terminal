@@ -758,6 +758,7 @@ impl App {
         });
         self.forget_flow_reads(None);
         self.end_flow_messages();
+        self.forget_team_accounts();
     }
 
     pub(super) fn resume_line(

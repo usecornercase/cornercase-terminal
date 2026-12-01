@@ -85,6 +85,7 @@ fn unset_flag(command: &str, key: &str) -> bool {
         "new_certificate" => command == "config-pair",
         "close_when_merged" => command == "flow-run",
         "free_builds" => matches!(command, "flow-run" | "flow-close-when-merged"),
+        "now" => command == "flow-account",
         _ => false,
     }
 }

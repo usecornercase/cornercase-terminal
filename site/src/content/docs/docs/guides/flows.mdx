@@ -130,6 +130,23 @@ It takes the column on the right that the [changes](../changes/), [files](../fil
 
 The messages are kept in memory only, at most the first 32 KiB of each and the last 256 of a run: they never reach the [log](../../help/troubleshooting/#the-server-log), which keeps their sizes, nor the saved session. After a restart the panel shows the plan and the agents' status again, with an empty list of messages; what the roles wrote to [the run's folder](#the-runs-folder) is still there.
 
+### Change the team's account
+
+When the account a team runs on reaches its plan limit, or the run started on the wrong one, move the whole team to another [account](../accounts/) without stopping the run. Once you have accounts, the heading has a row under the ` stop ` button with one button per agent of the team that has accounts, such as ` claude: work ▾  codex: System ▾ ` (shortened to ` work ▾ ` when the panel is narrow). It reads `mixed` when the team's agents of that kind are not all on the same account.
+
+Click a button to see that agent's own login and accounts, the team's with a check mark, and click another. The team restarts on it **once it is idle**: no agent of it working or waiting for you, no agent still starting and nothing typed in its panes. Meanwhile the row reads ` restarting claude on personal… ` with ` now ` and ` cancel `, the orchestrator is not woken, and a `cornercase send` or `cornercase keys` into one of the team's panes is refused with a message that tells the orchestrator to end its turn (it is told when the team is back, and sends again then). Clicking the account the team still runs on, or ` cancel `, drops the change.
+
+**` now `** restarts the team at once. When that would cut a turn in progress, or a role cannot go on in its conversation, a dialog names them first (`coder is working: restarting cuts its turn.`, `tester starts a new conversation.`), as **close agents** does; confirm with **restart now**.
+
+Each agent of that kind, the orchestrator included, comes back **in its own pane**, as [restarting a pane on another account](../accounts/#restart-open-agents-on-another-account) does: its conversation's files go to the other account's folder first, and it resumes with its role's model, effort and flags. Pane ids, tabs and seats stay, so the orchestrator's map of its team is still right. A role that cannot resume (opencode, or one that never had a turn) starts over with its role's brief, a role whose agent had exited gets a new shell on the account, and the orchestrator restarts last and is told that its team restarted on another account, whose turn was cut and who started over. If any conversation cannot be moved (another file in its place in the other account), nothing restarts and a message says why.
+
+The change is kept in memory only: `cornercase kill-server` forgets a change that waits, and the team comes back on the accounts it last ran on. A run on another machine changes its team in that machine's window, or with `cornercase --remote … flow account`. The account row under each member's pane keeps its entries disabled, with `it is the coder of a flow run: change its account in the Flow panel`.
+
+```sh
+cornercase flow account --worktree fix-login --account claude=personal
+cornercase flow account --run 12 --account claude=work --account codex= --now
+```
+
 ## Close the team and reopen it later
 
 **` stop `** in the Flow panel does what **close agent** does on the orchestrator: after a confirmation the whole team closes for good and the run ends. A flow's agents close like any workspace's: **close agents** in the workspace's menu (or `w a`, or [`cornercase agents close`](../scripts-and-agents/#close-and-reopen-a-workspaces-agents)) closes the orchestrator and its team together. The run is kept whole, with its messages, where the plan stands and its folder, and the run's worktrees stay. While they are closed the Flow panel hides, the run is not marked as ended, and a new run in that workspace is refused (`reopen or forget them` first).
@@ -393,7 +410,7 @@ cornercase flow hide Quick
 cornercase persona import msitarzewski/agency-agents/engineering
 ```
 
-`flow export` and `flow import` [share a flow](#share-a-flow), and `flow sync` [sends your flows to your machines](#sync-your-flows-with-your-machines). `flow save`, `flow delete`, `flow hide` and `flow restore` [manage them](../scripts-and-agents/#manage-flows), `flow runs`, `flow messages` and `flow files` [follow a run](../scripts-and-agents/#follow-a-flow-run), and a program with an editor of its own reads each flow whole in `flow list --json` and saves one with `flow save` (the `flow-save` request). `flow list` lists the flows with their agents and their problems. `flow run` starts one, answering once the tabs exist with the workspace's id and each role's pane id; nothing changes in the window unless you pass `--focus`. An agent can use them too, and [`start`](../scripts-and-agents/#start-an-agent) takes `--model`, `--mode` and `--effort` to start a single agent with a model, a mode and an effort of its own. See [Start a flow](../scripts-and-agents/#start-a-flow) in Scripts and agents.
+`flow account` [moves a running team to another account](#change-the-teams-account). `flow export` and `flow import` [share a flow](#share-a-flow), and `flow sync` [sends your flows to your machines](#sync-your-flows-with-your-machines). `flow save`, `flow delete`, `flow hide` and `flow restore` [manage them](../scripts-and-agents/#manage-flows), `flow runs`, `flow messages` and `flow files` [follow a run](../scripts-and-agents/#follow-a-flow-run), and a program with an editor of its own reads each flow whole in `flow list --json` and saves one with `flow save` (the `flow-save` request). `flow list` lists the flows with their agents and their problems. `flow run` starts one, answering once the tabs exist with the workspace's id and each role's pane id; nothing changes in the window unless you pass `--focus`. An agent can use them too, and [`start`](../scripts-and-agents/#start-an-agent) takes `--model`, `--mode` and `--effort` to start a single agent with a model, a mode and an effort of its own. See [Start a flow](../scripts-and-agents/#start-a-flow) in Scripts and agents.
 
 `cornercase status --json` gives each workspace that runs a flow a `run` with its `end`, whether it was `reached` and, when the run closes its agents once merged, `close_when_merged` (and `free_builds` when it also frees their builds), and `exited`, the roles whose agent exited by itself, while there are any.
 

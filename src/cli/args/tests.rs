@@ -183,6 +183,7 @@ mod boot {
     #[case::flow_default(&["flow", "default", "Pair", "--project", "4"])]
     #[case::flow_order(&["flow", "order", "A", "B", "--project", "4"])]
     #[case::flow_close_when_merged(&["flow", "close-when-merged", "--workspace", "4", "--off"])]
+    #[case::flow_account(&["flow", "account", "--run", "4", "--account", "claude=work"])]
     #[case::go_to_a_notice(&["go", "cc-1-2"])]
     #[case::go_in_a_view(&["go", "cc-1-2", "--view", "7"])]
     #[case::clone_into_a_view(&["clone", "https://x/y.git", "--view", "7"])]
@@ -387,4 +388,23 @@ fn an_issue_list_takes_a_query_a_page_and_every_project() {
     let crate::cli::args::issue::IssueAction::List(list) = issue.action else { panic!("not a list") };
     assert_eq!((list.query.as_deref(), list.after.as_deref(), list.all_projects), (Some("login"), Some("100"), false));
     assert!(parsed(&["issue", "list", "--all-projects", "--query", "x"]).is_ok());
+}
+
+mod flow_account {
+    use super::*;
+
+    #[rstest]
+    #[case::run_and_workspace(&["flow", "account", "--run", "4", "--workspace", "5", "--account", "claude=work"])]
+    #[case::run_and_worktree(&["flow", "account", "--run", "4", "--worktree", "fix", "--account", "claude=work"])]
+    #[case::no_account(&["flow", "account", "--run", "4"])]
+    #[case::not_agent_equals_account(&["flow", "account", "--run", "4", "--account", "claude"])]
+    fn is_wrong_usage(#[case] args: &[&str]) {
+        assert!(parsed(args).is_err());
+    }
+
+    #[test]
+    fn takes_several_agents_and_now() {
+        let args = ["flow", "account", "--workspace", "5", "--account", "claude=work", "--account", "codex=", "--now"];
+        assert!(parsed(&args).is_ok());
+    }
 }

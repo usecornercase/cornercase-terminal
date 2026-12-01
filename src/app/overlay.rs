@@ -5,7 +5,7 @@ use super::App;
 use super::close_agent::CloseAgent;
 use super::closed_agents::dialog::{CLOSE_AGENTS_SUBMIT, CloseAgents, FORGET_SUBMIT};
 use super::context_dialog::REFRESH;
-use super::flow_panel::{COPY, Shown};
+use super::flow_panel::{COPY, FlowAccountNow, RESTART_NOW, Shown};
 use super::flows_dialog::flows_view;
 use super::issues_dialog::{room, view};
 use super::menus::MenuAction;
@@ -184,6 +184,7 @@ pub(super) enum Overlay {
     Processes(Box<crate::processes::dialog::Dialog>),
     CloseAgent(Box<CloseAgent>),
     CloseAgents(Box<CloseAgents>),
+    FlowAccountNow(Box<FlowAccountNow>),
     ForgetAgents {
         project: u64,
         workspace: u64,
@@ -230,7 +231,9 @@ impl Overlay {
                 self.notes_name()
             }
             Self::Worktrees(_) | Self::Ports(_) | Self::Processes(_) | Self::BotRoutines(_) => self.listing_name(),
-            Self::CloseAgent(_) | Self::CloseAgents(_) | Self::ForgetAgents { .. } => self.agents_name(),
+            Self::CloseAgent(_) | Self::CloseAgents(_) | Self::ForgetAgents { .. } | Self::FlowAccountNow(_) => {
+                self.agents_name()
+            }
             Self::Popup(_) | Self::Star | Self::Keys(_) | Self::BotSecrets(_) | Self::BotAsk(_) => self.misc_name(),
         }
     }
@@ -267,6 +270,7 @@ impl Overlay {
         match self {
             Self::CloseAgent(_) => "close agent",
             Self::CloseAgents(_) => "close agents",
+            Self::FlowAccountNow(_) => "restart the team now",
             _ => "forget agents",
         }
     }
@@ -387,6 +391,7 @@ impl Overlay {
             Self::DiscardChanges(_) => DISCARD_SUBMIT,
             Self::DeleteGroup { .. } => DELETE_SUBMIT,
             Self::CloseAgents(_) => CLOSE_AGENTS_SUBMIT,
+            Self::FlowAccountNow(_) => RESTART_NOW,
             Self::ForgetAgents { .. } => FORGET_SUBMIT,
             Self::CloseProject { .. }
             | Self::CloseWorkspace { .. }
@@ -504,6 +509,7 @@ impl App {
             Some(Overlay::Processes(_)) => self.processes_mouse(ev, pos, area),
             Some(Overlay::CloseAgent(_)) => self.close_agent_mouse(ev, pos, area),
             Some(Overlay::CloseAgents(_)) => self.close_agents_mouse(ev, pos, area),
+            Some(Overlay::FlowAccountNow(_)) => self.flow_account_now_mouse(ev, pos, area),
             Some(Overlay::Popup(_)) => self.popup_mouse(ev, pos, area),
             Some(overlay) if overlay.is_form() => return self.form_mouse(ev, pos, area),
             _ => (),
@@ -561,6 +567,7 @@ impl App {
             overlay if overlay.is_listing() => self.listing_view(overlay, area)?,
             Overlay::CloseAgent(dialog) => self.close_agent_view(dialog, area),
             Overlay::CloseAgents(_) | Overlay::ForgetAgents { .. } => self.closed_agents_view(overlay, area)?,
+            Overlay::FlowAccountNow(dialog) => self.flow_account_now_view(dialog, area),
             Overlay::Picker { picker, group } => Self::picker_view(picker, group.is_some(), self.home.as_deref()),
             Overlay::Queue(form) => ui::Overlay::Queue(Self::queue_form_view(form)),
             Overlay::Issues(b) => view(b, room(area), time::now()),

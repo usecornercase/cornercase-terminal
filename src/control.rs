@@ -74,15 +74,15 @@ pub(crate) use context::{ContextInfo, ContextRead};
 pub(crate) use contract::Contract;
 pub(crate) use events::{Event, Events, Go, Kind, What};
 pub(crate) use files::{FilesList, FilesRead, FilesSearch};
+pub(crate) use flow::{
+    AccountChange, BrokenFlow, CloseWhenMergedSet, Exported, FlowAccount, FlowAccountSet, FlowBacklog,
+    FlowCloseWhenMerged, FlowDefault, FlowDefaultSet, FlowDelete, FlowExport, FlowFiles, FlowHide, FlowImport,
+    FlowInfo, FlowList, FlowMessage, FlowMessages, FlowOrder, FlowOrdered, FlowRemoved, FlowRestore, FlowRun, FlowRuns,
+    FlowRunsWatch, FlowSave, FlowSaved, FlowSpec, FlowSync, FlowSyncFailure, Flows, FlowsSynced, Imported,
+    MachineFlows, MemberInfo, RoleInfo, RoleState, RunEdge, RunFile, RunFiles, RunInfo, RunState, StepInfo,
+};
 #[cfg(test)]
 pub(crate) use flow::{BackSpec, RoleSpec, StageSpec};
-pub(crate) use flow::{
-    BrokenFlow, CloseWhenMergedSet, Exported, FlowBacklog, FlowCloseWhenMerged, FlowDefault, FlowDefaultSet,
-    FlowDelete, FlowExport, FlowFiles, FlowHide, FlowImport, FlowInfo, FlowList, FlowMessage, FlowMessages, FlowOrder,
-    FlowOrdered, FlowRemoved, FlowRestore, FlowRun, FlowRuns, FlowRunsWatch, FlowSave, FlowSaved, FlowSpec, FlowSync,
-    FlowSyncFailure, Flows, FlowsSynced, Imported, MachineFlows, MemberInfo, RoleInfo, RoleState, RunEdge, RunFile,
-    RunFiles, RunInfo, RunState, StepInfo,
-};
 pub(crate) use held::{HeldAction, HeldAnswer, HeldInfo, HeldRequest};
 pub(crate) use issues::{IssueList, IssuePeople, IssueRead, IssueSources};
 pub(crate) use machines::{FocusMachine, MachineList, MachineSeen, MachineSet, Machines, ShownRemote, StreamState};
@@ -241,6 +241,7 @@ pub(crate) enum Command {
     FlowRestore(FlowRestore),
     FlowDefault(FlowDefault),
     FlowCloseWhenMerged(FlowCloseWhenMerged),
+    FlowAccount(FlowAccount),
     FlowOrder(FlowOrder),
     FlowRuns(FlowRunsWatch),
     FlowMessages(FlowMessages),
@@ -454,6 +455,7 @@ impl Command {
             Self::FlowRestore(_) => 74,
             Self::FlowDefault(_) => 98,
             Self::FlowCloseWhenMerged(_) => 124,
+            Self::FlowAccount(_) => 146,
             Self::FlowOrder(_) => 99,
             Self::FlowMessages(_) => 76,
             Self::FlowFiles(_) => 77,
@@ -685,6 +687,7 @@ impl Command {
         "persona-show",
         "pending-question",
         "read-messages",
+        "flow-account",
     ];
 
     pub(crate) fn unreported_request(text: &str) -> bool {

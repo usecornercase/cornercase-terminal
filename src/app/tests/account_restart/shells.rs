@@ -73,7 +73,7 @@ fn a_flow_seat_a_setup_or_a_resume_keeps_the_shell_and_says_why() {
     let refused = |setup: &mut Setup| setup.app.respawn_shell(pane, Known::Claude, "personal").expect_err("kept");
 
     setup.seat_coder(pane);
-    assert_eq!(refused(&mut setup), "it is the coder of a flow run");
+    assert_eq!(refused(&mut setup), "it is the coder of a flow run: change its account in the Flow panel");
     setup.app.runs.clear();
 
     let term = setup.app.projects.pane_by_mut(pane).expect("the pane");

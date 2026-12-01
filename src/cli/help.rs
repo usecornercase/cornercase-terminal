@@ -12,7 +12,7 @@ macro_rules! boot_commands {
         "account add, account login, account restart, agents close, agents forget, agents reopen,
 changes base, changes discard, changes file, changes gap, changes list, changes merge-check,
 changes shared, changes stage, changes unstage, changes viewed, clone, close, collapse,
-config project, context, events, expand, files list, files read, files search, flow
+config project, context, events, expand, files list, files read, files search, flow account, flow
 close-when-merged, flow default, flow delete, flow export, flow files, flow import, flow list,
 flow messages, flow order, flow run, flow save, focus, go, group delete, group style, held,
 input, issue list, issue people, issue read, issue sources, keys, link, mark, move, move-pane,
@@ -766,9 +766,9 @@ pub(in crate::cli) use context::CONTEXT_HELP;
 pub(in crate::cli) use events::EVENTS_HELP;
 pub(in crate::cli) use files::FILES_HELP;
 pub(in crate::cli) use flow::{
-    FLOW_CLOSE_WHEN_MERGED_HELP, FLOW_DEFAULT_HELP, FLOW_DELETE_HELP, FLOW_EXPORT_HELP, FLOW_FILES_HELP, FLOW_HELP,
-    FLOW_HIDE_HELP, FLOW_IMPORT_HELP, FLOW_MESSAGES_HELP, FLOW_ORDER_HELP, FLOW_RESTORE_HELP, FLOW_RUN_HELP,
-    FLOW_RUNS_HELP, FLOW_SAVE_HELP, FLOW_SYNC_HELP,
+    FLOW_ACCOUNT_HELP, FLOW_CLOSE_WHEN_MERGED_HELP, FLOW_DEFAULT_HELP, FLOW_DELETE_HELP, FLOW_EXPORT_HELP,
+    FLOW_FILES_HELP, FLOW_HELP, FLOW_HIDE_HELP, FLOW_IMPORT_HELP, FLOW_MESSAGES_HELP, FLOW_ORDER_HELP,
+    FLOW_RESTORE_HELP, FLOW_RUN_HELP, FLOW_RUNS_HELP, FLOW_SAVE_HELP, FLOW_SYNC_HELP,
 };
 pub(in crate::cli) use held::HELD_HELP;
 pub(in crate::cli) use input::INPUT_HELP;

@@ -1,0 +1,162 @@
+use std::time::Instant;
+
+use super::super::{PANE_CHANGED, Plan, conversation};
+use super::{TeamChange, TeamOutcome, TeamPlan, TeamRestarted};
+use crate::accounts::transfer::Tally;
+use crate::agents::launch::{Launch, Spec};
+use crate::app::App;
+use crate::app::closed_agents::reopen::Place;
+use crate::app::session::RESUME_GRACE;
+use crate::app::toast::Toast;
+use crate::flows::run::Run;
+use crate::flows::{ORCHESTRATOR, Role, brief};
+use crate::log;
+use crate::project::Hierarchy;
+use crate::ui;
+
+struct Lead {
+    plan: Plan,
+    label: String,
+}
+
+impl App {
+    pub(in crate::app) fn team_restarted(&mut self, done: TeamRestarted) {
+        let TeamRestarted { run, job, plan, moved } = done;
+        if self.agents.restarts.team(run).is_none_or(|change| change.moving != Some(job)) {
+            log::info!("accounts", "a team restart was dropped: it was cancelled", run = run);
+            return;
+        }
+        let Some(change) = self.agents.restarts.take_team(run) else { return };
+        let tallies = match moved {
+            Ok(tallies) => tallies,
+            Err(e) => {
+                log::warning!("accounts", "could not move the team's conversations", run = run, error = e);
+                let message = format!("could not restart the team: {e}");
+                self.messages.toast = Some(Toast::new(message.clone(), ui::ToastIcon::Bug));
+                self.flow_account_answered(run, &change, &Err(message));
+                return;
+            }
+        };
+        let outcome = self.relaunch_team(run, plan, &tallies, &change);
+        let to = self.team_labels(&change);
+        let text = to.iter().map(|(agent, label)| format!("{label} for {agent}")).collect::<Vec<_>>().join(", ");
+        self.messages.toast = Some(Toast::new(format!("the team restarted on {text}"), ui::ToastIcon::Check));
+        log::info!(
+            "accounts",
+            "team restarted",
+            run = run,
+            agents = outcome.restarted.len(),
+            skipped = outcome.seats.skipped.len(),
+            cut = outcome.seats.cut.len(),
+            fresh = outcome.seats.fresh.len()
+        );
+        self.flow_account_answered(run, &change, &Ok(outcome));
+    }
+
+    pub(in crate::app) fn team_labels(&self, change: &TeamChange) -> Vec<(String, String)> {
+        let label = |(kind, to): &(crate::agents::Known, String)| {
+            (kind.name().to_string(), self.config.account_label(kind.name(), to).to_string())
+        };
+        change.to.iter().map(label).collect()
+    }
+
+    fn relaunch_team(
+        &mut self,
+        id: u64,
+        plan: TeamPlan,
+        tallies: &[Option<Tally>],
+        change: &TeamChange,
+    ) -> TeamOutcome {
+        let TeamPlan { plans, shells, seats } = plan;
+        let mut outcome = TeamOutcome { seats, ..TeamOutcome::default() };
+        let mut lead = None;
+        for ((plan, role), tally) in plans.into_iter().zip(tallies) {
+            match self.respawn_seat(plan) {
+                Err((pane, why)) => outcome.seats.skipped.push((pane, why)),
+                Ok(Lead { plan, label }) if role.name == ORCHESTRATOR => {
+                    outcome.restarted.push(plan.pane);
+                    lead = Some(Lead { plan, label });
+                }
+                Ok(Lead { plan, label }) => {
+                    outcome.restarted.push(plan.pane);
+                    self.launch_member(id, plan, &role, (&label, tally.as_ref()));
+                }
+            }
+        }
+        for (pane, kind, to) in shells {
+            match self.respawn_team_shell(pane, kind, &to) {
+                Ok(()) => outcome.restarted.push(pane),
+                Err(why) => outcome.seats.skipped.push((pane, why)),
+            }
+        }
+        self.brief_lead(id, lead, &outcome, change);
+        outcome
+    }
+
+    fn respawn_seat(&mut self, mut plan: Plan) -> Result<Lead, (u64, String)> {
+        let pane = plan.pane;
+        let Some(chosen) = self.still_planned(&plan) else { return Err((pane, PANE_CHANGED.to_string())) };
+        let label = self.respawn_planned(&mut plan, chosen, "with its team").map_err(|why| (pane, why))?;
+        Ok(Lead { plan, label })
+    }
+
+    fn launch_member(&mut self, id: u64, plan: Plan, role: &Role, (label, tally): (&str, Option<&Tally>)) {
+        if plan.resume.is_some() {
+            self.resume_restarted(plan, label, conversation(tally));
+            return;
+        }
+        let Some(place) = self.run_place(id) else { return };
+        let dir = self.runs.get(id).and_then(|run| run.dir.clone());
+        let launch = self.member_launch(plan.pane, role, (&place.trees, dir.as_deref()));
+        self.agents.launches.add(launch);
+    }
+
+    fn run_place(&self, id: u64) -> Option<Place> {
+        let run = self.runs.get(id)?;
+        let workspace = self.projects.workspace_by(run.workspace)?;
+        Some(Place { trees: workspace.role_worktrees.clone(), path: workspace.path.clone() })
+    }
+
+    fn brief_lead(&mut self, id: u64, lead: Option<Lead>, outcome: &TeamOutcome, change: &TeamChange) {
+        let Some(run) = self.runs.get(id).cloned() else { return };
+        let to = self.team_labels(change);
+        let others =
+            |roles: &[String]| -> Vec<String> { roles.iter().filter(|r| *r != ORCHESTRATOR).cloned().collect() };
+        let (cut, fresh) = (others(&outcome.seats.cut), others(&outcome.seats.fresh));
+        let switched = brief::Switched { to: &to, cut: &cut, fresh: &fresh };
+        let dir = run.dir.as_deref();
+        match lead {
+            Some(Lead { plan, label }) if plan.resume.is_some() => {
+                let note = brief::account_changed(&run.members, dir, &switched);
+                self.resume_lead(&run, &plan, &label, note);
+            }
+            Some(Lead { plan, .. }) => {
+                let Some(place) = self.run_place(id) else { return };
+                let stands = brief::account_changed_stands(&run.members, dir, &switched);
+                self.launch_fresh_orchestrator(&run, plan.pane, &place, &stands);
+            }
+            None if self.told_of_team(&run, outcome) => {
+                self.tell_orchestrator(id, brief::team_changed(&run.members, dir, &switched));
+            }
+            None => {}
+        }
+    }
+
+    fn told_of_team(&self, run: &Run, outcome: &TeamOutcome) -> bool {
+        let Some(own) = run.pane_of(ORCHESTRATOR) else { return false };
+        let runs_agent = self.projects.pane_by(own).is_some_and(|term| term.agent.status().is_some());
+        runs_agent && !outcome.restarted.is_empty() && !outcome.restarted.contains(&own)
+    }
+
+    fn resume_lead(&mut self, run: &Run, plan: &Plan, label: &str, note: String) {
+        let now = Instant::now();
+        self.restore_resume(plan, now);
+        let spec = Spec { command: plan.line.clone(), prompt: Some(note), submit: true, trusted: true };
+        let mut launch = Launch::new(plan.pane, spec, now);
+        launch.resume = Some(now + RESUME_GRACE);
+        launch.restart = Some(format!("restarting {} on {label}", plan.kind.name()));
+        launch.after = run.members.iter().map(|member| member.pane).filter(|pane| *pane != plan.pane).collect();
+        self.agents.launches.add(launch);
+        log::info!("accounts", "orchestrator restarted", pane = plan.pane, provider = plan.kind.name());
+    }
+}

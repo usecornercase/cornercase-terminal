@@ -12,6 +12,7 @@ use crate::app::overlay::Overlay;
 use crate::app::toast::Toast;
 use crate::app::worktrees_dialog::wrap;
 use crate::control::contract::{Code, Refusal};
+use crate::flows::brief::names;
 use crate::project::{Hierarchy, Tab};
 use crate::term::Term;
 use crate::ui;
@@ -28,12 +29,18 @@ pub(in crate::app) struct CloseAgents {
     pub(in crate::app) scroll: usize,
 }
 
-fn names(items: &[String]) -> String {
-    match items {
-        [] => String::new(),
-        [one] => one.clone(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+pub(in crate::app) fn turn_notes(cut: &[String], fresh: &[String], doing: &str) -> Vec<Line<'static>> {
+    let mut lines = Vec::new();
+    if !cut.is_empty() {
+        let (verb, turn) = if cut.len() == 1 { ("is", "its") } else { ("are", "their") };
+        lines.push(Line::from(format!("{} {verb} working: {doing} cuts {turn} turn.", names(cut))));
     }
+    if !fresh.is_empty() {
+        let (verb, what) =
+            if fresh.len() == 1 { ("starts", "a new conversation") } else { ("start", "new conversations") };
+        lines.push(Line::from(format!("{} {verb} {what}.", names(fresh))));
+    }
+    lines
 }
 
 impl App {
@@ -133,16 +140,7 @@ impl App {
         let name = |id: &u64| self.closed_name(plan, *id);
         let cut: Vec<String> = plan.cut.iter().map(name).collect();
         let fresh: Vec<String> = plan.fresh.iter().map(name).collect();
-        let mut lines = Vec::new();
-        if !cut.is_empty() {
-            let (verb, turn) = if cut.len() == 1 { ("is", "its") } else { ("are", "their") };
-            lines.push(Line::from(format!("{} {verb} working: closing cuts {turn} turn.", names(&cut))));
-        }
-        if !fresh.is_empty() {
-            let (verb, what) =
-                if fresh.len() == 1 { ("starts", "a new conversation") } else { ("start", "new conversations") };
-            lines.push(Line::from(format!("{} {verb} {what}.", names(&fresh))));
-        }
+        let mut lines = turn_notes(&cut, &fresh, "closing");
         lines.extend(section("Also stops:", self.closing_others(plan)));
         wrap(lines, ui::update_notes(area).width)
     }

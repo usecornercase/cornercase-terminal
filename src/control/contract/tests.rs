@@ -56,6 +56,11 @@ mod describing {
     }
 
     #[test]
+    fn changing_a_running_flow_s_accounts_is_a_feature() {
+        assert!(FEATURES.contains(&"flow-account"));
+    }
+
+    #[test]
     fn reading_a_conversation_is_a_feature() {
         assert!(FEATURES.contains(&"read-messages"));
     }
