@@ -89,6 +89,7 @@ impl App {
                 Err(why) => outcome.seats.skipped.push((pane, why)),
             }
         }
+        self.forget_cut_work(id, &outcome.restarted);
         self.brief_lead(id, lead, &outcome, change);
         outcome
     }
@@ -136,9 +137,26 @@ impl App {
                 self.launch_fresh_orchestrator(&run, plan.pane, &place, &stands);
             }
             None if self.told_of_team(&run, outcome) => {
-                self.tell_orchestrator(id, brief::team_changed(&run.members, dir, &switched));
+                let note = brief::team_changed(&run.members, dir, &switched);
+                self.agents.restarts.hold_note(id, note, outcome.restarted.clone());
             }
             None => {}
+        }
+    }
+
+    pub(in crate::app) fn send_team_notes(&mut self) {
+        for (id, after) in self.agents.restarts.notes() {
+            let back = |pane: &u64| {
+                self.agents.launches.of_pane(*pane).next().is_none()
+                    && self.projects.pane_by(*pane).is_none_or(|term| term.resuming.is_none())
+            };
+            if !self.runs.has(id) {
+                self.agents.restarts.take_note(id);
+            } else if after.iter().all(back)
+                && let Some(note) = self.agents.restarts.take_note(id)
+            {
+                self.tell_orchestrator(id, note);
+            }
         }
     }
 

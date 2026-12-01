@@ -15,9 +15,19 @@ struct Team {
     work: PathBuf,
 }
 
-fn role(name: &str) -> Role {
-    Role { name: name.into(), agent: "claude".into(), ..Role::default() }
+fn role(name: &str, agent: &str) -> Role {
+    Role { name: name.into(), agent: agent.into(), ..Role::default() }
 }
+
+#[derive(Clone, Copy)]
+struct Shape {
+    lead_talks: bool,
+    coder_runs: bool,
+    lead_agent: &'static str,
+}
+
+const TALKING: Shape = Shape { lead_talks: true, coder_runs: true, lead_agent: "claude" };
+const QUIET: Shape = Shape { lead_talks: false, ..TALKING };
 
 fn later() -> Instant {
     Instant::now() + Duration::from_secs(60)
@@ -25,31 +35,37 @@ fn later() -> Instant {
 
 impl Team {
     fn new(lead_talks: bool) -> Self {
+        Self::shaped(if lead_talks { TALKING } else { QUIET })
+    }
+
+    fn shaped(shape: Shape) -> Self {
         let mut setup = Setup::new(FakeClaude::CONTROL);
         let lead = setup.start_on("work");
         let work = setup.config.path().join("accounts/claude/work");
         setup.runs();
         let mut team = Self { setup, lead, coder: 0, work };
-        if lead_talks {
-            team.works(lead);
-            team.turn_ends(lead);
+        if shape.lead_talks {
+            team.talked(lead);
         }
         team.setup.add("personal");
         team.setup.app.relist_accounts();
         team.coder = team.setup.split_right();
-        let work = team.work.clone();
-        team.setup.claude_on(&work);
-        let panes = [lead, team.coder];
-        team.setup.watch_until("both run claude", |app| {
-            panes.iter().all(|pane| app.projects.pane_by(*pane).is_some_and(|term| term.agent_account().is_some()))
-        });
-        team.seat();
+        if shape.coder_runs {
+            let work = team.work.clone();
+            team.setup.claude_on(&work);
+            let panes = [lead, team.coder];
+            team.setup.watch_until("both run claude", |app| {
+                panes.iter().all(|pane| app.projects.pane_by(*pane).is_some_and(|term| term.agent_account().is_some()))
+            });
+        }
+        team.seat(shape.lead_agent);
         team
     }
 
-    fn seat(&mut self) {
+    fn seat(&mut self, lead_agent: &str) {
         let workspace = self.setup.app.projects[0].workspaces[0].id;
-        let flow = Flow { orchestrator: role(ORCHESTRATOR), roles: vec![role("coder")], ..Flow::default() };
+        let (orchestrator, roles) = (role(ORCHESTRATOR, lead_agent), vec![role("coder", "claude")]);
+        let flow = Flow { orchestrator, roles, ..Flow::default() };
         let mut run = Run::new(workspace, flow, "fix it".into());
         run.id = RUN;
         run.members = vec![
@@ -79,6 +95,17 @@ impl Team {
         });
     }
 
+    fn talked(&mut self, pane: u64) {
+        self.works(pane);
+        self.turn_ends(pane);
+    }
+
+    fn confirm_an_empty_dialog(&mut self) {
+        let dialog = FlowAccountNow { run: RUN, cut: Vec::new(), fresh: Vec::new(), scroll: 0 };
+        self.app().overlay = Some(Overlay::FlowAccountNow(Box::new(dialog)));
+        self.app().confirm_flow_account_now();
+    }
+
     fn drive(&mut self, now: Instant) {
         for pane in [self.lead, self.coder] {
             self.setup.untouched(pane);
@@ -92,10 +119,23 @@ impl Team {
     }
 
     fn restarted(&mut self) {
-        let panes = [self.lead, self.coder];
+        self.restarted_panes(&[self.lead, self.coder]);
+    }
+
+    fn restarted_panes(&mut self, panes: &[u64]) {
         pump_until(&mut self.setup.app, &self.setup.rx, "the team restarts", |app| {
             panes.iter().all(|pane| app.projects.pane_by(*pane).is_some_and(|term| term.generation() == 1))
         });
+    }
+
+    fn ask(&mut self, args: &serde_json::Value) {
+        let request = serde_json::json!({"command": "flow-account", "args": args});
+        self.app().request(9, &request.to_string(), Some(AREA), Instant::now());
+    }
+
+    fn sent(&self) -> Vec<(u64, bool)> {
+        let run = self.setup.app.runs.get(RUN).expect("the run");
+        run.sent.iter().map(|sent| (sent.pane, sent.finished)).collect()
     }
 
     fn waits_for_personal(&mut self) {
@@ -218,8 +258,7 @@ mod once_idle {
     fn an_orchestrator_without_a_conversation_starts_over_with_its_whole_brief() {
         let mut team = Team::new(false);
         let (lead, coder) = (team.lead, team.coder);
-        team.works(coder);
-        team.turn_ends(coder);
+        team.talked(coder);
         team.waits_for_personal();
 
         team.drive(later());
@@ -237,19 +276,22 @@ mod once_idle {
     fn a_conversation_in_the_way_leaves_the_whole_team_as_it_was() {
         let mut team = Team::new(false);
         let coder = team.coder;
-        team.works(coder);
-        team.turn_ends(coder);
+        team.talked(coder);
         let files = team.setup.app.projects.pane_by(coder).and_then(|t| t.context.conversation_files());
         let (_, relative) = files.expect("the coder's conversation").remove(0);
         let theirs = team.setup.config.path().join("accounts/claude/personal").join(relative);
         std::fs::create_dir_all(theirs.parent().expect("its folder")).expect("its folder");
         std::fs::write(&theirs, "theirs\n").expect("their transcript");
+        let at = Instant::now();
+        let work = Sent { pane: coder, at, finished: false, failed: false, back: false };
+        team.app().runs.run_mut(RUN).expect("the run").sent.push(work);
         team.waits_for_personal();
 
         team.drive(later());
         pump_until(&mut team.setup.app, &team.setup.rx, "the change ends", |app| app.team_change_text(RUN).is_none());
 
         assert_eq!(team.generations(), [0, 0]);
+        assert_eq!(team.sent(), [(coder, false)], "the coder's work is still followed");
         assert!(toast(&team.setup.app).is_some_and(|t| t.starts_with("could not restart the team")));
         team.quit();
     }
@@ -277,6 +319,24 @@ mod held_meanwhile {
         assert!(refused.contains("end your turn now"), "{refused}");
         let keys = wire::Keys { pane: Some(coder), keys: vec!["Enter".into()], ..wire::Keys::default() };
         assert!(team.asked_from_lead(Command::Keys(keys)).contains("so no key was pressed"));
+        team.quit();
+    }
+
+    #[test]
+    fn a_key_to_a_seat_that_waits_for_an_answer_still_goes() {
+        let mut team = Team::new(false);
+        let coder = team.coder;
+        type_line(team.app(), "ask");
+        std::fs::write(team.work.join("finish"), "").expect("finish the turn");
+        team.setup.watch_until("the coder asks", |app| {
+            app.projects.pane_by(coder).is_some_and(|term| term.agent.state() == Some("waiting"))
+        });
+        team.waits_for_personal();
+
+        let keys = wire::Keys { pane: Some(coder), keys: vec!["Enter".into()], ..wire::Keys::default() };
+        let answer = team.asked_from_lead(Command::Keys(keys));
+
+        assert!(!answer.contains("restarts on") && answer.contains(&coder.to_string()), "{answer}");
         team.quit();
     }
 
@@ -342,10 +402,7 @@ mod now {
         let coder = team.coder;
         team.works(coder);
         team.waits_for_personal();
-        let dialog = FlowAccountNow { run: RUN, cut: Vec::new(), fresh: Vec::new(), scroll: 0 };
-        team.app().overlay = Some(Overlay::FlowAccountNow(Box::new(dialog)));
-
-        team.app().confirm_flow_account_now();
+        team.confirm_an_empty_dialog();
 
         assert_eq!(shown(&team.setup.app), Some((vec!["coder".to_string()], Vec::new())));
         assert_eq!(team.generations(), [0, 0]);
@@ -356,8 +413,7 @@ mod now {
     fn now_with_nothing_cut_and_nothing_new_restarts_without_asking() {
         let mut team = Team::new(true);
         let coder = team.coder;
-        team.works(coder);
-        team.turn_ends(coder);
+        team.talked(coder);
         team.waits_for_personal();
 
         team.app().flow_account_now(RUN);
@@ -398,6 +454,134 @@ mod cancel {
 
         assert_eq!(team.setup.app.team_change_text(RUN), None);
         assert_eq!(team.generations(), [0, 0]);
+        team.quit();
+    }
+}
+
+mod fresh_and_told {
+    use super::*;
+
+    #[test]
+    fn a_member_without_a_conversation_starts_over_with_its_role_s_brief() {
+        let mut team = Team::new(true);
+        let coder = team.coder;
+        team.waits_for_personal();
+
+        team.drive(later());
+        team.restarted();
+
+        let launch = team.setup.app.agents.launches.of_pane(coder).next().expect("the coder's launch");
+        let prompt = launch.prompt().unwrap_or_default();
+        assert!(prompt.contains("You are `coder` in this team"), "{prompt}");
+        assert!(launch.restart.is_none(), "a fresh start, not a resume");
+        team.quit();
+    }
+
+    #[test]
+    fn an_orchestrator_that_did_not_restart_is_told_once_its_team_is_back() {
+        let mut team = Team::shaped(Shape { lead_agent: "codex", ..TALKING });
+        let (lead, coder) = (team.lead, team.coder);
+        team.talked(coder);
+        team.waits_for_personal();
+
+        team.drive(later());
+        team.restarted_panes(&[coder]);
+        assert_eq!(team.generations(), [0, 1]);
+        team.drive(later());
+        assert!(!team.setup.app.runs.waking(RUN), "the coder is still resuming");
+
+        team.app().agents.launches.drop_panes(&[coder]);
+        team.app().projects.pane_by_mut(coder).expect("the coder").resuming = None;
+        team.drive(later());
+        assert!(team.setup.app.runs.waking(RUN), "the note went to pane {lead}");
+        team.quit();
+    }
+
+    #[test]
+    fn a_seat_whose_agent_exited_gets_a_new_shell_on_the_account_and_no_new_notice() {
+        let mut team = Team::shaped(Shape { coder_runs: false, ..TALKING });
+        let coder = team.coder;
+        let now = later();
+        team.app().agents.set_watched(Some(now));
+        team.app().follow_sent_work(now);
+        let told = team.setup.app.runs.get(RUN).map(|run| run.exits_told.clone());
+        assert_eq!(told.as_deref(), Some(&["coder".to_string()][..]));
+        team.waits_for_personal();
+
+        team.drive(later());
+        team.restarted();
+        let now = later();
+        team.app().agents.set_watched(Some(now));
+        team.app().follow_sent_work(now);
+
+        let seat = team.setup.app.projects.pane_by(coder).expect("the same pane");
+        assert_eq!(seat.accounts().name(Known::Claude), Some("personal"));
+        assert!(team.setup.app.agents.launches.of_pane(coder).next().is_none(), "nothing is typed in it");
+        let run = team.setup.app.runs.get(RUN).expect("the run");
+        assert_eq!(run.exits_told, ["coder"]);
+        team.quit();
+    }
+}
+
+mod moving {
+    use super::*;
+
+    fn moves(team: &mut Team) -> Option<u64> {
+        let coder = team.coder;
+        team.talked(coder);
+        team.waits_for_personal();
+        team.app().restart_team(RUN).expect("the move starts");
+        team.setup.app.agents.restarts.team(RUN).and_then(|change| change.moving)
+    }
+
+    fn moving_with_a_request() -> Team {
+        let mut team = Team::new(true);
+        let coder = team.coder;
+        team.talked(coder);
+        team.ask(&serde_json::json!({"run": RUN, "accounts": {"claude": "personal"}, "now": true}));
+        assert_eq!(team.app().take_answers(), Vec::new(), "it waits for the move");
+        team
+    }
+
+    fn one_answer(team: &mut Team) -> Vec<(u64, String)> {
+        let answers = team.app().take_answers();
+        assert_eq!(answers.len(), 1, "{answers:?}");
+        answers
+    }
+
+    #[test]
+    fn now_while_the_conversations_move_starts_no_second_move() {
+        let mut team = Team::new(true);
+        let job = moves(&mut team);
+        assert!(job.is_some());
+        team.confirm_an_empty_dialog();
+
+        assert_eq!(team.setup.app.agents.restarts.team(RUN).and_then(|change| change.moving), job);
+        assert_eq!(toast(&team.setup.app), Some("the team's conversations are already moving"));
+        team.quit();
+    }
+
+    #[test]
+    fn a_now_request_is_answered_when_the_move_is_cancelled_and_nothing_restarts() {
+        let mut team = moving_with_a_request();
+        team.app().cancel_flow_account(RUN);
+
+        let answers = one_answer(&mut team);
+        assert!(answers[0].1.contains("cancelled in the window"), "{answers:?}");
+        drain(&mut team.setup.app, &team.setup.rx);
+        assert_eq!(team.generations(), [0, 0]);
+        team.quit();
+    }
+
+    #[test]
+    fn a_now_request_is_answered_when_the_run_ends() {
+        let mut team = moving_with_a_request();
+
+        team.app().runs.clear();
+        team.app().forget_runs();
+
+        let answers = one_answer(&mut team);
+        assert!(answers[0].1.contains("the run ended"), "{answers:?}");
         team.quit();
     }
 }

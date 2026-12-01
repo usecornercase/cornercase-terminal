@@ -113,6 +113,17 @@ impl App {
         kind: Known,
         to: &str,
     ) -> std::result::Result<Asked, String> {
+        self.check_team_account(id, kind, to)?;
+        let on = self.runs.get(id).and_then(|run| self.team_account(run, kind)).is_some_and(|account| account == to);
+        if on {
+            return Ok(if self.drop_team_kind(id, kind) { Asked::Cancelled } else { Asked::Unchanged });
+        }
+        self.merge_team_kind(id, kind, to);
+        log::info!("accounts", "a team change waits for the team to be quiet", run = id, provider = kind.name());
+        Ok(Asked::Waiting)
+    }
+
+    pub(in crate::app) fn check_team_account(&self, id: u64, kind: Known, to: &str) -> std::result::Result<(), String> {
         let run = self.runs.get(id).ok_or_else(|| format!("run {id} ended"))?;
         if !self.team_kinds(run).contains(&kind) {
             return Err(format!("the team of run {id} has no {} role that can change accounts", kind.name()));
@@ -121,15 +132,10 @@ impl App {
             return Err(format!("no {} agent of run {id} is open", kind.name()));
         }
         self.restart_home(kind, to)?;
-        if let Some(notice) = self.agents.restarts.team(id).filter(|change| change.moving.is_some()) {
-            return Err(format!("the team's conversations are already moving: {}", notice.notice));
+        match self.agents.restarts.team(id).filter(|change| change.moving.is_some()) {
+            Some(change) => Err(format!("the team's conversations are already moving: {}", change.notice)),
+            None => Ok(()),
         }
-        if self.team_account(run, kind).is_some_and(|account| account == to) {
-            return Ok(if self.drop_team_kind(id, kind) { Asked::Cancelled } else { Asked::Unchanged });
-        }
-        self.merge_team_kind(id, kind, to);
-        log::info!("accounts", "a team change waits for the team to be quiet", run = id, provider = kind.name());
-        Ok(Asked::Waiting)
     }
 
     fn merge_team_kind(&mut self, id: u64, kind: Known, to: &str) {
@@ -168,10 +174,14 @@ impl App {
         ended
     }
 
-    fn end_team_change(&mut self, id: u64, why: &str) -> bool {
+    pub(in crate::app) fn end_team_change(&mut self, id: u64, why: &str) -> bool {
         let Some(change) = self.agents.restarts.take_team(id) else { return false };
         self.flow_account_answered(id, &change, &Err(why.to_string()));
         true
+    }
+
+    pub(in crate::app) fn team_moving(&self, id: u64) -> bool {
+        self.agents.restarts.team(id).is_some_and(|change| change.moving.is_some())
     }
 
     pub(in crate::app) fn team_restart_holds(&self, pane: u64) -> Option<String> {
@@ -215,8 +225,9 @@ impl App {
         if self.agents.watched() != Some(now) {
             return;
         }
+        self.send_team_notes();
         for id in self.agents.restarts.team_runs() {
-            if self.agents.restarts.team(id).is_some_and(|change| change.moving.is_some()) {
+            if self.team_moving(id) {
                 continue;
             }
             match self.runs.get(id) {
@@ -294,6 +305,9 @@ impl App {
     }
 
     pub(in crate::app) fn restart_team(&mut self, id: u64) -> std::result::Result<(), String> {
+        if self.team_moving(id) {
+            return Ok(());
+        }
         let plan = self.team_plan(id)?;
         let transfers = self.team_moves(&plan)?;
         let job = self.agents.restarts.next_move();
@@ -310,7 +324,6 @@ impl App {
             change.panes.clone_from(&panes);
             change.notice = notice;
         }
-        self.forget_cut_work(id, &panes);
         if transfers.iter().all(Option::is_none) {
             let moved = Ok(transfers.iter().map(|_| None).collect());
             self.team_restarted(TeamRestarted { run: id, job, plan, moved });
@@ -340,7 +353,7 @@ impl App {
         Ok(moves)
     }
 
-    fn forget_cut_work(&mut self, id: u64, panes: &[u64]) {
+    pub(in crate::app) fn forget_cut_work(&mut self, id: u64, panes: &[u64]) {
         if let Some(run) = self.runs.run_mut(id) {
             run.sent.retain(|sent| sent.finished || !panes.contains(&sent.pane));
         }

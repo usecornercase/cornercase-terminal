@@ -48,6 +48,9 @@ impl App {
                 run.id
             )));
         }
+        for (kind, to) in &kinds {
+            self.check_team_account(id, *kind, to).map_err(conflict)?;
+        }
         let mut asked = Vec::new();
         for (kind, to) in &kinds {
             asked.push(self.ask_team_account(id, *kind, to).map_err(conflict)?);
@@ -64,8 +67,8 @@ impl App {
             Pending { client: Some(client), key, timeout: None, done: Done::default(), stage: Stage::Reading };
         self.clients.requests.pending.push(pending);
         if let Err(e) = self.restart_team(id) {
-            self.cancel_team_account(id);
-            return Err(conflict(e));
+            log::warning!("flow", "could not restart a team", run = id, error = e);
+            self.end_team_change(id, &e);
         }
         Ok(None)
     }

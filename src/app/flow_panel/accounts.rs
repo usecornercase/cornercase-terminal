@@ -17,7 +17,6 @@ use crate::ui;
 
 const TITLE: &str = "Restart the team now";
 const MIXED: &str = "mixed";
-const CLOSED: &str = "closed";
 
 pub(in crate::app) const RESTART_NOW: &str = "restart now";
 
@@ -40,19 +39,22 @@ impl App {
     pub(in crate::app) fn flow_pills(&self, run: &Run) -> Vec<ui::AccountPill> {
         let pill =
             |kind: Known| ui::AccountPill { agent: kind.name().to_string(), account: self.flow_label(run, kind) };
-        self.team_kinds(run).into_iter().map(pill).collect()
+        self.pill_kinds(run).into_iter().map(pill).collect()
+    }
+
+    fn pill_kinds(&self, run: &Run) -> Vec<Known> {
+        self.team_kinds(run).into_iter().filter(|kind| !self.team_seats(run, *kind).is_empty()).collect()
     }
 
     fn flow_label(&self, run: &Run, kind: Known) -> String {
         match self.team_accounts(run, kind).as_slice() {
-            [] => CLOSED.to_string(),
             [one] => self.config.account_label(kind.name(), one).to_string(),
             _ => MIXED.to_string(),
         }
     }
 
     pub(in crate::app) fn open_flow_account_menu(&mut self, run: u64, index: usize, at: Position) {
-        let Some(kind) = self.runs.get(run).and_then(|r| self.team_kinds(r).get(index).copied()) else { return };
+        let Some(kind) = self.runs.get(run).and_then(|r| self.pill_kinds(r).get(index).copied()) else { return };
         let revision = self.account_revision();
         let item = |index| FlowAccountItem { run, kind, index };
         let note = self.flow_account_blocker(run, kind).map(|_| MenuAction::FlowAccountNote(item(0)));
@@ -65,7 +67,7 @@ impl App {
         if self.team_seats(found, kind).is_empty() {
             return Some(format!("no {} agent of this run is open", kind.name()));
         }
-        let moving = self.agents.restarts.team(run).is_some_and(|change| change.moving.is_some());
+        let moving = self.team_moving(run);
         moving.then(|| "the team's conversations are moving".to_string())
     }
 
@@ -112,6 +114,11 @@ impl App {
     }
 
     fn restart_team_now(&mut self, run: u64) {
+        if self.team_moving(run) {
+            let message = "the team's conversations are already moving";
+            self.messages.toast = Some(Toast::new(message, ui::ToastIcon::Check));
+            return;
+        }
         let to = self.agents.restarts.team(run).map(|change| self.team_labels(change)).unwrap_or_default();
         let text = to.iter().map(|(agent, label)| format!("{label} for {agent}")).collect::<Vec<_>>().join(", ");
         self.messages.toast = Some(Toast::new(format!("restarting the team on {text}"), ui::ToastIcon::Check));

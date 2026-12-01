@@ -2,7 +2,7 @@ use super::panel::{WIDE, drawn, full};
 use super::*;
 use crate::ui::AccountPill;
 
-const TOP: Rect = Rect::new(0, 0, 48, 9);
+const TOP: Rect = Rect::new(0, 0, 48, 10);
 
 fn pill(agent: &str, account: &str) -> AccountPill {
     AccountPill { agent: agent.into(), account: account.into() }
@@ -37,7 +37,7 @@ fn the_heading_shows_the_team_s_accounts_or_the_change_that_waits(#[case] view: 
 
 #[test]
 fn a_narrow_panel_shortens_the_buttons_then_cuts_the_text() {
-    let narrow = Rect::new(0, 0, 30, 9);
+    let narrow = Rect::new(0, 0, 30, 10);
     let pills = with_accounts(&[pill("claude", "work"), pill("codex", "System")]);
     insta::assert_snapshot!("accounts_short", drawn(&pills, narrow).backend());
     insta::assert_snapshot!("accounts_cut", drawn(&waiting(false), narrow).backend());
@@ -56,6 +56,21 @@ fn each_account_button_is_a_hit_of_its_own() {
     let view = with_accounts(&[pill("claude", "work"), pill("codex", "System")]);
     assert_eq!(hit_on(&view, WIDE, "claude: work"), Some(Hit::Account(0)));
     assert_eq!(hit_on(&view, WIDE, "codex: System"), Some(Hit::Account(1)));
+}
+
+#[test]
+fn the_buttons_stay_while_a_change_waits_so_another_account_can_be_picked() {
+    let view = waiting(false);
+    assert_eq!(heading::height(&view, WIDE.width), heading::height(&full(false), WIDE.width) + 2);
+    assert_eq!(hit_on(&view, WIDE, "claude: work"), Some(Hit::Account(0)));
+}
+
+#[test]
+fn the_buttons_start_where_the_heading_s_text_does() {
+    let t = drawn(&with_accounts(&[pill("claude", "work")]), TOP);
+    let (x, _) = find(&t, "claude: work").expect("the button");
+    let (text, _) = find(&t, "web-shop").expect("the place");
+    assert_eq!(x, text + 1, "only the button's own pad comes before its label");
 }
 
 #[test]

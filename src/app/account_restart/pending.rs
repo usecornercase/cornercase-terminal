@@ -10,6 +10,7 @@ pub(in crate::app) struct Restarts {
     moving: BTreeMap<u64, Moving>,
     moves: u64,
     teams: BTreeMap<u64, TeamChange>,
+    notes: BTreeMap<u64, (String, Vec<u64>)>,
 }
 
 impl Restarts {
@@ -62,6 +63,18 @@ impl Restarts {
 
     pub(in crate::app) fn take_team(&mut self, run: u64) -> Option<TeamChange> {
         self.teams.remove(&run)
+    }
+
+    pub(in crate::app) fn hold_note(&mut self, run: u64, text: String, after: Vec<u64>) {
+        self.notes.insert(run, (text, after));
+    }
+
+    pub(in crate::app) fn notes(&self) -> Vec<(u64, Vec<u64>)> {
+        self.notes.iter().map(|(run, (_, after))| (*run, after.clone())).collect()
+    }
+
+    pub(in crate::app) fn take_note(&mut self, run: u64) -> Option<String> {
+        self.notes.remove(&run).map(|(text, _)| text)
     }
 
     pub(in crate::app) fn team_runs(&self) -> Vec<u64> {

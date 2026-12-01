@@ -10,7 +10,7 @@ use crate::project::Hierarchy;
 struct Lightweight {
     app: App,
     _rx: Receiver<AppEvent>,
-    _dir: TempDir,
+    dir: TempDir,
 }
 
 fn with_accounts() -> Lightweight {
@@ -26,7 +26,7 @@ fn with_accounts() -> Lightweight {
     for role in std::iter::once(&mut flow.orchestrator).chain(&mut flow.roles) {
         role.agent = "claude".into();
     }
-    Lightweight { app, _rx: rx, _dir: dir }
+    Lightweight { app, _rx: rx, dir }
 }
 
 impl Lightweight {
@@ -145,4 +145,41 @@ fn now_restarts_the_team_s_shells_on_the_account_and_the_feed_names_it() {
     let claudes = runs.runs[0].roles.iter().filter(|role| claude(&role.role));
     assert!(claudes.clone().count() > 1 && claudes.into_iter().all(|role| role.account.as_deref() == Some("work")));
     assert!(runs.runs[0].account_change.is_none());
+}
+
+fn seat_kind(team: &mut Lightweight, role: &str, agent: &str) {
+    let run = team.app.runs.first_mut();
+    if let Some(found) = run.flow.roles.iter_mut().find(|found| found.name == role) {
+        found.agent = agent.into();
+    }
+}
+
+#[test]
+fn one_agent_refused_leaves_the_others_as_they_were() {
+    let mut team = with_accounts();
+    seat_kind(&mut team, "tester", "codex");
+    team.app.runs.first_mut().members.retain(|member| member.role != "tester");
+    let workspace = team.workspace();
+
+    let refused = team.refused(&json!({"workspace": workspace, "accounts": {"claude": "work", "codex": "work"}}));
+
+    assert_eq!(refused.code, "conflict");
+    assert!(refused.message.contains("no codex agent of run 0 is open"), "{}", refused.message);
+    assert!(team.app.agents.restarts.team(0).is_none(), "claude does not wait either");
+}
+
+#[test]
+fn a_now_that_cannot_start_is_answered_once_with_why() {
+    let mut team = with_accounts();
+    seat_kind(&mut team, "tester", "codex");
+    team.set(&json!({"codex": "work"}), false);
+    let gone = team.dir.path().join("accounts/codex/work");
+    std::fs::remove_dir_all(&gone).expect("the account goes");
+    let workspace = team.workspace();
+
+    let refused = team.refused(&json!({"workspace": workspace, "accounts": {"claude": "work"}, "now": true}));
+
+    assert_eq!(refused.code, "conflict");
+    assert!(refused.message.contains("the codex account `work` is gone"), "{}", refused.message);
+    assert!(team.app.agents.restarts.team(0).is_none());
 }

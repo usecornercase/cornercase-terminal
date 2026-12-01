@@ -107,20 +107,25 @@ fn base_height(view: &View, width: u16) -> u16 {
     rows.note.unwrap_or_default().max(rows.buttons) + 1
 }
 
-fn has_account_row(view: &View) -> bool {
-    !view.heading.accounts.is_empty() || view.heading.change.is_some()
+fn pill_rows(view: &View) -> u16 {
+    u16::from(!view.heading.accounts.is_empty())
 }
 
 pub(super) fn height(view: &View, width: u16) -> u16 {
-    base_height(view, width) + u16::from(has_account_row(view))
+    base_height(view, width) + pill_rows(view) + u16::from(view.heading.change.is_some())
 }
 
-fn account_row(slot: &Slot, view: &View) -> Option<Rect> {
-    if !has_account_row(view) {
-        return None;
-    }
-    let y = slot.y(base_height(view, slot.area.width))?;
+fn row_at(slot: &Slot, view: &View, below: u16) -> Option<Rect> {
+    let y = slot.y(base_height(view, slot.area.width) + below)?;
     Some(Rect { y, height: 1, ..slot.area })
+}
+
+fn pills_row(slot: &Slot, view: &View) -> Option<Rect> {
+    row_at(slot, view, 0).filter(|_| !view.heading.accounts.is_empty())
+}
+
+fn change_row(slot: &Slot, view: &View) -> Option<Rect> {
+    row_at(slot, view, pill_rows(view)).filter(|_| view.heading.change.is_some())
 }
 
 fn change_buttons(row: Rect, moving: bool) -> Vec<(Rect, &'static str, Hit)> {
@@ -144,12 +149,11 @@ fn change_buttons(row: Rect, moving: bool) -> Vec<(Rect, &'static str, Hit)> {
 }
 
 fn account_buttons(slot: &Slot, view: &View) -> Vec<(Rect, String, Hit)> {
-    let Some(row) = account_row(slot, view) else { return Vec::new() };
-    if view.heading.change.is_some() {
-        let buttons = change_buttons(row, view.heading.moving);
-        return buttons.into_iter().map(|(rect, label, hit)| (rect, label.to_string(), hit)).collect();
-    }
-    pill_rects(row, &view.heading.accounts).into_iter().map(|(i, rect, text)| (rect, text, Hit::Account(i))).collect()
+    let pills = pills_row(slot, view).map(|row| Rect { x: row.x.saturating_sub(1), width: row.width + 1, ..row });
+    let pills = pills.map(|row| pill_rects(row, &view.heading.accounts)).unwrap_or_default();
+    let change = change_row(slot, view).map(|row| change_buttons(row, view.heading.moving)).unwrap_or_default();
+    let pills = pills.into_iter().map(|(i, rect, text)| (rect, text, Hit::Account(i)));
+    pills.chain(change.into_iter().map(|(rect, label, hit)| (rect, label.to_string(), hit))).collect()
 }
 
 fn draw_accounts(buf: &mut Buffer, slot: &Slot, view: &View, look: Look) {
@@ -158,8 +162,9 @@ fn draw_accounts(buf: &mut Buffer, slot: &Slot, view: &View, look: Look) {
         let lit = look.hover.is_some_and(|pos| rect.contains(pos));
         put(buf, (rect.x, rect.y), label, action_style(lit), slot.area.right());
     }
-    let (Some(row), Some(change)) = (account_row(slot, view), view.heading.change.as_deref()) else { return };
-    let left = buttons.iter().map(|(rect, ..)| rect.x).min().unwrap_or(row.right());
+    let (Some(row), Some(change)) = (change_row(slot, view), view.heading.change.as_deref()) else { return };
+    let left =
+        buttons.iter().filter(|(rect, ..)| rect.y == row.y).map(|(rect, ..)| rect.x).min().unwrap_or(row.right());
     let room = usize::from(left.saturating_sub(row.x).saturating_sub(1));
     let text = text::truncate_cells(change, room);
     put(buf, (row.x, row.y), &text, Style::default().fg(WAITING_COLOR), left);
