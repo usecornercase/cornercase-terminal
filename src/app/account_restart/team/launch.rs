@@ -88,7 +88,11 @@ impl App {
         let mut lead = None;
         for ((plan, role), tally) in plans.into_iter().zip(tallies) {
             match self.respawn_seat(plan) {
-                Err((pane, why)) => outcome.seats.skipped.push((pane, why)),
+                Err((pane, why)) => {
+                    outcome.seats.skipped.push((pane, why));
+                    outcome.seats.cut.retain(|name| *name != role.name);
+                    outcome.seats.fresh.retain(|name| *name != role.name);
+                }
                 Ok(Lead { plan, label }) if role.name == ORCHESTRATOR => {
                     outcome.restarted.push(plan.pane);
                     lead = Some(Lead { plan, label });

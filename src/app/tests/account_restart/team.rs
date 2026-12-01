@@ -164,6 +164,15 @@ impl Team {
         }
     }
 
+    fn coder_asks(&mut self) {
+        let coder = self.coder;
+        type_line(self.app(), "ask");
+        std::fs::write(self.work.join("finish"), "").expect("finish the turn");
+        self.setup.watch_until("the coder asks", |app| {
+            app.projects.pane_by(coder).is_some_and(|term| term.agent.state() == Some("waiting"))
+        });
+    }
+
     fn coder_is_back(&mut self) {
         let coder = self.coder;
         self.app().agents.launches.drop_panes(&[coder]);
@@ -377,11 +386,7 @@ mod held_meanwhile {
     fn a_key_to_a_seat_that_waits_for_an_answer_still_goes() {
         let mut team = Team::new(false);
         let coder = team.coder;
-        type_line(team.app(), "ask");
-        std::fs::write(team.work.join("finish"), "").expect("finish the turn");
-        team.setup.watch_until("the coder asks", |app| {
-            app.projects.pane_by(coder).is_some_and(|term| term.agent.state() == Some("waiting"))
-        });
+        team.coder_asks();
         team.waits_for_personal();
 
         let keys = wire::Keys { pane: Some(coder), keys: vec!["Enter".into()], ..wire::Keys::default() };
@@ -408,6 +413,21 @@ mod held_meanwhile {
         let why = format!("the shell in pane {coder} cannot restart yet: stop sleep first");
         assert!(answers[0].1.contains(&why), "{answers:?}");
         assert_eq!(team.generations(), [0, 0], "nothing moved and nothing restarted");
+        team.quit();
+    }
+
+    #[test]
+    fn a_key_to_a_seat_that_waits_for_an_answer_is_refused_once_the_conversations_move() {
+        let mut team = Team::new(true);
+        let coder = team.coder;
+        team.coder_asks();
+        team.waits_for_personal();
+        team.app().restart_team(RUN).expect("the move starts");
+
+        let keys = wire::Keys { pane: Some(coder), keys: vec!["Enter".into()], ..wire::Keys::default() };
+        let refused = team.asked_from_lead(Command::Keys(keys));
+
+        assert!(refused.contains("as soon as its conversations have moved, so no key was pressed"), "{refused}");
         team.quit();
     }
 
@@ -733,6 +753,24 @@ mod moving {
         team.app().handle_event(arrived, AREA).expect("the move's answer");
         let answers = one_answer(&mut team);
         (team, answers)
+    }
+
+    #[test]
+    fn a_skipped_seat_is_neither_cut_nor_fresh() {
+        let mut team = Team::new(true);
+        let coder = team.coder;
+        team.works(coder);
+        team.ask(&serde_json::json!({"run": RUN, "accounts": {"claude": "personal"}, "now": true}));
+        assert_eq!(team.app().take_answers(), Vec::new(), "it waits for the move");
+        let arrived = team.moved();
+        agent_exits(&mut team, coder);
+        team.app().handle_event(arrived, AREA).expect("the move's answer");
+
+        let answers = one_answer(&mut team);
+        let answer: serde_json::Value = serde_json::from_str(&answers[0].1).expect("json");
+        assert_eq!(answer["ok"]["skipped"][0]["pane"], coder, "{answer}");
+        assert_eq!(answer["ok"]["cut"], serde_json::json!([]), "{answer}");
+        team.quit();
     }
 
     #[test]

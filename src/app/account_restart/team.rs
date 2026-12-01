@@ -197,7 +197,8 @@ impl App {
             .iter()
             .map(|(kind, to)| format!("{}: {}", kind.name(), self.config.account_label(kind.name(), to)))
             .collect();
-        Some(format!("the team of run {} restarts on {} once it is idle", run.id, to.join(", ")))
+        let when = if change.moving.is_some() { "as soon as its conversations have moved" } else { "once it is idle" };
+        Some(format!("the team of run {} restarts on {} {when}", run.id, to.join(", ")))
     }
 
     pub(in crate::app) fn team_change_text(&self, id: u64) -> Option<(String, bool)> {

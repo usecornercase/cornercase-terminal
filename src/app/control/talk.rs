@@ -204,7 +204,8 @@ impl App {
         if events.is_empty() {
             return Err("no keys given".into());
         }
-        if let Some(why) = self.team_restart_holds(pane).filter(|_| !self.asks(pane)) {
+        let moving = self.runs.seat(pane).is_some_and(|(run, _)| self.team_moving(run.id));
+        if let Some(why) = self.team_restart_holds(pane).filter(|_| moving || !self.asks(pane)) {
             return Err(conflict(format!("{why}, so no key was pressed in pane {pane}{TEAM_RESTART_THEN}")));
         }
         let term = self.projects.pane_by_mut(pane).ok_or_else(|| none("pane", pane))?;
