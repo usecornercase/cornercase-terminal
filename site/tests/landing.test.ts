@@ -38,6 +38,14 @@ test('the landing credits the marks of the badges it shows', () => {
   assert.ok(en.page.footer.marks.includes('Apple Inc.') && en.page.footer.marks.includes('Google LLC'));
 });
 
+test('the footer links the phone app between More and Speed and keeps the marks off the standalone footer', () => {
+  const text = readFileSync(`${dir}/Footer.astro`, 'utf8');
+  const at = ['t.nav.more,', 't.nav.phone,', 't.nav.speed,'].map((s) => text.indexOf(s));
+  assert.ok(at.every((i) => i >= 0));
+  assert.deepEqual(at, [...at].sort((a, b) => a - b));
+  assert.ok(text.includes('{!standalone && <p class="marks">'));
+});
+
 test('every feature tile has one link', () => {
   const text = readFileSync(`${dir}/Features.astro`, 'utf8');
   const links = text.split('const links = [\n')[1].split('\n];')[0].match(/^ {2}'/gm)?.length;
