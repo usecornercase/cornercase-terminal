@@ -96,7 +96,7 @@ impl App {
         })
     }
 
-    pub(super) fn refuse_send(&self, pane: u64, force: bool) -> Result<(), Refusal> {
+    pub(in crate::app) fn refuse_send(&self, pane: u64, force: bool) -> Result<(), Refusal> {
         let term = self.projects.pane_by(pane).ok_or_else(|| none("pane", pane))?;
         if term.agent.status() == Some(Status::Waiting) {
             return Err(format!(

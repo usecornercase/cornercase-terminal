@@ -2,6 +2,7 @@ use ratatui::layout::Position;
 
 use super::*;
 use crate::app::account_restart::Asked;
+use crate::app::event::AppEvent;
 use crate::app::flow_panel::FlowAccountNow;
 use crate::flows::run::{Member, Run, Sent};
 use crate::flows::{Flow, ORCHESTRATOR, Role};
@@ -133,6 +134,42 @@ impl Team {
         self.app().request(9, &request.to_string(), Some(AREA), Instant::now());
     }
 
+    fn moved(&mut self) -> AppEvent {
+        let (app, rx) = (&mut self.setup.app, &self.setup.rx);
+        let mut arrived = None;
+        wait_until("the conversations moved", || {
+            while arrived.is_none()
+                && let Ok(ev) = rx.try_recv()
+            {
+                match ev {
+                    AppEvent::TeamRestarted(_) => arrived = Some(ev),
+                    ev => app.handle_event(ev, AREA).expect("handle event"),
+                }
+            }
+            arrived.is_some()
+        });
+        arrived.expect("the move's answer")
+    }
+
+    fn conversations(&self, panes: &[u64]) -> Vec<PathBuf> {
+        let files = |pane: &u64| self.setup.app.projects.pane_by(*pane).and_then(|t| t.context.conversation_files());
+        panes.iter().map(|pane| files(pane).expect("its conversation").remove(0).1).collect()
+    }
+
+    fn moved_to_personal(&self, conversations: &[PathBuf]) {
+        let personal = self.setup.config.path().join("accounts/claude/personal");
+        assert_ne!(conversations[0], conversations[1]);
+        for conversation in conversations {
+            assert!(personal.join(conversation).is_file(), "{} moved", conversation.display());
+        }
+    }
+
+    fn coder_is_back(&mut self) {
+        let coder = self.coder;
+        self.app().agents.launches.drop_panes(&[coder]);
+        self.app().projects.pane_by_mut(coder).expect("the coder").resuming = None;
+    }
+
     fn sent(&self) -> Vec<(u64, bool)> {
         let run = self.setup.app.runs.get(RUN).expect("the run");
         run.sent.iter().map(|sent| (sent.pane, sent.finished)).collect()
@@ -223,6 +260,7 @@ mod once_idle {
         let mut team = Team::new(true);
         let (lead, coder) = (team.lead, team.coder);
         team.works(coder);
+        let conversations = team.conversations(&[lead, coder]);
         team.waits_for_personal();
 
         team.drive(later());
@@ -248,9 +286,7 @@ mod once_idle {
             app.refresh(Instant::now());
             screen(app).replace('\n', "").contains("restarted: --dangerously-skip-permissions --resume s")
         });
-        let personal = team.setup.config.path().join("accounts/claude/personal/projects");
-        let moved = std::fs::read_dir(personal).expect("the conversations moved").flatten().count();
-        assert_eq!(moved, 1, "one project folder holds both conversations");
+        team.moved_to_personal(&conversations);
         team.quit();
     }
 
@@ -337,6 +373,26 @@ mod held_meanwhile {
         let answer = team.asked_from_lead(Command::Keys(keys));
 
         assert!(!answer.contains("restarts on") && answer.contains(&coder.to_string()), "{answer}");
+        team.quit();
+    }
+
+    #[test]
+    fn a_seat_s_shell_running_a_program_holds_the_change_and_refuses_now() {
+        let mut team = Team::shaped(Shape { coder_runs: false, ..TALKING });
+        let coder = team.coder;
+        team.setup.runs_sleep(coder);
+        team.waits_for_personal();
+
+        team.drive(later());
+        assert_eq!(team.generations(), [0, 0]);
+        assert!(team.setup.app.team_change_text(RUN).is_some(), "the change still waits");
+
+        team.ask(&serde_json::json!({"run": RUN, "accounts": {"claude": "personal"}, "now": true}));
+        let answers = team.app().take_answers();
+        assert_eq!(answers.len(), 1, "{answers:?}");
+        let why = format!("the shell in pane {coder} cannot restart yet: stop sleep first");
+        assert!(answers[0].1.contains(&why), "{answers:?}");
+        assert_eq!(team.generations(), [0, 0], "nothing moved and nothing restarted");
         team.quit();
     }
 
@@ -490,8 +546,35 @@ mod fresh_and_told {
         team.drive(later());
         assert!(!team.setup.app.runs.waking(RUN), "the coder is still resuming");
 
-        team.app().agents.launches.drop_panes(&[coder]);
-        team.app().projects.pane_by_mut(coder).expect("the coder").resuming = None;
+        team.coder_is_back();
+        team.drive(later());
+        assert!(team.setup.app.runs.waking(RUN), "the note went to pane {lead}");
+        team.quit();
+    }
+
+    #[test]
+    fn the_note_waits_while_the_orchestrator_waits_for_an_answer() {
+        let mut team = Team::shaped(Shape { lead_agent: "codex", ..TALKING });
+        let (lead, coder) = (team.lead, team.coder);
+        team.talked(coder);
+        team.app().projects.pane_by_mut(lead).expect("the orchestrator").write(b"ask\r");
+        std::fs::write(team.work.join("finish"), "").expect("finish the turn");
+        team.setup.watch_until("the orchestrator asks", |app| {
+            app.projects.pane_by(lead).is_some_and(|term| term.agent.state() == Some("waiting"))
+        });
+        team.waits_for_personal();
+        team.app().restart_team(RUN).expect("the move starts");
+        team.restarted_panes(&[coder]);
+        team.coder_is_back();
+
+        team.drive(later());
+        assert!(!team.setup.app.runs.waking(RUN));
+        assert_eq!(team.setup.app.agents.restarts.notes().len(), 1, "the note is kept");
+
+        team.app().projects.pane_by_mut(lead).expect("the orchestrator").write(b"yes\r");
+        team.setup.watch_until("the orchestrator is answered", |app| {
+            app.projects.pane_by(lead).is_some_and(|term| term.agent.state() == Some("idle"))
+        });
         team.drive(later());
         assert!(team.setup.app.runs.waking(RUN), "the note went to pane {lead}");
         team.quit();
@@ -535,7 +618,11 @@ mod moving {
     }
 
     fn moving_with_a_request() -> Team {
-        let mut team = Team::new(true);
+        moving_shaped(TALKING)
+    }
+
+    fn moving_shaped(shape: Shape) -> Team {
+        let mut team = Team::shaped(shape);
         let coder = team.coder;
         team.talked(coder);
         team.ask(&serde_json::json!({"run": RUN, "accounts": {"claude": "personal"}, "now": true}));
@@ -568,7 +655,46 @@ mod moving {
 
         let answers = one_answer(&mut team);
         assert!(answers[0].1.contains("cancelled in the window"), "{answers:?}");
-        drain(&mut team.setup.app, &team.setup.rx);
+        let arrived = team.moved();
+        team.app().handle_event(arrived, AREA).expect("the move's answer");
+
+        assert_eq!(team.generations(), [0, 0]);
+        assert_eq!(team.app().take_answers(), Vec::new(), "no second answer");
+        team.quit();
+    }
+
+    #[test]
+    fn an_account_removed_while_the_conversations_move_restarts_nothing() {
+        let mut team = moving_with_a_request();
+        let arrived = team.moved();
+        let remove =
+            serde_json::json!({"command": "account-remove", "args": {"provider": "claude", "name": "personal"}});
+        team.app().request(8, &remove.to_string(), None, Instant::now());
+        team.app().handle_event(arrived, AREA).expect("the move's answer");
+
+        let answers: Vec<String> =
+            team.app().take_answers().into_iter().filter(|(c, _)| *c == 9).map(|a| a.1).collect();
+        assert_eq!(answers.len(), 1, "{answers:?}");
+        assert!(answers[0].contains("the claude account `personal` is gone"), "{answers:?}");
+        assert_eq!(team.generations(), [0, 0]);
+        team.quit();
+    }
+
+    #[test]
+    fn a_move_whose_every_seat_changed_meanwhile_restarts_nothing_and_says_so() {
+        let mut team = moving_shaped(Shape { lead_agent: "codex", ..TALKING });
+        let coder = team.coder;
+        let arrived = team.moved();
+        team.app().projects.pane_by_mut(coder).expect("the coder").write(b"\x03");
+        team.setup.watch_until("the coder's agent exits", |app| {
+            app.projects.pane_by(coder).is_some_and(|term| term.agent_account().is_none())
+        });
+        team.app().handle_event(arrived, AREA).expect("the move's answer");
+
+        let answers = one_answer(&mut team);
+        let why = format!("no agent of the team restarted: pane {coder}: the pane changed before it could restart");
+        assert!(answers[0].1.contains(&why), "{answers:?}");
+        assert!(toast(&team.setup.app).is_some_and(|t| t.starts_with("no agent of the team restarted")));
         assert_eq!(team.generations(), [0, 0]);
         team.quit();
     }

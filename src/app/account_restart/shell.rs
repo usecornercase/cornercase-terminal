@@ -18,7 +18,7 @@ impl App {
         self.shell_blocker_besides_seat(pane, kind)
     }
 
-    fn shell_blocker_besides_seat(&self, pane: u64, kind: Known) -> Option<String> {
+    pub(super) fn shell_blocker_besides_seat(&self, pane: u64, kind: Known) -> Option<String> {
         let Some(term) = self.projects.pane_by(pane) else { return Some(format!("pane {pane} is gone")) };
         if term.setup.as_ref().is_some_and(setup::Pane::running) {
             return Some("wait for its setup".to_string());

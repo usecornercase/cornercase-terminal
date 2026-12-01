@@ -27,20 +27,16 @@ impl App {
             return;
         }
         let Some(change) = self.agents.restarts.take_team(run) else { return };
-        let tallies = match moved {
+        let ready =
+            moved.map_err(|e| e.to_string()).and_then(|tallies| self.team_ready(&plan, &change).map(|()| tallies));
+        let tallies = match ready {
             Ok(tallies) => tallies,
             Err(e) => {
-                log::warning!("accounts", "could not move the team's conversations", run = run, error = e);
-                let message = format!("could not restart the team: {e}");
-                self.messages.toast = Some(Toast::new(message.clone(), ui::ToastIcon::Bug));
-                self.flow_account_answered(run, &change, &Err(message));
-                return;
+                log::warning!("accounts", "could not restart a team", run = run, error = e);
+                return self.team_failed(run, &change, format!("could not restart the team: {e}"));
             }
         };
         let outcome = self.relaunch_team(run, plan, &tallies, &change);
-        let to = self.team_labels(&change);
-        let text = to.iter().map(|(agent, label)| format!("{label} for {agent}")).collect::<Vec<_>>().join(", ");
-        self.messages.toast = Some(Toast::new(format!("the team restarted on {text}"), ui::ToastIcon::Check));
         log::info!(
             "accounts",
             "team restarted",
@@ -50,7 +46,27 @@ impl App {
             cut = outcome.seats.cut.len(),
             fresh = outcome.seats.fresh.len()
         );
-        self.flow_account_answered(run, &change, &Ok(outcome));
+        self.report_team(run, &change, outcome);
+    }
+
+    fn report_team(&mut self, run: u64, change: &TeamChange, outcome: TeamOutcome) {
+        if outcome.restarted.is_empty() {
+            let message = format!("no agent of the team restarted{}", skipped_text(&outcome.seats.skipped));
+            return self.team_failed(run, change, message);
+        }
+        let to = self.team_labels(change);
+        let text = to.iter().map(|(agent, label)| format!("{label} for {agent}")).collect::<Vec<_>>().join(", ");
+        let mut message = format!("the team restarted on {text}");
+        if !outcome.seats.skipped.is_empty() {
+            message = format!("{message}, but not everywhere{}", skipped_text(&outcome.seats.skipped));
+        }
+        self.messages.toast = Some(Toast::new(message, ui::ToastIcon::Check));
+        self.flow_account_answered(run, change, &Ok(outcome));
+    }
+
+    fn team_failed(&mut self, run: u64, change: &TeamChange, message: String) {
+        self.messages.toast = Some(Toast::new(message.clone(), ui::ToastIcon::Bug));
+        self.flow_account_answered(run, change, &Err(message));
     }
 
     pub(in crate::app) fn team_labels(&self, change: &TeamChange) -> Vec<(String, String)> {
@@ -67,7 +83,7 @@ impl App {
         tallies: &[Option<Tally>],
         change: &TeamChange,
     ) -> TeamOutcome {
-        let TeamPlan { plans, shells, seats } = plan;
+        let TeamPlan { plans, shells, seats, .. } = plan;
         let mut outcome = TeamOutcome { seats, ..TeamOutcome::default() };
         let mut lead = None;
         for ((plan, role), tally) in plans.into_iter().zip(tallies) {
@@ -146,18 +162,24 @@ impl App {
 
     pub(in crate::app) fn send_team_notes(&mut self) {
         for (id, after) in self.agents.restarts.notes() {
-            let back = |pane: &u64| {
-                self.agents.launches.of_pane(*pane).next().is_none()
-                    && self.projects.pane_by(*pane).is_none_or(|term| term.resuming.is_none())
-            };
-            if !self.runs.has(id) {
+            let Some(due) = self.note_due(id, &after) else {
                 self.agents.restarts.take_note(id);
-            } else if after.iter().all(back)
-                && let Some(note) = self.agents.restarts.take_note(id)
-            {
+                continue;
+            };
+            if due && let Some(note) = self.agents.restarts.take_note(id) {
                 self.tell_orchestrator(id, note);
             }
         }
+    }
+
+    fn note_due(&self, id: u64, after: &[u64]) -> Option<bool> {
+        let own = self.runs.get(id)?.pane_of(ORCHESTRATOR)?;
+        self.projects.pane_by(own).filter(|term| term.agent.status().is_some())?;
+        let back = |pane: &u64| {
+            self.agents.launches.of_pane(*pane).next().is_none()
+                && self.projects.pane_by(*pane).is_none_or(|term| term.resuming.is_none())
+        };
+        Some(after.iter().all(back) && !self.runs.waking(id) && self.refuse_send(own, false).is_ok())
     }
 
     fn told_of_team(&self, run: &Run, outcome: &TeamOutcome) -> bool {
@@ -177,4 +199,9 @@ impl App {
         self.agents.launches.add(launch);
         log::info!("accounts", "orchestrator restarted", pane = plan.pane, provider = plan.kind.name());
     }
+}
+
+fn skipped_text(skipped: &[(u64, String)]) -> String {
+    let reasons: Vec<String> = skipped.iter().map(|(pane, why)| format!("pane {pane}: {why}")).collect();
+    if reasons.is_empty() { String::new() } else { format!(": {}", reasons.join("; ")) }
 }

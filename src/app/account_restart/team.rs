@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::time::{Instant, SystemTime};
 
-use super::{Line, Plan};
+use super::{CUSTOM_ACCOUNT, Line, Plan};
 use crate::accounts::transfer::{self, Tally};
 use crate::agents::Known;
 use crate::agents::activity::Status;
@@ -49,6 +49,7 @@ pub(in crate::app) struct Seats {
 pub(in crate::app) struct TeamPlan {
     plans: Vec<(Plan, Role)>,
     shells: Vec<(u64, Known, String)>,
+    blocked: Vec<(u64, String)>,
     pub(in crate::app) seats: Seats,
 }
 
@@ -67,6 +68,10 @@ pub(crate) struct TeamRestarted {
 }
 
 type Moves = Vec<Option<(PathBuf, Vec<(PathBuf, PathBuf)>)>>;
+
+fn blocked(pane: u64, why: &str) -> String {
+    format!("the shell in pane {pane} cannot restart yet: {why}")
+}
 
 fn in_order(to: &mut [(Known, String)]) {
     to.sort_by_key(|(kind, _)| Known::ALL.iter().position(|k| k == kind));
@@ -212,6 +217,7 @@ impl App {
                 .iter()
                 .filter_map(|member| self.projects.pane_by(member.pane))
                 .all(|term| self.seat_quiet(term, now))
+            && self.plan_team(run.id).is_ok_and(|plan| plan.blocked.is_empty())
     }
 
     fn seat_quiet(&self, term: &Term, now: Instant) -> bool {
@@ -268,6 +274,14 @@ impl App {
     }
 
     pub(in crate::app) fn team_plan(&self, id: u64) -> std::result::Result<TeamPlan, String> {
+        let plan = self.plan_team(id)?;
+        match plan.blocked.first() {
+            Some((pane, why)) => Err(blocked(*pane, why)),
+            None => Ok(plan),
+        }
+    }
+
+    fn plan_team(&self, id: u64) -> std::result::Result<TeamPlan, String> {
         let change = self.agents.restarts.team(id).ok_or_else(|| format!("no account change waits for run {id}"))?;
         let run = self.runs.get(id).ok_or_else(|| RUN_ENDED.to_string())?;
         let mut plan = TeamPlan::default();
@@ -287,7 +301,11 @@ impl App {
             return;
         }
         if !term.agent_account().is_some_and(|(k, _)| k == kind) {
-            plan.shells.push((pane, kind, to.to_string()));
+            match self.shell_blocker_besides_seat(pane, kind) {
+                None => plan.shells.push((pane, kind, to.to_string())),
+                Some(why) if why == CUSTOM_ACCOUNT => plan.seats.skipped.push((pane, why)),
+                Some(why) => plan.blocked.push((pane, why)),
+            }
             return;
         }
         match self.plan_pane(pane, kind, to, Line::Role(&role, run.dir.as_deref())) {
@@ -351,6 +369,19 @@ impl App {
             moves.push(entry);
         }
         Ok(moves)
+    }
+
+    fn team_ready(&self, plan: &TeamPlan, change: &TeamChange) -> std::result::Result<(), String> {
+        for (kind, to) in &change.to {
+            self.restart_home(*kind, to)?;
+        }
+        let open = plan.shells.iter().filter(|(pane, ..)| self.projects.pane_by(*pane).is_some());
+        for (pane, kind, _) in open {
+            if let Some(why) = self.shell_blocker_besides_seat(*pane, *kind) {
+                return Err(blocked(*pane, &why));
+            }
+        }
+        Ok(())
     }
 
     pub(in crate::app) fn forget_cut_work(&mut self, id: u64, panes: &[u64]) {
