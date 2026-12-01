@@ -1,13 +1,18 @@
 ---
 title: From your phone
-description: Open the cornercase running on your computer in your phone's browser, over Tailscale, by scanning a QR code. Answer an agent, see which ones are working, and go back to your desk when you are done.
+description: "Reach the cornercase running on your computer from your phone, in two ways: in the phone's browser, over Tailscale, by scanning a QR code, or with the Cornercase remote app, over your Wi-Fi or Tailscale. Answer an agent, see which ones are working, and go back to your desk when you are done."
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-Your agents keep working after you leave the computer. To answer one that needs you, or to see which ones are still working, open the same cornercase in your phone's browser: no app to configure, no SSH, just a QR code to scan once.
+Your agents keep working after you leave the computer. To answer one that needs you, or to see which ones are still working, reach the same cornercase from your phone. There are two ways:
 
-The connection goes through [Tailscale](https://tailscale.com), a private network between your own devices. Nothing is published on the internet: only devices in your tailnet can reach your computer, and cornercase only lets in your own Tailscale account, from a browser you paired. If you share your tailnet with other people, their devices can reach the address, but cornercase refuses them.
+- **In the phone's browser**: the whole window, in its compact layout, over Tailscale. Nothing to install but Tailscale, and one QR code to scan. Most of this page is about it, from [What you need](#what-you-need) on.
+- **With the app**, [Cornercase remote](#the-phone-app): a board of your agents, their conversations and a form to start new work, made for a phone, over your Wi-Fi or Tailscale.
+
+Both can be on at once. Each has its own switch in **Settings › Remote** and its own list of paired devices.
+
+The browser's connection goes through [Tailscale](https://tailscale.com), a private network between your own devices. Nothing is published on the internet: only devices in your tailnet can reach your computer, and cornercase only lets in your own Tailscale account, from a browser you paired. If you share your tailnet with other people, their devices can reach the address, but cornercase refuses them.
 
 ```text
  your phone's browser ── Tailscale ──▶ your computer: tailscale serve ──▶ cornercase server ── shells, agents
@@ -73,7 +78,13 @@ A paired phone can type into every terminal, like you at your keyboard. Keep it 
 
 ## The phone app
 
-A phone app built on cornercase's commands connects without a browser, over your Wi-Fi or Tailscale. It has its own switch, its own code and its own list of paired phones, apart from the browser's.
+The app is **Cornercase remote**. It is free and needs no account.
+
+- **iPhone and iPad**: [Cornercase remote on the App Store](https://apps.apple.com/app/id6835431973).
+- **Android**: coming soon on Google Play. Until then, the APK is on the app's [releases page](https://github.com/usecornercase/cornercase-mobile/releases/latest); it installs outside Google Play.
+- [The app's site](https://usecornercase.github.io/cornercase-mobile/) shows what it does.
+
+It is built on cornercase's commands and connects without a browser, over your Wi-Fi or Tailscale. It has its own switch, its own code and its own list of paired phones, apart from the browser's.
 
 1. In **Settings › Remote**, under **Phone app**, turn on **phone app**. The note under it lists the addresses cornercase listens on for the app (your LAN's and Tailscale's) and the port, 47682.
 2. Select **pair a phone app** and scan the code with the app. The dialog closes and a toast says **a phone app connected**. A program can do the same with `cornercase config pair app --json`, [for programs](../scripts-and-agents/#pair-a-phone).
