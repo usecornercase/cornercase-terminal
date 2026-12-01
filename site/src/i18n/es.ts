@@ -14,6 +14,7 @@ export const page: Page = {
     why: 'Por qué',
     flows: 'Flows',
     more: 'Todo lo demás',
+    phone: 'App para el teléfono',
     plugins: 'Plugins (EN)',
     docs: 'Docs (EN)',
     github: 'cornercase en GitHub',
@@ -215,6 +216,21 @@ export const page: Page = {
       },
     ],
   },
+  phone: {
+    title: 'Tus agentes te siguen hasta el teléfono.',
+    lead: 'Cornercase remote es la app de cornercase para el teléfono. Tus agentes siguen en marcha en tu máquina, y la app llega hasta ellos por tu wifi o por Tailscale.',
+    points: [
+      ['Mira quién te necesita', 'Todos los agentes de tus proyectos en un tablero, cada uno con su estado. Los que te esperan salen primero.'],
+      ['Responde al que pregunta', 'Lee su conversación y contéstale. Cuando hace una pregunta, sus opciones son botones.'],
+      ['Lanza otro', 'Dale a un agente un prompt o una issue, en un espacio de trabajo abierto o en un worktree nuevo.'],
+    ],
+    label: 'El tablero de la app en un teléfono: los agentes de una máquina de demostración bajo Waiting, Done y Working, cada uno con su espacio de trabajo y el tiempo que lleva ahí.',
+    badge: 'Consíguelo en el App Store',
+    soon: ['Próximamente en', 'Google Play'],
+    note: 'Gratis y de código abierto. Sin cuenta ni inicio de sesión.',
+    site: 'Más sobre la app →',
+    pair: 'Vincúlala con tu máquina →',
+  },
   footer: {
     cta: ['Dale a cada caso', 'su propio ', 'rincón', '.'],
     first: 'Primeros pasos',
@@ -233,6 +249,7 @@ export const page: Page = {
     authors: 'Los autores de cornercase',
     or: 'o',
     built: 'Hecho con Rust, ratatui y libghostty-vt',
+    marks: 'Apple, el logotipo de Apple y App Store son marcas comerciales de Apple Inc., registradas en EE. UU. y en otros países. Google Play es una marca comercial de Google LLC.',
   },
 };
 

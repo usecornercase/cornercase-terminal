@@ -9,7 +9,7 @@ const dir = 'src/components/landing';
 
 test('the landing sections come in the planned order', () => {
   const home = readFileSync(`${dir}/Home.astro`, 'utf8');
-  const order = ['<Stage />', '<Hero />', '<Features />', '<Why />', '<Play />', '<Flows />', '<More />', '<Stats />'].map((s) => home.indexOf(s));
+  const order = ['<Stage />', '<Hero />', '<Features />', '<Why />', '<Play />', '<Flows />', '<More />', '<Phone />', '<Stats />'].map((s) => home.indexOf(s));
   assert.ok(order.every((i) => i >= 0));
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
 });
@@ -19,6 +19,23 @@ test('More does not repeat flows and lists one link per item', () => {
   assert.ok(!more.includes('guides/flows/'));
   const links = more.split('\n  [\n')[1].split('\n  ],')[0].match(/^    '/gm)?.length;
   assert.equal(links, en.page.more.groups[0].items.length);
+});
+
+test('the phone section and the guide lead to the same app', () => {
+  const phone = readFileSync(`${dir}/Phone.astro`, 'utf8');
+  const guide = readFileSync('src/content/docs/docs/guides/phone.mdx', 'utf8');
+  for (const text of [phone, guide]) {
+    assert.ok(text.includes('https://apps.apple.com/app/id6835431973'), 'no App Store link');
+    assert.ok(text.includes('https://usecornercase.github.io/cornercase-mobile/'), "no link to the app's site");
+    assert.ok(!text.includes('play.google.com'), 'a Google Play link before the app is there');
+  }
+  assert.ok(guide.split('\n').includes('## The phone app'), 'the heading the landing links was renamed');
+  assert.ok(phone.includes('guides/phone/#the-phone-app'));
+});
+
+test('the landing credits the marks of the badges it shows', () => {
+  assert.ok(readFileSync(`${dir}/Footer.astro`, 'utf8').includes('t.footer.marks'));
+  assert.ok(en.page.footer.marks.includes('Apple Inc.') && en.page.footer.marks.includes('Google LLC'));
 });
 
 test('every feature tile has one link', () => {
@@ -58,7 +75,7 @@ test('every section the show reads is a section of the page', () => {
   for (const m of read(`${dir}/Why.astro`).matchAll(/\{ id: '([a-z]+)'/g)) sections.add(m[1]);
   assert.ok(asked.size >= 10, `only ${[...asked]} found`);
   for (const id of asked) assert.ok(sections.has(id), `no section ${id}`);
-  for (const anchor of ['features', 'why', 'demo', 'flows', 'more', 'speed', 'install']) {
+  for (const anchor of ['features', 'why', 'demo', 'flows', 'more', 'phone', 'speed', 'install']) {
     assert.ok(new RegExp(`id=\\{?["']?${anchor}["'}]`).test(pages), `no #${anchor} for the nav and the footer`);
   }
 });
