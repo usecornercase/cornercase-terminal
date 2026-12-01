@@ -33,7 +33,7 @@ impl App {
             None => self.here(caller).project,
         };
         let listing = self.flow_listing(p.map(|p| self.projects[p].path.as_path()));
-        let (flows, hidden) = manage::info_listing(&listing);
+        let (flows, hidden) = manage::info_listing(&listing, &self.persona_library());
         let builtins = listing.builtins;
         let broken = listing.broken.into_iter().map(|(path, error)| BrokenFlow { path, error }).collect();
         Ok(Some(json(&Flows { flows, broken, hidden, builtins })))
@@ -64,7 +64,8 @@ impl App {
         if let Some(name) = &import.name {
             flow.name = name.trim().to_string();
         }
-        let problems = flow.problems();
+        let mut problems = flow.problems();
+        problems.extend(flow.persona_problems(&self.persona_ids()));
         if !problems.is_empty() {
             return Err(format!("the flow cannot run: {}", problems.join("; ")).into());
         }
@@ -123,7 +124,7 @@ impl App {
             ));
         }
         if let Some(machine) = run.machine.clone() {
-            return self.relay_request(client, &machine, Send::FlowRun(run));
+            return self.flow_run_there(asked, &machine, run);
         }
         let area = sized(area)?;
         if run.issue.is_some() {
@@ -143,19 +144,26 @@ impl App {
         if run.workspace_name.is_some() {
             return Err(super::malformed("--workspace-name needs --issue"));
         }
-        let (close_when_merged, free_builds, fresh) = (run.close_when_merged, run.free_builds, run.fresh);
         let starting = Starting {
             focus,
             view,
             note,
             parent,
-            close_when_merged,
-            free_builds,
-            fresh,
+            close_when_merged: run.close_when_merged,
+            free_builds: run.free_builds,
+            fresh: run.fresh,
+            folded: run.folded,
             bot: asker.bot,
             ..Starting::new(flow, task, branch, accounts)
         };
         self.run_flow(Some(client), self.projects[p].id, starting, area)
+    }
+
+    fn flow_run_there(&mut self, asked: Asked, machine: &str, run: control::FlowRun) -> Handled {
+        if crate::machines::memory::is_auto(machine) {
+            return self.auto_flow_run(asked, run);
+        }
+        self.relay_request(asked.client, machine, Send::FlowRun(run))
     }
 
     pub(in crate::app) fn run_flow(

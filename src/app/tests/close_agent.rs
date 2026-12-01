@@ -19,7 +19,7 @@ pub(super) fn agent(app: &mut App, w: usize, t: usize) -> u64 {
     term.id
 }
 
-fn child(app: &mut App, (w, t): (usize, usize), parent: u64) -> u64 {
+pub(super) fn child(app: &mut App, (w, t): (usize, usize), parent: u64) -> u64 {
     let id = agent(app, w, t);
     app.projects.pane_by_mut(id).expect("the child").parent = Some(Parent::pane(parent));
     id
@@ -66,7 +66,7 @@ fn closed(app: &mut App, rx: &Receiver<AppEvent>, w: usize, left: usize) {
     pump_until(app, rx, "the tabs close", |a| a.projects[0].workspaces[w].tabs.len() == left);
 }
 
-fn running(app: &App, pane: u64) -> bool {
+pub(super) fn running(app: &App, pane: u64) -> bool {
     app.projects.pane_by(pane).and_then(Term::shell_pid).is_some_and(process::alive)
 }
 

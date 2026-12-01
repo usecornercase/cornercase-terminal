@@ -1,0 +1,19 @@
+{
+  "command": "close-agent",
+  "args": {
+    "pane": 4,
+    "check": false,
+    "delete_branch": false,
+    "force": false,
+    "unlock": false,
+    "keep": true,
+    "tabs": [
+      9,
+      11
+    ],
+    "stops": [
+      4,
+      5
+    ]
+  }
+}

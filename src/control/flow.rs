@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use super::Fields;
+use crate::flows::persona::Persona;
 use crate::flows::progress::{Edge, Step};
 use crate::flows::run::{Kind, Message, Run};
 use crate::flows::{self, Back, End, Flow, Role, Stage, Worktree};
@@ -17,6 +18,7 @@ pub(crate) struct FlowList {
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[expect(clippy::struct_excessive_bools, reason = "each flag is its own option of flow run")]
 pub(crate) struct FlowRun {
     pub(crate) name: String,
     pub(crate) prompt: String,
@@ -38,6 +40,8 @@ pub(crate) struct FlowRun {
     pub(crate) free_builds: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) fresh: Option<bool>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) folded: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -74,6 +78,8 @@ pub(crate) struct FlowSpec {
     pub(crate) name: String,
     pub(crate) description: String,
     pub(crate) notes: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) memory: Option<String>,
     pub(crate) end: End,
     pub(crate) orchestrator: RoleSpec,
     pub(crate) roles: Vec<RoleSpec>,
@@ -87,6 +93,8 @@ pub(crate) struct RoleSpec {
     pub(crate) agent: String,
     pub(crate) model: Option<String>,
     pub(crate) effort: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) persona: Option<String>,
     pub(crate) args: Vec<String>,
     pub(crate) env: BTreeMap<String, String>,
     pub(crate) edits: bool,
@@ -116,6 +124,7 @@ impl From<&Role> for RoleSpec {
             agent: role.agent.clone(),
             model: role.model.clone(),
             effort: role.effort.clone(),
+            persona: role.persona.clone(),
             args: role.args.clone(),
             env: role.env.clone(),
             edits: role.edits,
@@ -139,6 +148,7 @@ impl From<&Flow> for FlowSpec {
             name: flow.name.clone(),
             description: flow.description.clone(),
             notes: flow.notes.clone(),
+            memory: flow.memory.clone(),
             end: flow.end,
             orchestrator: (&flow.orchestrator).into(),
             roles: flow.roles.iter().map(Into::into).collect(),
@@ -154,6 +164,7 @@ impl RoleSpec {
             agent: self.agent,
             model: self.model,
             effort: self.effort,
+            persona: self.persona,
             args: self.args,
             env: self.env,
             edits: self.edits,
@@ -177,6 +188,7 @@ impl FlowSpec {
             changed: None,
             description: self.description,
             notes: self.notes,
+            memory: self.memory,
             end: self.end,
             orchestrator,
             roles: self.roles.into_iter().map(RoleSpec::into_role).collect(),
@@ -192,6 +204,12 @@ pub(crate) struct RoleInfo {
     pub(crate) agent: String,
     pub(crate) model: Option<String>,
     pub(crate) effort: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) persona: Option<String>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub(crate) persona_name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub(crate) persona_emoji: String,
     pub(crate) edits: bool,
     #[serde(skip_serializing_if = "Worktree::is_shared")]
     pub(crate) worktree: Worktree,
@@ -204,10 +222,23 @@ impl RoleInfo {
             agent: role.agent.clone(),
             model: role.model.clone(),
             effort: role.effort.clone(),
+            persona: role.persona.clone(),
+            persona_name: String::new(),
+            persona_emoji: String::new(),
             edits: role.edits,
             worktree: role.worktree,
         };
         std::iter::once(&flow.orchestrator).chain(&flow.roles).map(role).collect()
+    }
+
+    pub(crate) fn name_personas(roles: &mut [Self], library: &[Persona]) {
+        for role in roles {
+            let found = role.persona.as_deref().and_then(|id| library.iter().find(|persona| persona.id == id));
+            if let Some(persona) = found {
+                role.persona_name.clone_from(&persona.name);
+                role.persona_emoji.clone_from(&persona.emoji);
+            }
+        }
     }
 }
 
@@ -517,6 +548,7 @@ impl FlowRun {
         fields.maybe("profile", self.profile.as_ref()).maybe("accounts", super::chosen(&self.accounts));
         fields.maybe("machine", self.machine.as_ref()).add("close_when_merged", self.close_when_merged);
         fields.add("free_builds", self.free_builds).maybe("fresh", self.fresh);
+        fields.maybe("folded", self.folded.then_some(true));
     }
 }
 

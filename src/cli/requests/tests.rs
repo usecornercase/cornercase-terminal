@@ -266,7 +266,7 @@ mod streams {
         assert!(run.contains("\"close_when_merged\":true"), "{run}");
     }
 
-    #[rstest::rstest]
+    #[rstest]
     #[case::run(
         r#"{"args": ["flow", "run", "Pair", "--prompt", "x", "--close-when-merged", "--free-builds", "--json"]}"#,
         "flow-run"
@@ -284,7 +284,7 @@ mod streams {
         assert!(!seen.iter().any(|text| text.contains(request)), "{seen:?}");
     }
 
-    #[rstest::rstest]
+    #[rstest]
     #[case::run(
         r#"{"args": ["flow", "run", "Pair", "--prompt", "x", "--close-when-merged", "--free-builds", "--json"]}"#,
         "flow-run"
@@ -325,6 +325,126 @@ mod streams {
         let error = answer.error.expect("an error");
         assert!(error.contains("machine-hide") || error.contains("update cornercase"), "{error}");
         assert!(!seen.iter().any(|text| text.contains("\"hide\"")), "{seen:?}");
+    }
+
+    const FOLD_SECTION: &str = r#"{"args": ["collapse", "--section", "agents"]}"#;
+
+    #[test]
+    fn folding_a_section_is_refused_up_front_by_a_server_without_section_folds() {
+        let (answer, seen) = in_a_view_on(FOLD_SECTION, lacking("section-folds"));
+
+        assert_eq!(answer.status, 1, "{answer:?}");
+        let error = answer.error.expect("an error");
+        assert!(error.contains("sidebar section") && error.contains("update cornercase"), "{error}");
+        assert!(!seen.iter().any(|text| text.contains("\"collapse\"")), "{seen:?}");
+    }
+
+    #[test]
+    fn folding_a_section_sends_it_without_an_item() {
+        let (answer, seen) = in_a_view_on(FOLD_SECTION, control::contract::describe("boot", &[]));
+
+        assert_eq!(answer.status, 0, "{answer:?}");
+        let fold = seen.iter().find(|text| text.contains("\"collapse\"")).expect("the request");
+        assert!(fold.contains("\"section\":\"agents\"") && !fold.contains("\"item\""), "{fold}");
+    }
+
+    const READ_PENDING: &str = r#"{"args": ["read", "--pane", "4", "--pending", "--json"]}"#;
+
+    #[test]
+    fn reading_what_is_pending_is_refused_up_front_by_a_server_without_pending_question() {
+        let (answer, seen) = in_a_view_on(READ_PENDING, lacking("pending-question"));
+
+        assert_eq!(answer.status, 1, "{answer:?}");
+        let error = answer.error.expect("an error");
+        assert!(error.contains("what a waiting agent asks") && error.contains("update cornercase"), "{error}");
+        assert!(!seen.iter().any(|text| text.contains("\"pending-question\"")), "{seen:?}");
+    }
+
+    #[rstest]
+    #[case::a_view_that_does_not_claim(
+        r#"{"args": ["view", "--cols", "40", "--rows", "30", "--no-claim"]}"#,
+        "view-no-claim",
+        "\"command\":\"view\"",
+        "leaves its tab's size alone"
+    )]
+    #[case::a_view_that_stops_claiming(
+        r#"{"args": ["view-set", "--view", "7", "--no-claim"]}"#,
+        "view-no-claim",
+        "\"command\":\"view-set\"",
+        "leaves its tab's size alone"
+    )]
+    #[case::a_seen_mark(
+        r#"{"args": ["mark", "--pane", "4", "--seen"]}"#,
+        "mark-seen",
+        "\"command\":\"mark\"",
+        "only the done mark"
+    )]
+    #[case::a_send_after_a_paste(
+        r#"{"args": ["send", "--pane", "4", "--after-paste", "7", "hi"]}"#,
+        "paste-then-send",
+        "\"command\":\"send\"",
+        "follow a pasted file"
+    )]
+    #[case::a_paste_taken_back(
+        r#"{"args": ["paste-file", "--undo", "--pane", "4", "/s/pasted/a/shot.png"]}"#,
+        "paste-undo",
+        "\"command\":\"paste-file\"",
+        "take a pasted file back"
+    )]
+    #[case::an_issue_search(
+        r#"{"args": ["issue", "list", "--query", "login"]}"#,
+        "issue-search",
+        "\"command\":\"issue-list\"",
+        "search the trackers"
+    )]
+    #[case::an_issue_page(
+        r#"{"args": ["issue", "list", "--source", "github", "--after", "100"]}"#,
+        "issue-search",
+        "\"command\":\"issue-list\"",
+        "page their lists"
+    )]
+    #[case::every_project_s_issues(
+        r#"{"args": ["issue", "list", "--all-projects"]}"#,
+        "issue-list-all-projects",
+        "\"command\":\"issue-list\"",
+        "every project's issues"
+    )]
+    #[case::an_agent_kept(
+        r#"{"args": ["close", "--agent", "--pane", "4", "--keep"]}"#,
+        "close-agent-keep",
+        "\"command\":\"close-agent\"",
+        "keep an agent it closes"
+    )]
+    #[case::an_agent_bounded(
+        r#"{"args": ["close", "--agent", "--pane", "4", "--tabs", "9"]}"#,
+        "close-agent-bound",
+        "\"command\":\"close-agent\"",
+        "only what was confirmed"
+    )]
+    fn a_flag_an_older_server_would_ignore_is_refused_up_front(
+        #[case] line: &str,
+        #[case] feature: &str,
+        #[case] request: &str,
+        #[case] said: &str,
+    ) {
+        let (answer, seen) = in_a_view_on(line, lacking(feature));
+
+        assert_eq!(answer.status, 1, "{answer:?}");
+        let error = answer.error.expect("an error");
+        assert!(error.contains(said) && error.contains("update cornercase"), "{error}");
+        assert!(!seen.iter().any(|text| text.contains(request)), "{seen:?}");
+    }
+
+    const READ_MESSAGES: &str = r#"{"args": ["read", "--pane", "4", "--messages", "--json"]}"#;
+
+    #[test]
+    fn reading_a_conversation_is_refused_up_front_by_a_server_without_read_messages() {
+        let (answer, seen) = in_a_view_on(READ_MESSAGES, lacking("read-messages"));
+
+        assert_eq!(answer.status, 1, "{answer:?}");
+        let error = answer.error.expect("an error");
+        assert!(error.contains("an agent's conversation") && error.contains("update cornercase"), "{error}");
+        assert!(!seen.iter().any(|text| text.contains("\"read-messages\"")), "{seen:?}");
     }
 
     #[test]
@@ -402,6 +522,7 @@ mod streams {
     #[case::send(r#"{"args": ["send", "--pane", "4", "--enter", "x", "--boot", "old"]}"#)]
     #[case::input(r#"{"args": ["input", "--pane", "4", "-", "--boot", "old"], "stdin": "{\"paste\": \"x\"}"}"#)]
     #[case::paste_file(r#"{"args": ["paste-file", "--pane", "4", "--boot", "old"], "stdin": "a picture"}"#)]
+    #[case::paste_undo(r#"{"args": ["paste-file", "--undo", "--pane", "4", "/s/a.png", "--boot", "old"]}"#)]
     fn a_boot_from_an_earlier_run_gives_status_4_and_the_next_line_runs_without_it(#[case] line: &str) {
         refused_by_a_later_run(line);
     }
@@ -427,6 +548,8 @@ mod streams {
     #[rstest]
     #[case::read(&["read", "--pane", "4"], None)]
     #[case::read_last_messages(&["read", "--pane", "4", "--pane", "5", "--last-message"], None)]
+    #[case::read_pending(&["read", "--pane", "4", "--pending"], None)]
+    #[case::read_messages(&["read", "--pane", "4", "--messages"], None)]
     #[case::wait(&["wait", "--pane", "4", "--quiet", "1"], None)]
     #[case::wait_for_several(&["wait", "--pane", "4", "--pane", "5", "--any"], None)]
     #[case::link(&["link", "--pane", "4", "--cell", "0,0"], None)]
@@ -643,6 +766,7 @@ mod streams {
     #[case::paste_file(
         r#"{"args": ["paste-file", "--pane", "4", "--name", "x.png", "--json", "--boot", "old"], "stdin": "a picture"}"#
     )]
+    #[case::paste_undo(r#"{"args": ["paste-file", "--undo", "--pane", "4", "/s/a.png", "--json", "--boot", "old"]}"#)]
     fn a_boot_for_a_server_that_would_ignore_it_never_sends_the_request(#[case] line: &str) {
         never_sent_without_boot(line);
     }
@@ -717,6 +841,7 @@ mod streams {
     }
 
     const PLACED: &str = r#"{"args": ["start", "claude", "--placed", "--json"]}"#;
+    const FOLDED: &str = r#"{"args": ["start", "claude", "--folded", "--json"]}"#;
     const PLAIN: &str = r#"{"args": ["start", "claude", "--json"]}"#;
 
     fn start_on(features: control::contract::Descriptor, line: &str) -> (Answer, Vec<String>) {
@@ -724,22 +849,30 @@ mod streams {
         (answers.remove(0), seen)
     }
 
-    #[test]
-    fn a_placed_start_checks_the_server_then_sends_the_field() {
-        let (answer, seen) = start_on(control::contract::describe("boot", &[]), PLACED);
+    #[rstest]
+    #[case::placed(PLACED, "\"placed\":true")]
+    #[case::folded(FOLDED, "\"folded\":true")]
+    fn a_start_with_a_newer_field_checks_the_server_then_sends_it(#[case] line: &str, #[case] field: &str) {
+        let (answer, seen) = start_on(control::contract::describe("boot", &[]), line);
 
         assert_eq!(answer.status, 0, "{answer:?}");
         let [asked, start] = &seen[..] else { panic!("not a check and a start: {seen:?}") };
-        assert!(asked.contains("\"contract\"") && start.contains("\"placed\":true"), "{seen:?}");
+        assert!(asked.contains("\"contract\"") && start.contains(field), "{seen:?}");
     }
 
-    #[test]
-    fn a_placed_start_is_refused_before_it_is_sent_when_the_server_would_drop_the_field() {
-        let (answer, seen) = start_on(lacking("machine-start"), PLACED);
+    #[rstest]
+    #[case::placed(PLACED, "machine-start", "cannot answer a start as soon as its tab is open")]
+    #[case::folded(FOLDED, "start-folded", "cannot start an agent with its agents collapsed")]
+    fn a_start_with_a_newer_field_is_refused_before_it_is_sent_when_the_server_would_drop_it(
+        #[case] line: &str,
+        #[case] feature: &str,
+        #[case] says: &str,
+    ) {
+        let (answer, seen) = start_on(lacking(feature), line);
 
         assert_eq!(answer.status, 1, "{answer:?}");
         let error = answer.error.expect("an error");
-        assert!(error.contains("cannot answer a start as soon as its tab is open"), "{error}");
+        assert!(error.contains(says), "{error}");
         let [asked] = &seen[..] else { panic!("not only the check: {seen:?}") };
         assert!(asked.contains("\"contract\""), "{seen:?}");
     }
@@ -782,7 +915,7 @@ mod streams {
 
         assert_eq!(answer.status, 0, "{answer:?}");
         let [start] = &seen[..] else { panic!("not only the start: {seen:?}") };
-        assert!(start.contains("\"start\"") && !start.contains("placed"), "{seen:?}");
+        assert!(start.contains("\"start\"") && !start.contains("placed") && !start.contains("folded"), "{seen:?}");
     }
 }
 

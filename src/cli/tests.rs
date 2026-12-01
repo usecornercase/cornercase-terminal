@@ -34,18 +34,36 @@ mod parsing {
     }
 
     #[test]
-    fn start_takes_an_issue_and_its_source_but_not_a_prompt_with_it() {
+    fn start_takes_an_issue_its_source_and_words_of_your_own() {
         let cli = parse(&["start", "claude", "--issue", "7", "--source", "github", "--project", "3"]).expect("parse");
         let Some(Command::Control(Control::Start(start))) = cli.command else { panic!("not a start") };
         assert_eq!(
             (start.issue.key.as_deref(), start.issue.source.as_deref(), start.project),
             (Some("7"), Some("github"), Some(3))
         );
-        assert!(parse(&["start", "--issue", "7", "--prompt", "x"]).is_err());
-        assert!(parse(&["start", "--issue", "7", "--prompt-file", "task.md"]).is_err());
+        let start = |args: &[&str]| match parse(args).expect("parse").command {
+            Some(Command::Control(Control::Start(start))) => (start.prompt, start.prompt_file),
+            _ => panic!("not a start"),
+        };
+        assert_eq!(start(&["start", "--issue", "7", "--prompt", "x"]), (Some("x".into()), None));
+        assert_eq!(start(&["start", "--issue", "7", "--prompt-file", "task.md"]), (None, Some("task.md".into())));
+        assert!(parse(&["start", "--prompt", "x", "--prompt-file", "task.md"]).is_err());
         assert!(parse(&["start", "--source", "github"]).is_err());
         assert!(parse(&["start", "--issue", "7", "--source", "bugzilla"]).is_err());
         assert!(parse(&["start", "--issue", "7", "--project", "1", "--workspace", "2"]).is_err());
+    }
+
+    #[rstest]
+    #[case::only_an_issue("--issue 7", false)]
+    #[case::only_a_prompt("--prompt x", false)]
+    #[case::words_after_an_issue("--issue 7 --prompt x", true)]
+    #[case::a_file_after_an_issue("--issue 7 --prompt-file -", true)]
+    fn start_asks_for_the_feature_only_to_add_words_to_an_issue(#[case] line: &str, #[case] asks: bool) {
+        let args: Vec<&str> = ["start", "claude"].into_iter().chain(line.split(' ')).collect();
+        let Some(Command::Control(Control::Start(start))) = parse(&args).expect("parse").command else {
+            panic!("not a start")
+        };
+        assert_eq!(adds_to_issue_prompt(&start), asks);
     }
 
     #[test]
@@ -83,6 +101,20 @@ mod parsing {
         assert!(parse(&["flow", "close-when-merged", "--worktree", "b", "--off", "--json"]).is_ok());
         assert!(parse(&["flow", "close-when-merged"]).is_ok());
         assert!(parse(&["flow", "close-when-merged", "--workspace", "3", "--worktree", "b"]).is_err());
+    }
+
+    #[test]
+    fn a_start_and_a_flow_run_take_the_fold() {
+        let Some(Command::Control(Control::Start(start))) =
+            parse(&["start", "claude", "--folded"]).expect("parse").command
+        else {
+            panic!("not a start")
+        };
+        assert!(start.folded);
+        let cli = parse(&["flow", "run", "Quick", "--prompt", "p", "--folded"]);
+        let Some(Command::Control(Control::Flow(flow))) = cli.expect("parse").command else { panic!("not flow") };
+        let args::FlowAction::Run(run) = flow.action else { panic!("not run") };
+        assert!(run.folded);
     }
 
     #[test]
@@ -233,6 +265,16 @@ mod parsing {
     #[case::any_and_all(&["wait", "--any", "--all", "--pane", "1", "--pane", "2"])]
     #[case::no_lines(&["read", "--lines", "0"])]
     #[case::lines_of_the_last_message(&["read", "--last-message", "--lines", "5"])]
+    #[case::lines_of_what_is_pending(&["read", "--pending", "--lines", "5"])]
+    #[case::the_last_message_and_what_is_pending(&["read", "--pending", "--last-message"])]
+    #[case::lines_of_the_conversation(&["read", "--messages", "--lines", "5"])]
+    #[case::the_conversation_and_the_last_message(&["read", "--messages", "--last-message"])]
+    #[case::the_conversation_and_what_is_pending(&["read", "--messages", "--pending"])]
+    #[case::before_and_after(&["read", "--messages", "--before", "3", "--after", "4"])]
+    #[case::last_without_messages(&["read", "--last", "5"])]
+    #[case::before_without_messages(&["read", "--before", "3"])]
+    #[case::after_without_messages(&["read", "--after", "3"])]
+    #[case::no_last_messages(&["read", "--messages", "--last", "0"])]
     #[case::an_unknown_key(&["keys", "hello"])]
     #[case::two_prompts(&["start", "--prompt", "a", "--prompt-file", "b"])]
     #[case::a_worktree_and_a_workspace(&["start", "--worktree", "x", "--workspace", "1"])]
@@ -370,6 +412,23 @@ mod parsing {
 
         let Some(Command::Control(Control::Read(read))) = cli.command else { panic!("not read") };
         assert_eq!((read.tabs, read.last_message, read.print.json), (vec![4], true, true));
+    }
+
+    #[test]
+    fn a_conversation_is_read_from_a_pane_a_page_at_a_time() {
+        let cli = parse(&["read", "--pane", "7", "--messages", "--last", "5", "--before", "41", "--json"]);
+
+        let Some(Command::Control(Control::Read(read))) = cli.expect("parse").command else { panic!("not read") };
+        assert_eq!((read.panes, read.messages, read.print.json), (vec![7], true, true));
+        assert_eq!((read.last, read.before, read.after), (Some(5), Some(41), None));
+    }
+
+    #[test]
+    fn what_is_pending_is_read_from_a_pane() {
+        let cli = parse(&["read", "--pane", "7", "--pending", "--json"]).expect("parse");
+
+        let Some(Command::Control(Control::Read(read))) = cli.command else { panic!("not read") };
+        assert_eq!((read.panes, read.pending, read.print.json), (vec![7], true, true));
     }
 
     #[test]

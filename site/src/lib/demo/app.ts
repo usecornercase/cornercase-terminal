@@ -1,8 +1,8 @@
-import { DAYS, ROUTINE_GRACE, ROUTINE_RUNS, type QueueChoice, type QueueEntry, type QueueForm, type QueueList, UNITS, parseRepeat, queueAt, queueChoice, queueChose, queueForm, queueKey as queueFormKey, queueListRows, queueRefit, queueRepeat, queueRepeats, queueTextRect, queueTime, queueWhen, queueFirstLine, queueName, queuePaste, queueWorktree, repeatFirst, repeatWalk, revealPrompt, routineSlug, whenCombo } from './queue';
+import { DAYS, FREE_REFRESH, RESERVED_FOR, ROUTINE_GRACE, ROUTINE_RUNS, type QueueChoice, type QueueEntry, type QueueForm, type QueueList, UNITS, ordinal, parseRepeat, queueAt, queueChoice, queueChose, queueForm, queueKey as queueFormKey, queueKind, queueLine, queueListRows, queueRefit, queueRepeat, queueRepeats, queueTextRect, queueTime, queueWhen, queueFirstLine, queueName, queuePaste, queueWorktree, repeatFirst, repeatWalk, revealPrompt, routineSlug, waitedFor, whenCombo } from './queue';
 import { type BotForm, botFormKey, botFormPaste, newBotForm } from './botform';
 import { actOnRoutine, botRoutinesKey, buttonsOf, openBotRoutines, routinesOf } from './botroutines';
 import { Bots, IDEAS, draftOf } from './bots';
-import { type QueueListDialog, type QueueShown, foldAsked, moveQueueList, openQueueList, queueButtons, queueIndex, queueShown } from './queuelist';
+import { type QueueListDialog, type QueueShown, foldAsked, moveQueueList, openQueueList, queueButtons, queueIndex, queueShown, queueTurn } from './queuelist';
 import { chooseCombo, combo, comboLabel } from './combo';
 import { shareLink } from '../stats/model';
 import { STATS } from './data';
@@ -61,6 +61,9 @@ import {
   workspaceLayout,
   workspaceRows,
   withFullScreen,
+  type Folds,
+  NO_FOLDS,
+  type Section,
 } from './layout';
 import { render as markdown } from './markdown';
 import {
@@ -97,6 +100,7 @@ import {
   needsYou,
   paneStatus,
   followAgent,
+  projectAttention,
   projectLabel,
   tabContext,
   tabLabel,
@@ -110,13 +114,14 @@ import { AGENT_KINDS, Agent, Editor, type Host, type Key, type Place, Shell } fr
 import { type KeysAction, type KeysGroup, type KeysStep, isPrefix, keysItems, keysLookup, prefixClash, prefixOf } from './keys';
 import { type Node, type PanePlace, beside, fits, hasRoom, moved, placeArea, placeAt, ratioAt, remove, setRatio, split, visible } from './split';
 import { type Stretch, dragged as extended } from './stretch';
-import { type Line, folderSlug, seg, slug, truncateRight } from './text';
+import { type Line, folderSlug, memoryShown, parseSize, seg, slug, truncateRight } from './text';
 import { type Drag, type Frame, Painter, type Region } from './ui';
 
 const NO_PLUGINS = '`cornercase plugin install <owner/repo>` adds one, then enter turns it on here';
 const MACHINES_NEED = 'this needs cornercase on your computer: the demo has no other machines to reach';
 const MACHINES_HINT = 'enter edits a machine · × removes it, and its server keeps running there';
 const HERE_HINT = 'this computer runs the server you are using; it links to each machine below';
+const HERE_MEMORY = { total: 16 * 1024 ** 3, available: 6 * 1024 ** 3 };
 const REMOTE_NEEDS = 'this needs cornercase on your computer: the demo has neither Tailscale nor a chat app';
 const PHONE_APP_NEEDS = 'the demo cannot listen on your network: the phone app needs cornercase on your computer';
 
@@ -157,6 +162,8 @@ const HELP_LABELS: Record<HelpItem, string> = {
 };
 const MORE_ITEMS: MoreItem[] = ['settings', 'usage', 'processes', 'ports', 'new bot…', 'queue', 'quit'];
 const CLOSE_AGENT_NEEDS = 'this needs cornercase on your computer: the demo closes no agents';
+const BOT_MEMORY_NEEDS = "this needs cornercase on your computer: the demo's bots keep no memory";
+const NO_BOT_SHOWN = "no bot's chat is on screen";
 const CONTEXT_NEEDS = "this needs cornercase on your computer: the demo's agents are not real Claude Code sessions";
 const AGENT_TITLES: Record<string, string> = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', opencode: 'opencode', grok: 'Grok Build', cursor: 'Cursor CLI', copilot: 'GitHub Copilot CLI', vibe: 'Vibe CLI' };
 const MERGE_NEED = 'this needs cornercase on your computer: the demo has no git repositories to merge';
@@ -520,6 +527,9 @@ export class App {
   queued: QueueEntry[] = [];
   botQueued: QueueEntry[] = [];
   private queueTimers = new Map<QueueEntry, () => void>();
+  private queueWaits = new Map<number, { position: number; why: string; since: number; needs?: number }>();
+  private reserved: { until: number; bytes: number }[] = [];
+  private freeTimer: (() => void) | null = null;
   private queueBack: IssuesOverlay | QueueListDialog | null = null;
   queueFolded = new Set<number>();
   nextQueueId = 1;
@@ -533,6 +543,8 @@ export class App {
   groups: Group[] = [];
   projects: Project[] = [];
   active = 0;
+  folds: Folds = NO_FOLDS;
+  private revealAgain = false;
   projectsScroll = 0;
   workspacesScroll = 0;
   tabBarScroll = 0;
@@ -968,7 +980,7 @@ export class App {
   private agentsDragged(y: number): Widths {
     const end = bottom(this.areas().agents);
     const wanted = { ...this.widths, agents: Math.max(0, end - (y + 1)) };
-    const rows = layout(this.cols, this.rows, wanted, this.nav, this.panelShown(), this.sidebar(), true, this.tabsOnTop(), this.bots.shape()).agents.h;
+    const rows = layout(this.cols, this.rows, wanted, this.nav, this.panelShown(), this.sidebar(), true, this.tabsOnTop(), this.bots.shape(), this.folds).agents.h;
     return { ...wanted, agents: rows };
   }
 
@@ -984,7 +996,7 @@ export class App {
   }
 
   areas() {
-    const areas = layout(this.cols, this.rows, this.widths, this.nav, this.panelShown(), this.sidebar(), this.config.agentsSection, this.tabsOnTop(), this.bots.shape());
+    const areas = layout(this.cols, this.rows, this.widths, this.nav, this.panelShown(), this.sidebar(), this.config.agentsSection, this.tabsOnTop(), this.bots.shape(), this.folds);
     return this.fileFullScreen() ? withFullScreen(areas, this.cols, this.rows) : areas;
   }
 
@@ -1194,16 +1206,19 @@ export class App {
   private follow(): void {
     const p = this.project();
     const { tabBar } = this.areas();
-    const { list, pitch, tree } = layout(this.cols, this.rows, this.widths, 'projects', false, this.sidebar(), this.config.agentsSection, this.tabsOnTop(), this.bots.shape());
+    const { list, pitch, tree } = layout(this.cols, this.rows, this.widths, 'projects', false, this.sidebar(), this.config.agentsSection, this.tabsOnTop(), this.bots.shape(), this.folds);
+    const again = this.revealAgain;
+    this.revealAgain = false;
     const focus: Focus = { project: p?.id ?? null, workspace: this.workspace()?.id ?? null, tab: this.tab()?.id ?? null, tree };
     const before = this.followed;
     if (focus.project !== before.project || focus.workspace !== before.workspace || focus.tab !== before.tab) this.files.full = false;
-    if (focus.project === before.project && focus.workspace === before.workspace && focus.tab === before.tab && tree === before.tree) return;
+    if (!again && focus.project === before.project && focus.workspace === before.workspace && focus.tab === before.tab && tree === before.tree) return;
     this.followed = focus;
     if (before.project !== null && (focus.project !== before.project || focus.workspace !== before.workspace)) this.unfoldFocus();
     this.revealInTabBar(tabBar, focus.workspace !== before.workspace);
     if (tree) return this.revealInTree(list);
-    if (!p || (focus.project === before.project && !before.tree)) return;
+    if (again) this.revealWorkspaceRows();
+    if (!p || (!again && focus.project === before.project && !before.tree)) return;
     const sidebar = this.sidebarRows();
     const i = activeRow(sidebar, this.active, this.groupIndex(p.group));
     if (i >= 0) this.projectsScroll = sidebarLayout(list, pitch, sidebar, this.projectsScroll).reveal(i);
@@ -1214,6 +1229,17 @@ export class App {
     const w = this.workspace();
     if (isEmpty(bar) || !w?.tabs.length) return;
     this.tabBarScroll = this.tabStrip(bar).reveal(Math.max(0, w.tabs.indexOf(this.tab()!)));
+  }
+
+  private revealWorkspaceRows(): void {
+    const p = this.project();
+    if (!p) return;
+    const w = p.workspaces[p.active];
+    const { workspacesList, pitch } = layout(this.cols, this.rows, this.widths, 'workspaces', false, this.sidebar(), this.config.agentsSection, this.tabsOnTop(), this.bots.shape(), this.folds);
+    const tabs = this.tabLines();
+    const rows = workspaceRows(tabs, this.tabsListed(), this.workspacesFolded());
+    const shown = [rows.findIndex((r) => r.kind === 'ws' && r.w === p.active), rows.findIndex((r) => r.kind === 'tab' && r.w === p.active && r.t === w?.active)];
+    for (const i of shown) if (i >= 0) this.workspacesScroll = workspaceLayout(workspacesList, pitch, rows, tabs, this.workspacesScroll).reveal(i);
   }
 
   private revealInTree(list: Rect): void {
@@ -1579,6 +1605,15 @@ export class App {
 
   openBots(): void {
     this.bots.open(this.areas().compact);
+  }
+
+  private stepBot(delta: number): void {
+    const list = this.bots.list;
+    const shown = list.findIndex((b) => b.id === this.bots.shown);
+    const next = shown >= 0 ? this.cycle(shown, list.length, delta) : list.findIndex((b) => b.id === this.bots.last);
+    const bot = next === null ? undefined : (list[next] ?? list[0]);
+    if (bot) this.bots.show(bot.id);
+    else this.openBots();
   }
 
   pressBack(): void {
@@ -2115,12 +2150,58 @@ export class App {
       this[store] = [...this[store], ...removed].sort((a, b) => a.at - b.at || a.id - b.id);
       if (store === 'queued') removed.filter((entry) => entry.state === 'pending' && !entry.paused).forEach((entry) => this.armQueued(entry));
       this.toast = null;
+      this.driveFree();
       this.dirty();
     });
+    this.driveFree();
+  }
+
+  queueWaiting(): number {
+    return queueLine(this.queued).length;
+  }
+
+  private driveFree(): void {
+    const line = queueLine(this.queued);
+    for (const id of [...this.queueWaits.keys()]) if (!line.some((entry) => entry.id === id)) this.queueWaits.delete(id);
+    const now = this.now();
+    this.reserved = this.reserved.filter((taken) => taken.until > now);
+    let head: QueueEntry | null = null;
+    for (const [i, entry] of line.entries()) {
+      if (head) {
+        this.noteWait(entry, i + 1, `behind queued agent ${head.id}`);
+        continue;
+      }
+      const needs = parseSize(this.config.defaultMemory) ?? 4 * 1024 ** 3;
+      const free = Math.max(0, HERE_MEMORY.available - this.reserved.reduce((sum, taken) => sum + taken.bytes, 0));
+      if (free < needs) {
+        this.noteWait(entry, i + 1, `needs ${memoryShown(needs)} · best: this computer ${memoryShown(free)}`, needs);
+        head = entry;
+        continue;
+      }
+      this.runQueue(entry);
+      if (entry.state === 'started') this.reserved.push({ until: now + RESERVED_FOR, bytes: needs });
+    }
+    this.freeTimer?.();
+    this.freeTimer = queueLine(this.queued).length ? this.after(FREE_REFRESH, () => { this.freeTimer = null; this.driveFree(); }) : null;
+  }
+
+  private noteWait(entry: QueueEntry, position: number, why: string, needs?: number): void {
+    const known = this.queueWaits.get(entry.id);
+    this.queueWaits.set(entry.id, { position, why, since: known?.since ?? this.now(), needs });
+    if (!known) this.notify(`queued agent ${entry.id} waits for room: ${ordinal(position)} in line, ${why}`);
+    this.dirty();
+  }
+
+  firstQueued(entry: QueueEntry): void {
+    if (!queueTurn(this.queued).has(entry.id)) return;
+    entry.first = Math.max(0, ...this.queued.map((item) => item.first ?? 0)) + 1;
+    this.notify(`queued agent ${entry.id} is first in line`);
+    this.driveFree();
   }
 
   private armQueued(entry: QueueEntry): void {
     this.disarmQueued(entry);
+    if (entry.wait) return;
     this.queueTimers.set(entry, this.after(Math.min(Math.max(0, entry.at - this.now()), MAX_TIMER), () => {
       this.queueTimers.delete(entry);
       if (!this.queued.includes(entry) || entry.state !== 'pending') return;
@@ -2626,6 +2707,22 @@ export class App {
     this.goto(this.projects.indexOf(p), p.workspaces.indexOf(w), w.tabs.length - 1);
   }
 
+  toggleSection(section: Section): void {
+    this.folds = { ...this.folds, [section]: !this.folds[section] };
+    if (!this.folds[section]) this.revealAgain = true;
+    this.dirty();
+  }
+
+  sectionTags(section: Section): { count: number; attention: Status | null } {
+    if (section === 'projects') return { count: this.projects.length, attention: attention(this.projects.map(projectAttention)) };
+    if (section === 'workspaces') {
+      const list = this.project()?.workspaces ?? [];
+      return { count: list.length, attention: attention(list.map((w) => attention(w.tabs.map(tabStatus)))) };
+    }
+    const rows = this.agentRows();
+    return { count: rows.length, attention: attention(rows.map((r) => r.status)) };
+  }
+
   navTo(nav: Exclude<Nav, null>): void {
     this.nav = nav;
     this.dirty();
@@ -2794,7 +2891,7 @@ export class App {
     if (a.kind === 'projectSettings') return 'project settings';
     if (a.kind === 'openIn') return 'open in…';
     if (a.kind === 'help') return HELP_LABELS[a.item];
-    if (a.kind === 'more') return a.item;
+    if (a.kind === 'more') return a.item === 'queue' && this.queueWaiting() ? `queue · ${this.queueWaiting()} waiting` : a.item;
     if (a.kind === 'worktrees') return 'worktrees';
     if (a.kind === 'ports') return 'ports';
     return a.action;
@@ -3386,6 +3483,9 @@ export class App {
       if (opening) this.addTodo();
     } else if (a.kind === 'recap') this.toggleRecap();
     else if (a.kind === 'newBot') this.openBotForm();
+    else if (a.kind === 'botsPage') this.openBots();
+    else if (a.kind === 'nextBot' || a.kind === 'previousBot') this.stepBot(a.kind === 'nextBot' ? 1 : -1);
+    else if (a.kind === 'botMemory') this.bug(this.bots.current() ? BOT_MEMORY_NEEDS : NO_BOT_SHOWN);
     else if (a.kind === 'queue') this.openQueue();
     else if (a.kind === 'settings') this.openSettings();
     else if (a.kind === 'usage') this.openUsage();
@@ -3551,8 +3651,9 @@ export class App {
     }
     if (page === PAGE.machines) {
       return [
-        { id: 'here', section: '', label: '  ▭ this computer', value: '', note: 'the demo, in your browser' },
+        { id: 'here', section: '', label: '  ▭ this computer', value: '', note: `the demo, in your browser · ${memoryShown(HERE_MEMORY.available)} free of ${memoryShown(HERE_MEMORY.total)}` },
         { id: 'addMachine', section: '', label: '+ add machine', value: '', note: 'another computer you reach with ssh' },
+        { id: 'defaultMemory', section: 'Free memory', label: 'a start needs', value: c.defaultMemory, note: 'what auto and the queue count on, unless a flow says' },
       ];
     }
     if (page === PAGE.remote) {
@@ -3651,6 +3752,7 @@ export class App {
     o.notice = undefined;
     if (row.id === 'folder') o.edit = { row: row.id, label: 'worktrees folder', input: c.worktreesDir, token: false };
     else if (row.id === 'fetch') o.edit = { row: row.id, label: 'fetch branches every (minutes, 0 turns it off)', input: String(c.fetchMinutes), token: false };
+    else if (row.id === 'defaultMemory') o.edit = { row: row.id, label: 'free memory a start needs when its flow does not say, such as 4GB or 512MB', input: c.defaultMemory, token: false };
     else if (row.id === 'fresh') {
       c.freshBranches = !c.freshBranches;
       o.notice = c.freshBranches ? 'new branches start from the default branch, fetched first' : "new branches start from the project's HEAD";
@@ -3915,6 +4017,16 @@ export class App {
         o.edit = undefined;
         o.notice = this.config.fetchMinutes ? `branches are fetched every ${this.config.fetchMinutes} min` : 'branches are not fetched: commits to pull are not shown';
       }
+    } else if (edit.row === 'defaultMemory') {
+      const typed = edit.input.trim();
+      const bytes = parseSize(typed);
+      if (bytes === null) edit.error = 'write an amount such as 4GB or 512MB';
+      else {
+        this.config.defaultMemory = typed;
+        o.edit = undefined;
+        o.notice = `a start that names no memory needs ${memoryShown(bytes)}`;
+        this.driveFree();
+      }
     } else if (edit.row.startsWith('token:')) {
       const source = edit.row.slice(6) as Remote;
       if (source === 'jira' && (!this.config.jiraSite || !this.config.jiraEmail)) {
@@ -4056,6 +4168,10 @@ export class App {
   }
 
   queueStatus(entry: QueueEntry): string {
+    const waits = entry.wait === 'free' && entry.state === 'pending';
+    const wait = waits ? this.queueWaits.get(entry.id) : undefined;
+    if (wait) return `waits ${waitedFor(this.now() - wait.since)} · ${wait.why}`;
+    if (waits) return 'waits for room';
     if (entry.repeat) return `↻ every ${entry.repeat}`;
     const pane = entry.pane === undefined ? null : this.findPane(entry.pane);
     if (entry.state === 'started') return `started · ${pane ? `pane ${entry.pane}` : 'pane closed'}`;
@@ -4068,6 +4184,8 @@ export class App {
   }
 
   private queueWhenText(entry: QueueEntry): string {
+    const turn = queueTurn(this.queued).get(entry.id);
+    if (turn) return `#${turn} in line`;
     return entry.repeat && entry.paused ? 'paused' : queueWhen(entry.at);
   }
 
@@ -4109,7 +4227,7 @@ export class App {
       empty: this.queued.length ? 'nothing matches' : 'nothing queued: new schedules a prompt, and schedule on an issue queues it',
       tail: botRoutines ? (botRoutines === 1 ? "1 bot routine: in its bot's chat" : `${botRoutines} bot routines: in each bot's chat`) : undefined,
       hint: item?.fold !== null && item?.fold !== undefined ? `${hint} · ← → fold its runs` : hint,
-      buttons: queueButtons(sel, this.queued.some(queueClearable), width),
+      buttons: queueButtons(sel, this.queued.some(queueClearable), width, sel && queueTurn(this.queued).get(sel.id)),
     };
   }
 
@@ -4161,8 +4279,12 @@ export class App {
     if (label === 'done') return this.closeOverlay();
     if (label === 'new') this.openQueueForm();
     else if (label === 'start now' && entry?.repeat) this.runQueue(this.addRun(entry, this.now(), 'pending'));
-    else if (label === 'start now' && entry && !entry.routine && entry.state !== 'started') this.runQueue(entry);
+    else if (label === 'start now' && entry && !entry.routine && entry.state !== 'started') {
+      this.runQueue(entry);
+      this.driveFree();
+    }
     else if ((label === 'pause' || label === 'resume') && entry?.repeat) this.pauseQueued(entry, label === 'pause');
+    else if (label === 'first' && entry) this.firstQueued(entry);
     else if (label === 'remove' && entry) this.removeQueued(...this.removal(entry));
     else if (label === 'clear started') this.removeQueued(queueClearable, 'cleared {n} started');
     this.dirty();
@@ -4765,6 +4887,7 @@ export class App {
       o.when = whenCombo('on');
       o.clock = clock;
       if (entry.repeat) this.fillRoutine(o, entry);
+      if (entry.wait) o.when = whenCombo('free');
       chooseCombo(o.openIn, entry.branch ? 1 : 0);
       o.branch = entry.branch;
     }
@@ -4850,12 +4973,18 @@ export class App {
     const parsed = routine ? parseRepeat(repeat) : null;
     const kept = unchanged ? old?.at ?? null : null;
     const at = kept ?? (parsed && typeof parsed !== 'string' ? repeatFirst(parsed, this.now()) : routine ? null : queueTime(queueAt(o), this.now()));
+    const free = queueKind(o) === 'free';
+    const since = free ? (old?.wait ? old.at : this.now()) : null;
+    const when = since ?? at;
     const worktree = queueWorktree(o);
     const error = !place
       ? o.places.length ? 'choose an open place before scheduling' : 'open a project before scheduling an agent'
+      : old?.wait && routine ? "a routine has its own times: it cannot wait for room, and --cleanup is a routine's"
+      : old?.wait && !free ? 'an entry that waits for room has no time: it starts as soon as a machine has room'
+      : old && !old.wait && free ? 'an entry with a time cannot start waiting for room; add a new entry'
       : old && !!old.repeat !== routine ? 'a routine and a one-off entry cannot turn into each other: add a new entry'
-      : !o.prompt.trim() ? 'the prompt is empty' : typeof parsed === 'string' ? parsed : !at ? 'choose a time in the future' : worktree && !o.branch.trim() ? 'the worktree branch needs a name' : null;
-    if (error || !place || !at) {
+      : !o.prompt.trim() ? 'the prompt is empty' : typeof parsed === 'string' ? parsed : when === null ? 'choose a time in the future' : worktree && !o.branch.trim() ? 'the worktree branch needs a name' : null;
+    if (error || !place || when === null) {
       o.error = error ?? undefined;
       this.dirty();
       return;
@@ -4865,7 +4994,7 @@ export class App {
     const project = this.projects.find((p) => p.id === place.project);
     const ws = project?.workspaces.find((w) => w.id === place.workspace);
     const workspaceName = ws && (ws.name || (ws.root !== project?.root ? ws.root.split('/').pop() : undefined));
-    const entry: QueueEntry = { id: o.id ?? this.nextQueueId++, at, prompt: o.prompt, label: o.label ?? queueName(o.prompt), project: place.project, folder: project?.folder ?? '', workspace: place.workspace, workspaceName, branch: worktree ? o.branch.trim() : '', agent: picked === 'auto' ? (this.config.agent === 'auto' ? 'claude' : this.config.agent) : picked, mode: chosenMode === 'default' ? '' : chosenMode, command: '', state: 'pending', ...(routine ? { repeat: parsed && typeof parsed !== 'string' ? repeat : '', cleanup: o.cleanup && !o.cleanupOff } : {}) };
+    const entry: QueueEntry = { id: o.id ?? this.nextQueueId++, at: when, prompt: o.prompt, label: o.label ?? queueName(o.prompt), project: place.project, folder: project?.folder ?? '', workspace: place.workspace, workspaceName, branch: worktree ? o.branch.trim() : '', agent: picked === 'auto' ? (this.config.agent === 'auto' ? 'claude' : this.config.agent) : picked, mode: chosenMode === 'default' ? '' : chosenMode, command: '', state: 'pending', ...(routine ? { repeat: parsed && typeof parsed !== 'string' ? repeat : '', cleanup: o.cleanup && !o.cleanupOff } : {}), ...(free ? { wait: 'free' as const, first: old?.first } : {}) };
     const mode = (MODES[entry.agent] ?? []).find(([name]) => name === entry.mode)?.[1];
     entry.command = old && old.agent === entry.agent && old.mode === entry.mode ? old.command : mode ? `${entry.agent} ${mode}` : entry.mode ? this.agentCommand(entry.agent) : this.agentCommandWithoutMode(entry.agent);
     this.queued = [...this.queued.filter((item) => item.id !== entry.id), entry].sort((a, b) => a.at - b.at || a.id - b.id);
@@ -4873,7 +5002,8 @@ export class App {
     if (old?.paused) entry.paused = true;
     if (!entry.paused) this.armQueued(entry);
     this.closeQueueForm(entry.id);
-    this.notify(routine ? `scheduled routine ${entry.id}, next at ${queueWhen(at)}` : `scheduled queue entry ${entry.id}`);
+    this.notify(routine ? `scheduled routine ${entry.id}, next at ${queueWhen(when)}` : `scheduled queue entry ${entry.id}`);
+    this.driveFree();
     this.dirty();
   }
 
@@ -4893,7 +5023,8 @@ export class App {
     entry.error = undefined;
     entry.pane = pane.id;
     this.launch(pane, entry.agent, entry.prompt, true, entry.command, true);
-    this.notify(entry.routine ? `started routine ${entry.label}` : `started queued agent ${entry.id}`);
+    this.queueWaits.delete(entry.id);
+    this.notify(entry.routine ? `started routine ${entry.label}` : `started queued agent ${entry.id}${entry.wait ? ' on this computer' : ''}`);
     this.dirty();
   }
 
@@ -5078,7 +5209,7 @@ export class App {
           border === 'agents'
             ? this.agentsDragged(y)
             : border !== 'changes' && this.sidebar() !== 'side_by_side'
-              ? draggedStacked(this.widths, border, x, y, total, this.rows, this.config.agentsSection && !this.bots.page)
+              ? draggedStacked(this.widths, border, x, y, total, this.rows, this.config.agentsSection && !this.bots.page, this.folds.agents)
               : dragged(this.widths, border, x, total);
       }
       else {

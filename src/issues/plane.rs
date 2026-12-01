@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use super::{Account, Comment, Detail, Issue, LIMIT, Listed, Person, Query, Source, Who, html, join_body};
+use super::{Account, Comment, Detail, Issue, LIMIT, Listed, Page, Person, Query, Source, Who, html, join_body};
 use crate::error::{Error, Result};
 use crate::http::{self, Answer, Service, into_json, path_segment, text};
 use crate::time::parse_time;
@@ -80,40 +80,49 @@ impl Api {
         Ok(people)
     }
 
-    pub(crate) fn list(&self, query: &Query) -> Result<Listed> {
+    pub(crate) fn list(&self, query: &Query, page: &Page) -> Result<Listed> {
         let me = self.me()?;
         let names = names(&self.members()?);
         let account = Account { handle: display(&me), workspace: self.slug.clone() };
         let mine = text(&me, "/id");
         let assignee = person(&query.people[0], &mine);
         let creator = person(&query.people[1], &mine);
-        let Some(params) = params(query.closed, assignee.as_deref(), &self.filter) else {
-            return Ok(Listed { account: Some(account), issues: Vec::new() });
+        let Some(mut params) = params(query.closed, assignee.as_deref(), &self.filter) else {
+            return Ok(Listed { account: Some(account), ..Listed::default() });
         };
+        if !page.search.is_empty() {
+            params.push(("search".into(), page.search.clone()));
+        }
+        let keep = |node: &Value| {
+            creator.as_deref().is_none_or(|id| text(node, "/created_by_id") == id).then(|| self.issue(node, &names))?
+        };
+        let (issues, next) = self.walk(&params, keep, page.after.clone().unwrap_or_default())?;
+        Ok(Listed { account: Some(account), issues, next, ..Listed::default() })
+    }
+
+    fn walk(
+        &self,
+        params: &[(String, String)],
+        keep: impl Fn(&Value) -> Option<Issue>,
+        mut cursor: String,
+    ) -> Result<(Vec<Issue>, Option<String>)> {
         let path = format!("/api/v2/workspaces/{}/work-items/", path_segment(&self.slug));
         let mut issues = Vec::new();
-        let mut cursor = String::new();
+        let mut more = false;
         for _ in 0..PAGES {
             let mut pairs: Vec<(&str, &str)> = params.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
             if !cursor.is_empty() {
                 pairs.push(("cursor", cursor.as_str()));
             }
             let page = self.get(&path, &pairs, "the work items were not found")?;
-            issues.extend(
-                page["data"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter(|node| creator.as_deref().is_none_or(|id| text(node, "/created_by_id") == id))
-                    .filter_map(|node| self.issue(node, &names)),
-            );
+            issues.extend(page["data"].as_array().into_iter().flatten().filter_map(&keep));
             cursor = text(&page, "/next_cursor");
-            if issues.len() >= LIMIT || cursor.is_empty() || page["has_more"].as_bool() != Some(true) {
+            more = !cursor.is_empty() && page["has_more"].as_bool() == Some(true);
+            if issues.len() >= LIMIT || !more {
                 break;
             }
         }
-        issues.truncate(LIMIT);
-        Ok(Listed { account: Some(account), issues })
+        Ok((issues, more.then_some(cursor)))
     }
 
     pub(crate) fn find(&self, key: &str) -> Result<Issue> {

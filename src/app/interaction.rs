@@ -27,6 +27,7 @@ pub(super) enum Grab {
     Agent(u64),
     Bot(u64),
     Remote(RemoteAt),
+    Section(state::Section),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,6 +111,7 @@ pub(super) enum Drag {
     Footer(u64),
     Text(TextField),
     Remote(RemoteDrag),
+    Chat,
 }
 
 impl Drag {
@@ -124,7 +126,8 @@ impl Drag {
             | Self::Lines { .. }
             | Self::Text(_)
             | Self::Footer(_)
-            | Self::Remote(_) => None,
+            | Self::Remote(_)
+            | Self::Chat => None,
         }
     }
 
@@ -139,7 +142,8 @@ impl Drag {
             | Self::Lines { .. }
             | Self::Text(_)
             | Self::Footer(_)
-            | Self::Remote(_) => None,
+            | Self::Remote(_)
+            | Self::Chat => None,
         }
     }
 
@@ -154,7 +158,8 @@ impl Drag {
             | Self::Lines { .. }
             | Self::Text(_)
             | Self::Footer(_)
-            | Self::Remote(_) => None,
+            | Self::Remote(_)
+            | Self::Chat => None,
         }
     }
 
@@ -169,7 +174,8 @@ impl Drag {
             | Self::Lines { .. }
             | Self::Text(_)
             | Self::Footer(_)
-            | Self::Remote(_) => true,
+            | Self::Remote(_)
+            | Self::Chat => true,
         }
     }
 }
@@ -187,7 +193,8 @@ impl App {
                 | Drag::Lines { .. }
                 | Drag::Text(_)
                 | Drag::Footer(_)
-                | Drag::Remote(_),
+                | Drag::Remote(_)
+                | Drag::Chat,
             )
             | None => None,
         }

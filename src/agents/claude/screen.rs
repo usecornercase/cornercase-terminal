@@ -4,6 +4,7 @@ const INPUT_MARK: char = '❯';
 const ADD_DIR_TITLE: &str = "Addinganewdirectory:";
 const ADD_DIR_CUT_OFF: &str = "Adding:";
 const ADD_DIR_YES: &str = "Yes, add it";
+const ATTACHMENT: &str = "[Image#";
 const RULE: char = '─';
 const RULE_MIN: usize = 8;
 const SURVEY_OPTIONS: [&str; 2] =
@@ -27,6 +28,54 @@ pub(in crate::agents) fn draft(lines: &[(String, String)]) -> Option<bool> {
         lit.chars().any(|c| !c.is_whitespace())
     });
     Some(typed)
+}
+
+pub(in crate::agents) fn pasted(
+    lines: &[(String, String)],
+    at: (usize, usize),
+    typed: &str,
+    files: usize,
+) -> Option<usize> {
+    let (row, blanks) = at;
+    let shown = shown_until(lines, row)?;
+    if blanks > 1 {
+        return None;
+    }
+    if attachment(&shown) {
+        return (attachments(&shown) == files).then_some(1 + blanks);
+    }
+    let path = without_whitespace(typed);
+    (!path.is_empty() && shown.ends_with(&path)).then(|| typed.trim_end().chars().count() + blanks)
+}
+
+fn shown_until(lines: &[(String, String)], row: usize) -> Option<String> {
+    let texts: Vec<&str> = lines.iter().map(|(text, _)| text.as_str()).collect();
+    let top = box_rule(&texts)? + 1;
+    let end = top + lines[top..].iter().take_while(|(text, _)| !rule(text)).count();
+    let filled = |line: &str| line.chars().any(|c| !c.is_whitespace());
+    if !(top..end).contains(&row) || lines[row + 1..end].iter().any(|(_, after)| filled(after)) {
+        return None;
+    }
+    let shown: String = lines[top..=row]
+        .iter()
+        .enumerate()
+        .map(|(i, (_, lit))| if i == 0 { lit.strip_prefix(INPUT_MARK).unwrap_or(lit) } else { lit })
+        .collect();
+    Some(without_whitespace(&shown))
+}
+
+fn attachment(shown: &str) -> bool {
+    let Some(rest) = shown.strip_suffix(']') else { return false };
+    let number = rest.trim_end_matches(|c: char| c.is_ascii_digit());
+    number.len() < rest.len() && number.ends_with(ATTACHMENT)
+}
+
+fn attachments(shown: &str) -> usize {
+    let numbered = |rest: &str| {
+        let digits = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        digits > 0 && rest[digits..].starts_with(']')
+    };
+    shown.match_indices(ATTACHMENT).filter(|(at, _)| numbered(&shown[at + ATTACHMENT.len()..])).count()
 }
 
 pub(in crate::agents) fn bypass_consent(screen: &str) -> bool {

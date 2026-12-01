@@ -116,6 +116,28 @@ mod snapshot {
     }
 }
 
+mod end_of_input {
+    use super::*;
+
+    #[rstest]
+    #[case::right_after_the_text(b"\r\n\xe2\x9d\xaf [Image #1]".as_slice(), Some((1, 0)))]
+    #[case::one_blank_after_it(b"\r\n\xe2\x9d\xaf a.txt ".as_slice(), Some((1, 1)))]
+    #[case::the_marks_hard_space(b"\xe2\x9d\xaf\xc2\xa0".as_slice(), Some((0, 1)))]
+    #[case::an_empty_row(b"\r\n\r\n  ".as_slice(), Some((2, 2)))]
+    #[case::a_dim_hint_on_the_right(b"\xe2\x9d\xaf \x1b[2mtry this\x1b[0m\r\x1b[2C".as_slice(), Some((0, 1)))]
+    #[case::text_on_the_cursor(b"\xe2\x9d\xaf ab\x1b[D".as_slice(), None)]
+    #[case::text_to_its_right(b"\xe2\x9d\xaf ab   cd\x1b[4D".as_slice(), None)]
+    #[case::a_hidden_cursor(b"\xe2\x9d\xaf ab\x1b[?25l".as_slice(), None)]
+    fn is_the_cursors_row_and_the_blanks_before_it(#[case] output: &[u8], #[case] expected: Option<(usize, usize)>) {
+        assert_eq!(snapshot_of(output).end_of_input(), expected);
+    }
+
+    #[test]
+    fn skips_the_spacer_of_a_wide_character() {
+        assert_eq!(snapshot_of("❯ 漢".as_bytes()).end_of_input(), Some((0, 0)));
+    }
+}
+
 mod surface_state {
     use super::*;
 

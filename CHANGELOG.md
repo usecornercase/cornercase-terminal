@@ -2,6 +2,122 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.14
+
+- **Start an agent with its team folded.** `cornercase start claude --folded` starts the agent collapsed in the agents section, as if you had collapsed its row: the agents it starts stay hidden under it (`▸ +n`), handy on a small screen or for a team you don't want to watch. Its `!`, `●` and `✓` still show on its row, so a hidden agent can still call you. Click `▸`, run `cornercase expand --pane ID` or jump to one of its agents to open it; a later agent in that pane starts expanded, as with any fold. With `--machine`, that machine needs this version too: an older one refuses the start, or starts the agent expanded if it has only just connected.
+- **A flow's team, folded from the start.** `cornercase flow run 'Full issue' --issue '#482' --folded` does the same for the orchestrator: its team hangs hidden under its row.
+- **For programs**: `folded` in `start`, `start-with` and `flow-run`, and the feature `start-folded` in `cornercase contract`; `status` says `collapsed` for that pane from its first answer.
+
+## 0.14.13
+
+- **Close one agent and bring it back.** `cornercase close --agent --keep --pane 12` closes the agent as before and keeps its tabs with the workspace's closed agents, so `cornercase agents reopen` or the workspace's `▶` brings it back in its conversation, and a flow's team with its run. Without `--keep` it is closed for good, as before, and so is an agent closed with its `×`.
+- **Close only what you confirmed.** `close --agent --check --json` says what would close; give its tabs back with `--tabs 9,11` and its panes with `--stops 12,14`, and the close is refused, with nothing closed, if the agent started something else in between. `--tabs` catches a new tab and `--stops` a new pane, even one inside a tab you confirmed, so give both.
+- **For programs**: `keep`, `tabs` and `stops` in `close-agent`, `closed_agents` in its answer, and the features `close-agent-keep` and `close-agent-bound` in `cornercase contract`.
+
+## 0.14.12
+
+- **Add your own words to an issue's prompt.** `cornercase start claude --issue '#482' --prompt 'only the API'` starts the agent with the issue's prompt as before, then a blank line and your text; `--prompt-file` works too, and the branch, the worktree and the workspace's name are still the issue's. `--issue` alone and `--prompt` alone do what they did.
+- **For programs**: `prompt` together with `issue` in `start` and `start-with`, and the feature `start-issue-prompt` in `cornercase contract`; a server with `issues` but not this feature refuses the two as `malformed`, and one without `issues` ignores `issue` (or answers `unknown-field` to a request with `contract` or `boot`).
+
+## 0.14.11
+
+- **Find an issue beyond the newest hundred.** `cornercase issue list --query login` asks each tracker's own search (GitHub, GitLab, Shortcut, Linear, Jira and Plane); Asana is filtered among the tasks it lists, and the answer says which it was.
+- **Ask for the next page.** A tracker that has more says so on standard error and gives a `next` with `--json`; `issue list --source github --after <next>` with the same filters prints the page after it.
+- **Every project in one call.** `issue list --all-projects` lists each account tracker once and GitHub or GitLab once per open project, and each of their issues says its `project`.
+- **For programs**: `query`, `after` and `all_projects` in `issue-list`; `next`, `search` and `project` in its `sources`, `project` in its issues and as the list's last column; the features `issue-search` and `issue-list-all-projects` in `cornercase contract`.
+
+## 0.14.10
+
+- **Take a pasted file back.** `cornercase paste-file --undo --pane 12 <path>` removes a file you pasted with `paste-file` from the agent's input and deletes its copy, as long as it is still what the pane has waiting to be sent: the last file pasted there, with nothing typed since. In Claude Code it removes the `[Image #1]`; in another program it erases the path when it is the only pasted file there. If someone typed, the text was already sent or another file came after it, nothing is touched and it says why.
+- **For programs**: `undo` in the `paste-file` request, its answer `pane`, `path`, `removed` and `why`, and the feature `paste-undo` in `cornercase contract`.
+
+## 0.14.9
+
+- **Attach a file and send its text in one go.** A program that pastes a file into an agent with `cornercase paste-file` can now send the text that goes with it right away: `paste-file --json` gives a `paste` number, and `cornercase send --after-paste <number>` no longer waits a minute for that paste as if a person were typing. It still waits when someone typed in the pane before or after the paste, and it is still refused when the agent waits for an answer or shows a dialog, so there is no need for `--force`.
+- **For programs**: `paste` in `paste-file`'s answer, `after_paste` in `send` (repeat `--after-paste` for several files), and the feature `paste-then-send` in `cornercase contract`.
+
+## 0.14.8
+
+- **See since when an agent has its status.** `cornercase status --json` gives each pane with an agent's status a `since`, the time it took it (`"since": "2026-11-28T10:46:03.123Z"`), which only moves when the status changes. A phone app, a board or a script can show "waiting for 12 min" as soon as it connects, without having followed `cornercase events` from the start. `status --follow`, `watch` and `view` lines carry it, and `status --panes` has it as its last column (`-` where there is no status). After cornercase restarts, the times start from when it saw each agent again.
+- **For programs**: `since` in each pane of `status`, `watch` and `view`, the `since` column of `status --panes`, and the feature `status-since` in `cornercase contract`.
+
+## 0.14.7
+
+- **The phone app's connection is encrypted on your Wi-Fi.** cornercase now makes a certificate of its own for this computer, and the pairing code carries its fingerprint (`wss://…&fp=…`). An app that reads it checks the fingerprint on every connection, so nobody on the same network can read the secret, your commands or what they print, or sit in the middle. Nothing to set up, and paired phones keep working after a restart or an update.
+- **Apps paired before keep working**, in clear as until now, until they pair again with a version of the app that reads the new code. A version of the app that only reads `ws://` codes cannot pair until it is updated.
+- **Start over** with `cornercase config pair app --new-certificate`: it makes a new certificate, forgets every paired app and prints the new code.
+- **For programs**: `fingerprint` in `config pair app --routes --json`, `new_certificate` in the `config-pair` request, and the feature `cli-tls` in `cornercase contract`.
+
+## 0.14.6
+
+- **Know when an agent's last message changes.** `cornercase events` prints `pane 7  claude  last message changed` when the agent in a pane writes a new message or adds to its newest one, about once every half second at most while it writes, so a phone app, a chat or a script that shows an agent's answer reads it once with `cornercase read --last-message` instead of asking again and again. `--pane` keeps only those panes' lines, and nothing is printed while the agent writes nothing new.
+- **For programs**: the `last-message` event (`agent` and the pane's ids, no text) and the feature `last-message-events` in `cornercase contract`.
+
+## 0.14.5
+
+- **Read an agent's conversation.** `cornercase read --messages --pane 7` prints what you and the agent in the pane wrote in its current conversation, oldest first, from its own record instead of its screen: each message under its id, its role (`user` or `assistant`) and when it was written. Tool calls, their results and thinking are left out, and each text comes whole. It shows the newest 20; `--last 5` the newest five, `--before 41` the ones just before message 41, to page back, and `--after 42` everything written after message 42. `--json` gives it as data for a phone app, a chat or a script.
+- **For programs**: the request `read-messages` and the feature `read-messages` in `cornercase contract`.
+
+## 0.14.4
+
+- **A machine's tabs in the tabs above the pane.** With **settings → UI → tabs** set to *top*, the bar above the pane shows the tabs of the machine's workspace you are on, instead of this computer's: click one to show it, **`+`** opens a tab there, and each tab has its **`⋯`** (or a right-click) to rename or close it and its **`×`**, as the machine's rows in the sidebar. A tab with an agent asks before closing, a closing tab reads `closing…`, and while the machine is down the bar is dimmed and says why nothing was sent. The line under the tabs shows the model and context of the pane you are in there.
+
+## 0.14.3
+
+- **Watch a tab from another screen without resizing it.** `cornercase view --no-claim` opens a view that shows a tab, and streams it at its own size with `surface --view`, but never resizes its terminals: they keep the size of the window, or of the view that took the tab last, so a phone looking at a tab no longer shrinks the terminal at the computer. The tab still counts as seen, so an agent there loses its `✓` and does not notify. `view-set --claim` makes such a view size its tab after all, and `view-set --no-claim` gives the tab back.
+- **Take only the `✓` off.** `cornercase mark --seen` takes off the done mark of an agent that finished, as looking at its tab does, and leaves a blue `●` (pending review) as it is.
+- **For programs**: `no_claim` in the `view` and `view-set` requests, `claims` in a view's lines, `seen` in `mark`, and the features `view-no-claim` and `mark-seen` in `cornercase contract`.
+
+## 0.14.2
+
+- **Read what a waiting agent asks, as data.** `cornercase read --pending --pane 7` prints what Claude Code waits for you to answer, from its own record instead of its screen: each question with its numbered options, or the tool and the command of a permission. `--json` gives it as data for a phone app, a board or a script, with each option's label and description apart and whether several can be chosen, and `null` when nothing is pending. Repeat `--pane` or `--tab` to read several agents at once. Other agents answer that their records do not say it.
+- **For programs**: the request `pending-question` and the feature `pending-question` in `cornercase contract`.
+
+## 0.14.1
+
+- **Collapse a whole sidebar section.** Click a section's title (**Projects**, **Workspaces** or **Agents**; in compact mode the workspaces menu is titled with the project's name) to fold the section under it (`▸`), and click it again to open it. It works in every sidebar layout and in compact mode. Where sections share a column, the others take its room; side by side, a folded **Workspaces** keeps its column. A folded title shows whether something it hides needs you and, where it fits, how many rows it hides. It is kept across restarts and is the same in every window. An open title shows `▾`, so in the narrowest projects column **Projects** is now cut to fit beside **Bots**.
+- **For programs**: `cornercase collapse` and `expand` take `--section projects|workspaces|agents` (the `section` field of the requests), `status`, `watch` and `view` list the collapsed ones in `collapsed_sections`, and `cornercase contract` has the feature `section-folds`.
+
+## 0.14.0
+
+- **Let cornercase pick the machine with room.** `cornercase start`, `start` with a model or mode, and `flow run` take `--machine auto`: cornercase reads how much memory is free on this computer and on each linked machine that has the project, and starts where there is the most room, this computer on a tie. It says where and why (`auto → torre (11.3 GB free)`). When no machine has the memory a start needs it starts nothing and exits with status 8: `no machine has 6 GB free (best: mac, 4.1 GB)`. What it just sent to a machine counts as taken there for 5 minutes, so a burst of starts spreads out instead of landing on one machine.
+- **`auto` in the run on row** of Issues, start a flow and New workspace: choosing it picks this computer or the machine with the most free memory, as if you had clicked it, and says why after the row (`auto → torre (11.3 GB free, needs 6 GB)`). In start a flow it counts the selected flow's `memory`, as `flow run --machine auto` does, and picks again when you select another flow.
+- **Queue work until a machine has room.** `cornercase queue add --when free` (or **when there is room** in the schedule form) puts an entry in line instead of at a time: as soon as this computer or a linked machine with the project has the memory it needs, it starts there, then the next one. Entries take turns in the order you added them, and `queue first ID` (or ` first ` in the Queue list) puts one at the head. `--machine NAME` waits for one machine only. A one-off entry can now run a flow with `--flow`.
+  - While entries wait, the footer shows **`queue 3`** (also in a `cornercase remote` window); it opens the Queue list, where the waiting entries come first, in turn, each saying for how long and why it waits (`waits 12m · needs 6 GB · best: torre 4.1 GB`).
+  - An entry started on another machine shows its agent's state there, says `paused` while that machine is down (it is followed again when it comes back), opens its tab there on a click, and its pull request is found by its branch.
+  - New notices, also on Telegram and Discord while you are away: an entry waits for room (with its turn and what it needs), and its pull request opened; the started notice names the machine.
+- **Free memory everywhere.** Settings › Machines shows how much memory this computer and each linked machine have free (`linked · 0.14.0 · 9.2 GB free of 32 GB`), and `cornercase machines --json` lists it. It counts available memory (the file cache included), read on Linux, macOS and Windows.
+- **How much a start needs**: a flow file can say `memory = "3GB"`; otherwise Settings › Machines › **a start needs** (`default_memory`, 4GB) counts.
+- A machine can no longer be named `auto`.
+- **For programs**: `auto` as the `machine` of `start`, `start-with` and `flow-run`, with the `auto` text in their answer and the error code `no-room`; `memory` in the `machines` answer; `when`, `machine` and the `first` action in `queue`, and `wait`, `machine`, `first`, `waiting` and `there` in its entries; the `queue-waiting` and `queue-pull-request` notices; and the features `memory`, `machine-auto` and `queue-when-free` in `cornercase contract`.
+
+## 0.13.118
+
+- **Pick the personas to import from the command line.** `persona import SOURCE --catalogue` lists every persona of a repository, a folder or a file by division, each with why it cannot be imported when it cannot (not a persona, an id or a name that appears twice, or a name one of yours already has), and saves nothing; unlike `--check`, one such persona no longer fails the whole list. `--only ID`, repeated, imports just those ids.
+- The Personas page's catalogue says the same thing as the command line for each persona, and also marks two personas of the source that share an id or a name.
+- **For programs**: `persona import --catalogue --json` prints the source, its divisions with their labels and icons, and each persona with its file, division and `problem`; the request `persona-import` takes `catalogue`, which answers one `problem` per persona (with its `file`) and saves nothing; and the feature `persona-catalogue` in `cornercase contract`.
+
+## 0.13.117
+
+- **Personas for a flow's roles.** A persona is how an agent works, written in Markdown with a front matter that gives its `name`, such as the ones in [agency-agents](https://github.com/msitarzewski/agency-agents). Import some or write your own, then give one to any role of a flow, on any agent: the same Code Reviewer can run on Claude Code or Codex.
+  - **In the window**: Settings → Flows has a **personas** button. Its page lists your personas with where they came from and which flows follow each one. **import** takes a GitHub repository, an address or a folder and shows its personas grouped by division, to check the ones you want (or a whole division) and import them at once. **new** writes one of your own from a name, a description, an emoji and its instructions; **edit** changes one and keeps its id; **remove** asks first and names the flows that follow it.
+  - In a flow's editor, each role's tab and the orchestrator's have a **persona** row to pick one of yours. The diagram shows each role's persona after its agent where there is room, in the Flows and start dialogs and in the Flow panel.
+  - **From the command line**: `persona import` takes a `.md` file, a folder, `-`, an `https://` address, or a GitHub repository as `OWNER/REPO`, `OWNER/REPO/FOLDER` or `OWNER/REPO/PATH/FILE.md`, with no GitHub token; a folder or a repository imports every persona in it, in one download, limited to the folders its `divisions.json` lists. `persona new`, `persona edit`, `persona show`, `persona list` and `persona remove` manage them, and `flow list` names each role's persona.
+  - Personas are prompt text that agents follow without asking, so an import from the web asks first in the window and at the terminal (`--yes` without one), and `--check` lists what would be imported and saves nothing.
+  - They live in `personas/` next to `config.json`. An imported one keeps a `source:` saying where it came from, so importing it again with `--replace` refreshes it; one you write or edit is yours and has none.
+  - When a run starts, each persona its roles name is copied into the run's folder (`personas/ID.md`), and the role's prompt tells the agent to read and follow it before its first work. The run keeps its copy, so changing a persona later never changes a running team.
+  - A flow that names a persona you don't have cannot run, and cannot be saved: the editor shows it in red, the start dialog and `flow list` say which.
+- **For programs**: the requests `persona-list`, `persona-import` (with `check`), `persona-save`, `persona-show` and `persona-remove`; `persona` on the roles of `flow list --json`, `flow save` and `flow runs`, with `persona_name` and `persona_emoji` in `flow list`; and the feature `flow-personas` in `cornercase contract`. A bot cannot change personas, as it cannot change flows.
+
+## 0.13.116
+
+- **Select and copy a bot's answers.** Press, drag and release over a bot's chat to select its text, as in a pane; it is copied when you let go. Dragging above or below the lines scrolls them, and a click drops the selection.
+- **Scroll a chat from the keyboard.** `PageUp` and `PageDown` scroll a bot's chat a page at a time while you type in its field.
+- **Edit a bot's memory.** **memory…** in a bot's menu opens its `memory.md`, what it keeps from one conversation to the next, to read and change. Saving tells the bot at its next message that you changed it. If the bot changed it while you were editing, cornercase says so and keeps the bot's text until you save again.
+- **Bots in the keys menu.** With a prefix key, `b` now opens a Bots group: `b` the Bots page, `n` a new bot (it was `b` alone), `]` and `[` the next and previous bot's chat, and `m` the memory of the bot on screen.
+- **For scripts:** `cornercase focus --bot prs` shows a bot's chat in the window, `cornercase bot memory prs` prints its memory and `cornercase bot edit prs --memory TEXT` replaces it.
+- **Secret names can have capitals**, such as `GITHUB_TOKEN`; before, only lower-case letters were accepted. A name is the same secret however its letters are cased, so `GITHUB_TOKEN` and `github_token` are one, and a bot finds it either way.
+
 ## 0.13.115
 
 - **A bot learns when you change its settings.** After you change a bot's access, its name or whether it follows the agents it starts, its next message tells its conversation what holds now. Before, the chat went on with what it was told when the conversation began: a bot given full access still said it could only use cornercase and write in its folder. A bot whose conversation began on an earlier version is told its settings once, at its next message.

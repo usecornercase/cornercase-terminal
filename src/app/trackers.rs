@@ -12,8 +12,8 @@ use crate::issues::cache::{Cache as IssueCache, Key as CacheKey};
 use crate::issues::locate::{self, Locator};
 use crate::issues::secrets;
 use crate::issues::{
-    Account, Client, Detail, Issue, Listed, People, Person, Query, Secret, Source, asana, gitlab, jira, linear, naming,
-    plane, shortcut,
+    Account, Client, Detail, Issue, Listed, Page, People, Person, Query, Secret, Source, asana, gitlab, jira, linear,
+    naming, plane, shortcut,
 };
 use crate::log::{Job, Level};
 use crate::project::{Hierarchy, Project, WorkspaceAt};
@@ -303,14 +303,18 @@ impl App {
             .into_iter()
             .filter(|source| !source.in_repository() && self.client(*source, project).is_some())
             .collect();
+        sources.extend(self.repository_source(project, self.client(Source::Gitlab, project).is_some()));
+        sources
+    }
+
+    pub(in crate::app) fn repository_source(&self, project: u64, gitlab: bool) -> Option<Source> {
         let path = self.projects.project_index(project).map(|p| self.projects[p].path.clone()).unwrap_or_default();
         let server = gitlab::server(&self.config.gitlab_url);
-        if self.client(Source::Gitlab, project).is_some() && gitlab::has_project(&server, &git::remote_urls(&path)) {
-            sources.push(Source::Gitlab);
-        } else if git::branch(&path).is_some() {
-            sources.push(Source::Github);
+        if gitlab && gitlab::has_project(&server, &git::remote_urls(&path)) {
+            Some(Source::Gitlab)
+        } else {
+            git::branch(&path).is_some().then_some(Source::Github)
         }
-        sources
     }
 
     pub(in crate::app) fn locate_issue(
@@ -418,10 +422,22 @@ pub(super) fn env_tokens() -> HashMap<Source, String> {
 
 #[derive(Debug)]
 pub(crate) enum IssueReply {
-    Lists { query: Query, lists: Vec<(Source, Result<Listed>)>, unavailable: Vec<(Source, String)> },
+    Lists { listing: Listing, lists: Vec<(Target, Result<Listed>)>, unavailable: Vec<(Source, String)> },
     Read(Result<(Issue, Detail)>),
     People(Source, Result<Vec<Person>>),
     Found(Result<Issue>),
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Listing {
+    pub(in crate::app) query: Query,
+    pub(in crate::app) page: Page,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Target {
+    pub(in crate::app) source: Source,
+    pub(in crate::app) project: u64,
 }
 
 #[derive(Debug)]

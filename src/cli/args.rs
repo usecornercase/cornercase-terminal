@@ -13,6 +13,7 @@ pub(crate) mod held;
 pub(crate) mod issue;
 pub(crate) mod machine;
 pub(crate) mod machines;
+pub(crate) mod persona;
 pub(crate) mod plugin;
 pub(crate) mod ports;
 pub(crate) mod processes;
@@ -196,7 +197,7 @@ pub(crate) enum Control {
     Notify(NotifyArgs),
     #[command(about = "Have agents message you on Telegram or Discord until you turn it off", after_help = AWAY_HELP)]
     Away(AwayArgs),
-    #[command(about = "Mark an agent's pane as pending review, or as reviewed", after_help = MARK_HELP)]
+    #[command(about = "Mark an agent's pane as pending review, as reviewed, or as seen", after_help = MARK_HELP)]
     Mark(MarkArgs),
     #[command(about = "Find the panes where some text was said: agent transcripts and every pane's history", after_help = SEARCH_HELP)]
     Search(SearchArgs),
@@ -272,9 +273,15 @@ pub(crate) enum Control {
         after_help = MOVE_PANE_HELP
     )]
     MovePane(arrange::MovePaneArgs),
-    #[command(about = "Collapse a group, project, workspace or agent in the sidebar", after_help = FOLD_HELP)]
+    #[command(
+        about = "Collapse a group, project, workspace or agent in the sidebar, or a whole sidebar section",
+        after_help = FOLD_HELP
+    )]
     Collapse(arrange::FoldArgs),
-    #[command(about = "Expand a group, project, workspace or agent in the sidebar", after_help = FOLD_HELP)]
+    #[command(
+        about = "Expand a group, project, workspace or agent in the sidebar, or a whole sidebar section",
+        after_help = FOLD_HELP
+    )]
     Expand(arrange::FoldArgs),
     #[command(about = "Create a group, change its icon and colour, or delete it", after_help = GROUP_HELP)]
     Group(arrange::GroupArgs),
@@ -330,6 +337,11 @@ pub(crate) enum Control {
         after_help = crate::cli::help::BOT_HELP
     )]
     Bot(bot::BotArgs),
+    #[command(
+        about = "Import, list and remove personas: how an agent works, given to a flow's roles",
+        after_help = crate::cli::help::PERSONA_HELP
+    )]
+    Persona(persona::PersonaArgs),
     #[command(
         about = "List what every pane runs with its CPU and memory, as the Processes dialog does, or stop a program",
         after_help = PROCESSES_HELP
@@ -557,6 +569,13 @@ pub(crate) struct SendArgs {
                 feedback survey"
     )]
     pub(crate) force: bool,
+    #[arg(
+        long,
+        value_name = "ID",
+        help = "The `paste` of a file you pasted there with `paste-file --json`: the text does not wait for that paste \
+                as for a person's draft; repeat it for each file"
+    )]
+    pub(crate) after_paste: Vec<u64>,
     #[command(flatten)]
     pub(crate) print: Print,
     #[command(flatten)]
@@ -584,13 +603,13 @@ pub(crate) struct ReadArgs {
     #[arg(
         long = "pane",
         value_name = "ID",
-        help = "The pane; with --last-message, repeat it to read several [default: the one this runs in, else the shown one]"
+        help = "The pane; with --last-message or --pending, repeat it to read several [default: the one this runs in, else the shown one]"
     )]
     pub(crate) panes: Vec<u64>,
     #[arg(
         long = "tab",
         value_name = "ID",
-        help = "A tab: its agent's pane, else its active one; with --last-message, repeat it"
+        help = "A tab: its agent's pane, else its active one; with --last-message or --pending, repeat it"
     )]
     pub(crate) tabs: Vec<u64>,
     #[arg(
@@ -602,6 +621,36 @@ pub(crate) struct ReadArgs {
     pub(crate) lines: Option<u64>,
     #[arg(long, conflicts_with = "lines", help = "The last message of the agent in the pane, from its own record")]
     pub(crate) last_message: bool,
+    #[arg(
+        long,
+        conflicts_with_all = ["lines", "last_message"],
+        help = "What the agent in the pane waits for you to answer, from its own record"
+    )]
+    pub(crate) pending: bool,
+    #[arg(
+        long,
+        conflicts_with_all = ["lines", "last_message", "pending"],
+        help = "The conversation of the agent in the pane, oldest first, from its own record"
+    )]
+    pub(crate) messages: bool,
+    #[arg(
+        long,
+        value_name = "N",
+        requires = "messages",
+        value_parser = clap::value_parser!(u64).range(1..),
+        help = "With --messages, only the newest N [default: 20; with --after, all of them]"
+    )]
+    pub(crate) last: Option<u64>,
+    #[arg(
+        long,
+        value_name = "ID",
+        requires = "messages",
+        conflicts_with = "after",
+        help = "With --messages, the messages before this id"
+    )]
+    pub(crate) before: Option<u64>,
+    #[arg(long, value_name = "ID", requires = "messages", help = "With --messages, the messages after this id")]
+    pub(crate) after: Option<u64>,
     #[command(flatten)]
     pub(crate) view: ViewArg,
     #[command(flatten)]
@@ -695,6 +744,14 @@ pub(crate) struct FocusArgs {
     pub(crate) machine: Option<String>,
     #[arg(
         long,
+        value_name = "BOT",
+        group = "Which",
+        conflicts_with_all = ["view", "reveal", "machine"],
+        help = "Show this bot's chat in the window, on the Bots page, as a click on its row does: its id or its name"
+    )]
+    pub(crate) bot: Option<String>,
+    #[arg(
+        long,
         value_name = "TEXT",
         conflicts_with_all = ["tab", "workspace", "worktree", "project"],
         help = "Also scroll the pane to this text and select it, as Enter on a result of the search does: the text `cornercase search` looked for"
@@ -719,6 +776,12 @@ pub(crate) struct MarkArgs {
     pub(crate) target: Target,
     #[arg(long, help = "Take the mark off: the agent's work has been reviewed")]
     pub(crate) reviewed: bool,
+    #[arg(
+        long,
+        conflicts_with = "reviewed",
+        help = "Only take the done mark (✓) off, as looking at its tab does: a pending review mark stays"
+    )]
+    pub(crate) seen: bool,
     #[command(flatten)]
     pub(crate) boot: BootArg,
 }

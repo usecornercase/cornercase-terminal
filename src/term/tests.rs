@@ -422,6 +422,35 @@ mod resize {
 }
 
 #[cfg(unix)]
+mod waiting_fold {
+    use super::*;
+
+    #[test]
+    fn a_pane_with_no_agent_drops_it() {
+        let (mut term, _rx) = spawn_sh();
+        term.fold = Some(By::Start);
+
+        term.settle_waiting_fold(&Config::default());
+
+        assert_eq!(term.fold, None);
+    }
+
+    #[rstest]
+    #[case::an_agent(By::Agent(4))]
+    #[case::a_shell(By::Shell(1))]
+    #[case::the_pane(By::Pane)]
+    fn any_other_fold_stays(#[case] by: By) {
+        let (mut term, _rx) = spawn_sh();
+        term.fold = Some(by.clone());
+
+        term.settle_waiting_fold(&Config::default());
+        term.unstarted();
+
+        assert_eq!(term.fold, Some(by));
+    }
+}
+
+#[cfg(unix)]
 mod kill {
     use super::*;
 

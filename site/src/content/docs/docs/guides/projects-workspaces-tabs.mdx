@@ -97,7 +97,7 @@ Click **`+ New`** under the workspaces, then **new workspace**, to start another
 - **With its own worktree** (the default in a repository): the name is a branch, and the workspace is a separate checkout of the repository in `~/.cornercase/worktrees/<repo>/<branch>`. Its files, builds and agents don't touch your other work. See [Git worktrees](../worktrees/).
 - **Without**: the workspace uses the project folder itself, under the name you chose. This is handy to keep a group of tabs together, for example a `servers` workspace next to `main`.
 
-With [machines](../machines/) listed, the dialog has a `run on` row: pick a machine and the workspace is made in that machine's clone of the project, and shows under it in your sidebar. When the machine has no clone yet, **create** offers to [clone the project there](../machines/#clone-the-project-there) first.
+With [machines](../machines/) listed, the dialog has a `run on` row: pick a machine, or **auto** for the one with the most [free memory](../machines/#let-cornercase-choose-with-auto), and the workspace is made in that machine's clone of the project, and shows under it in your sidebar. When the machine has no clone yet, **create** offers to [clone the project there](../machines/#clone-the-project-there) first.
 
 Workspaces are listed in the order they were created, or the order you [dragged them](#reorder) into, never sorted by name or branch: a new one goes at the end.
 
@@ -464,6 +464,7 @@ Closed agents are saved with the session, so they survive `kill-server` and a re
 
 - **Scroll** a column with the mouse wheel when it has more rows than fit. `↑ n more` and `↓ n more` tell you what is hidden, and the `+` buttons stay at the bottom.
 - **Resize** a column by dragging the border on its right. The panes follow live. Double-click a border to reset that column to its default width.
+- **Collapse a whole section**: click **Projects**, **Workspaces** or **Agents** at the top of its list, and the list folds under its title (`▸`); click again to open it. The other sections take the room: in the stacked layouts the open list gets the whole column, side by side folded projects leave their column to the [agents section](#the-agents-section), and a folded **Workspaces** keeps its column, blank. A folded title shows `!`, `●` or `✓` when something it hides needs you and, with **counts** on, how many rows it hides where that fits beside the title. Nothing else opens a section again (jumping to a project or an agent leaves it folded), and it is saved with your session. From a script: [`cornercase collapse --section`](../scripts-and-agents/#arrange).
 - **Pick a layout** in **settings → UI → sidebar**:
   - *projects_on_top* (the default) puts both lists in one column, the projects above the active project's workspaces, so the panes get the most room;
   - *workspaces_on_top* swaps the two;
@@ -485,6 +486,13 @@ Column widths, the line between stacked lists, the height of the [agents section
   crop={[0, 0, 60, 38]}
 />
 
+<Screen
+  name="sidebar-folded"
+  alt="The stacked sidebar with Projects collapsed to its title, which says it hides 4 projects and that one needs you (!), then the workspaces of web-shop with their tabs below the line, and the agents section at the bottom listing the running agents"
+  caption="A collapsed section leaves its room to the others."
+  crop={[0, 0, 60, 38]}
+/>
+
 ### The tree
 
 With **settings → UI → sidebar** set to *tree*, one list holds your groups, every project, their workspaces and their tabs, indented one step per level. A tab in another project is one click away, and the agents of every open project show what they are doing at once.
@@ -497,6 +505,7 @@ With **settings → UI → sidebar** set to *tree*, one list holds your groups, 
 />
 
 - Click **`▾`** to collapse a project or a workspace and **`▸`** to expand it again. A click on the rest of its row opens it and expands it. Group headers collapse as everywhere else.
+- The **Projects** title folds the whole tree.
 - A collapsed project shows how many workspaces it has, and `!` or `✓` when something inside needs you; a collapsed workspace shows the most urgent status of its agents, working ones included. Open rows leave that to their tabs.
 - The cyan bar `▌` on the left edge marks the tab on screen, or the row that hides it while collapsed. Tabs hang from their workspace's arrow on thin tree lines.
 - Each project ends with **`+ New`** (**new workspace** or **start a flow…**, for that project) and each workspace with **`+ Tab`**: adding a tab under another project switches to it.
@@ -522,6 +531,7 @@ With **settings → UI → tabs** set to *top*, a workspace's tabs leave the sid
 - When the tabs don't fit, **`‹`** and **`›`** at the ends and the mouse wheel scroll them; the tab you switch to always comes into view.
 - Drag a tab sideways to reorder it; right-click it, or use its `⋯`, to rename it.
 - A workspace row still shows `!` or `✓` when one of its tabs needs you.
+- While a [machine's workspace](../machines/#acting-on-a-machines-tabs) shows, the bar shows its tabs, with the same `+`, `⋯` and `×`.
 
 Below 90 columns the [compact layout](../small-terminals/) lists the tabs in its menu, as always.
 
@@ -555,9 +565,10 @@ Turn on **settings → UI → agents section** to list every Claude Code, Codex,
   - If something new appears while the dialog is open (another tab or agent in that workspace), **close** shows it again with the new list instead of closing. **Esc**, **cancel** or a click outside closes the dialog and leaves everything running.
 - Rows keep the order of the sidebar, so they don't move under your pointer; the icon tells you which one waits. When no agent runs, the section says *no agents running* instead of disappearing.
 - **Agents started by another agent hang under it.** An agent that starts others with [`cornercase start`](../scripts-and-agents/#create), `new-tab` or `split` from its own pane, or a [flow](../flows/)'s orchestrator, gets them listed right below it, indented, with `├` before each one and `└` before the last, like a workspace's tabs. Agents under one parent, and the parents themselves, keep the order of the sidebar. An agent you started yourself, or one whose parent is gone (its pane closed, or the agent that started it is no longer there: it exited, or another conversation runs in that pane), is a row of its own at its place in the sidebar's order: when a parent closes, the agents under it move back up rather than hanging under the parent's parent. The tree is drawn at most three levels deep (one in a sidebar under 20 columns); deeper agents line up at the last level, still in order. After a restart, an agent's children come back under it once it resumes its conversation.
-- **Collapse an agent's team.** An agent that started others has a muted `▾` before its status icon: click it to fold the agents under it into its row, and `▸` to show them again (or right-click the row for **collapse** and **expand**). A click on the rest of the row still jumps to the agent. A collapsed row shows how many agents it hides (`+4`) and, when one of them needs you, its icon (`!`, `●` or `✓`; working ones say nothing), so a team you put away can still call you. A new agent started under a collapsed one stays hidden and only raises the count. Jumping to a hidden agent, with the keys menu's `a`, a notification, **go** or `cornercase focus`, opens the way to it, and collapsing the agent you are on moves the `▌` up to the row that hides it. A fold belongs to the agent you collapsed: when it exits or another conversation starts in its pane, the agent there next shows its team, and the fold comes back with that conversation, also after a restart that resumes it. opencode and custom agents keep a fold while their process runs, and not across a restart. `cornercase collapse --pane ID` and `expand --pane ID` do the same from a script.
+- **Collapse an agent's team.** An agent that started others has a muted `▾` before its status icon: click it to fold the agents under it into its row, and `▸` to show them again (or right-click the row for **collapse** and **expand**). A click on the rest of the row still jumps to the agent. A collapsed row shows how many agents it hides (`+4`) and, when one of them needs you, its icon (`!`, `●` or `✓`; working ones say nothing), so a team you put away can still call you. A new agent started under a collapsed one stays hidden and only raises the count. Jumping to a hidden agent, with the keys menu's `a`, a notification, **go** or `cornercase focus`, opens the way to it, and collapsing the agent you are on moves the `▌` up to the row that hides it. A fold belongs to the agent you collapsed: when it exits or another conversation starts in its pane, the agent there next shows its team, and the fold comes back with that conversation, also after a restart that resumes it. opencode and custom agents keep a fold while their process runs, and not across a restart. `cornercase collapse --pane ID` and `expand --pane ID` do the same from a script, and `cornercase start --folded` or `flow run --folded` starts an agent or a flow's orchestrator already collapsed.
 - **A flow's team goes by its roles.** The members of a [flow](../flows/) share its workspace, so their rows would all read the same. Each one hangs under the orchestrator and shows only its role: `coder`, `reviewer`, `security`. The orchestrator keeps its project and workspace and adds `· orchestrator` when the sidebar is wide enough. A member whose orchestrator is no longer listed shows its place and then its role, and an agent a member started looks as any other. Renaming a tab doesn't change a role.
 - **Agents on your [machines](../machines/)** are listed too, with the machine's tag, after the agents of the project they pair with. A click shows their tab, and folding one folds it on the machine: see [Its agents in the agents section](../machines/#its-agents-in-the-agents-section).
+- **Click its `Agents` title** to fold the whole section under it, and again to open it. That is not collapsing teams: each keeps its own fold.
 - **Drag the line above it** to make it taller or shorter, and double-click the line to go back to a third of the room. Its height is saved with your session.
 - In a narrow sidebar the model goes first, then the role that follows a project and workspace, then the workspace; the icon and the project stay.
 
@@ -572,7 +583,7 @@ Turn on **settings → UI → icon bar** to move the buttons at the bottom of th
 - The panels and **`Issues`** are at the top; **`Help`** and a gear at the bottom, with the [machine](../remote/#switch-machines-from-the-window) the window is on above **`Help`** once it has reached another one or a program has added one. The gear opens the same menu as **`More ▴`**: new bot, the queue, settings, usage, processes, remote, quit and an available update, which turns the gear cyan. A button that doesn't apply, such as **`Changes`** outside a git repository or **Flow** in a workspace that runs no flow, is left out and the others close up.
 - **Hover an icon** to see its name beside it, such as *Changes 3*.
 - The panel that is open is marked with the cyan bar `▌` and a cyan icon. Click its icon again to close it.
-- The number of changed files sits at the corner of the **`Changes`** icon, in a circle (`9+` from ten on); **`TODO`** gets a grey dot while items are left to do, and the gear a green one while a browser is attached or you are away on Telegram or Discord.
+- The number of changed files sits at the corner of the **`Changes`** icon, in a circle (`9+` from ten on); **`TODO`** gets a grey dot while items are left to do, and the gear a green one while a browser is attached or you are away on Telegram or Discord, or, in yellow, how many queue entries [wait for room](../queue/#wait-for-room).
 - The [compact layout](../small-terminals/)'s top bar and the search buttons of the [changes](../changes/) and [files](../files/) panels follow the [`icons`](../../reference/configuration/#icons) setting, which turns them on in every window when the icon bar is on.
 
 The icons come from [Nerd Fonts](https://www.nerdfonts.com/). Ghostty, kitty and WezTerm include them, so they show without installing anything; in another terminal, install a Nerd Font and pick it as your terminal's font, or the icons show as empty boxes. The size of an icon is your terminal's choice: a program can only say which character goes in a cell. The **icons** setting decides which windows draw them: with `auto`, the default, each window does when its terminal ships them (and the icon bar counts as saying yours does).

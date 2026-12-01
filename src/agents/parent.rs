@@ -14,6 +14,7 @@ pub(crate) enum By {
     Agent(i32),
     Shell(i32),
     Pane,
+    Start,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,6 +62,7 @@ impl By {
             Self::Agent(pid) => now.agent == Some(*pid),
             Self::Shell(pid) => now.shell == Some(*pid) && now.agent.is_none() && now.conversation.is_none(),
             Self::Pane => true,
+            Self::Start => now.agent.is_none(),
         }
     }
 

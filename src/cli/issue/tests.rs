@@ -53,10 +53,42 @@ fn a_list_is_tab_separated_under_a_header_with_dashes_for_nothing() {
         title: "Fix\tthe\nlogin".into(),
         ..IssueInfo::default()
     };
-    let text = tsv(&LIST_COLUMNS, &[issue]).expect("a table");
+    let in_project = IssueInfo { project: Some(3), ..issue.clone() };
+    let text = tsv(&LIST_COLUMNS, &[issue, in_project]).expect("a table");
     let mut lines = text.lines();
-    assert_eq!(lines.next(), Some("source\tkey\tstate\tauthor\tupdated_at\ttitle\turl\tbranch"));
-    assert_eq!(lines.next(), Some("github\t#7\t-\t-\t-\tFix the login\t-\t-"));
+    assert_eq!(lines.next(), Some("source\tkey\tstate\tauthor\tupdated_at\ttitle\turl\tbranch\tproject"));
+    assert_eq!(lines.next(), Some("github\t#7\t-\t-\t-\tFix the login\t-\t-\t-"));
+    assert_eq!(lines.next(), Some("github\t#7\t-\t-\t-\tFix the login\t-\t-\t3"));
+}
+
+#[test]
+fn a_page_with_more_names_the_command_for_the_next_and_a_local_filter_says_so() {
+    let lists = Lists {
+        sources: vec![
+            ListedInfo {
+                source: "github".into(),
+                project: Some(3),
+                next: Some("100".into()),
+                search: Some(Searched::Tracker),
+                ..ListedInfo::default()
+            },
+            ListedInfo {
+                source: "shortcut".into(),
+                next: Some("/api/v3/search/stories?next=a&b".into()),
+                ..ListedInfo::default()
+            },
+            ListedInfo { source: "asana".into(), search: Some(Searched::Local), ..ListedInfo::default() },
+        ],
+        ..Lists::default()
+    };
+    assert_eq!(
+        page_lines(&lists, ""),
+        [
+            "GitHub: more with --source github --project 3 --after 100",
+            "Shortcut: more with --source shortcut --after '/api/v3/search/stories?next=a&b'",
+            "Asana: filtered here, among the issues it listed",
+        ]
+    );
 }
 
 #[test]
@@ -96,5 +128,29 @@ fn an_issue_reads_as_its_title_details_body_and_comments() {
     assert_eq!(
         read_text(&read),
         "#7  Fix the login\nopen · bug\nhttps://github.com/acme/shop/issues/7\nbranch issue-7-fix-the-login\n\nIt **breaks**.\n\n@bo · 2026-09-19\nSame here\n"
+    );
+}
+
+#[test]
+fn the_hint_for_the_next_page_repeats_the_filters() {
+    let lists = Lists {
+        sources: vec![ListedInfo {
+            source: "github".into(),
+            project: Some(3),
+            next: Some("100".into()),
+            ..ListedInfo::default()
+        }],
+        ..Lists::default()
+    };
+    let args = ["issue", "list", "--source", "github", "--closed", "--assignee", "me", "--query", "log in"];
+    let cli =
+        <crate::cli::Cli as clap::Parser>::try_parse_from(std::iter::once("cornercase").chain(args)).expect("parse");
+    let Some(crate::cli::args::Command::Control(crate::cli::args::Control::Issue(issue))) = cli.command else {
+        panic!("not an issue command")
+    };
+    let IssueAction::List(list) = issue.action else { panic!("not a list") };
+    assert_eq!(
+        page_lines(&lists, &filter_words(&list)),
+        ["GitHub: more with --source github --project 3 --closed --assignee me --query 'log in' --after 100"]
     );
 }

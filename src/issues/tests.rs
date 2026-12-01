@@ -29,6 +29,20 @@ mod filter {
     fn keeps_the_matching_issues_in_order(#[case] query: &str, #[case] expected: Vec<u64>) {
         assert_eq!(found(query), expected);
     }
+
+    #[test]
+    fn found_in_takes_a_lower_case_needle_and_matches_the_assignees() {
+        let issue = Issue { assignees: vec!["Marta".into()], ..gh(7, "Login") };
+        assert!(found_in(&issue, "marta") && found_in(&issue, "login") && !found_in(&issue, "zzz"));
+    }
+}
+
+#[rstest]
+#[case::nothing(Page::default(), true)]
+#[case::a_search(Page { search: "x".into(), after: None }, false)]
+#[case::a_later_page(Page { search: String::new(), after: Some("100".into()) }, false)]
+fn a_page_is_plain_without_a_search_or_a_cursor(#[case] page: Page, #[case] plain: bool) {
+    assert_eq!(page.plain(), plain);
 }
 
 #[test]
@@ -84,6 +98,17 @@ mod prompt {
     #[case::newlines_are_kept("a\nb", "a\nb")]
     fn fills_in_the_issue(#[case] template: &str, #[case] expected: &str) {
         assert_eq!(prompt(template, &gh(7, "it's broken"), "issue-7"), expected);
+    }
+
+    #[rstest]
+    #[case::no_words("Fix {key}: {title}\n", None, "Fix #7: it's broken\n")]
+    #[case::blank_words("Fix {key}: {title}\n", Some(" \n"), "Fix #7: it's broken\n")]
+    #[case::words_after_a_blank_line("Fix {key}: {title}", Some("only the API"), "Fix #7: it's broken\n\nonly the API")]
+    #[case::words_are_trimmed("Fix {key}", Some("  only the API\n"), "Fix #7\n\nonly the API")]
+    #[case::one_blank_line_after_a_newline("Fix {key}\n\n\n", Some("only the API"), "Fix #7\n\nonly the API")]
+    #[case::an_empty_template_gives_the_words_alone("", Some("only the API"), "only the API")]
+    fn adds_your_words_after_the_issue(#[case] template: &str, #[case] words: Option<&str>, #[case] expected: &str) {
+        assert_eq!(prompt_with(template, &gh(7, "it's broken"), "issue-7", words), expected);
     }
 }
 

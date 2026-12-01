@@ -3,7 +3,7 @@ pub(crate) mod adf;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::Value;
 
-use super::{Account, Comment, Detail, Issue, LIMIT, Listed, Person, Query, Source, Who, checklist, join_body};
+use super::{Account, Comment, Detail, Issue, LIMIT, Listed, Page, Person, Query, Source, Who, checklist, join_body};
 use crate::error::{Error, Result};
 use crate::http::{self, Answer, Service, path_segment, text};
 use crate::time::parse_time;
@@ -65,12 +65,12 @@ impl Api {
         Ok(people)
     }
 
-    pub(crate) fn list(&self, query: &Query) -> Result<Listed> {
+    pub(crate) fn list(&self, query: &Query, page: &Page) -> Result<Listed> {
         let account = self.whoami()?;
-        let jql = jql(query, &self.jql);
+        let jql = jql(query, &self.jql, &page.search);
         let mut issues = Vec::new();
-        let mut next = String::new();
-        loop {
+        let mut next = page.after.clone().unwrap_or_default();
+        let last = loop {
             let max = PAGE.min(LIMIT - issues.len()).to_string();
             let mut params = vec![("jql", jql.as_str()), ("fields", LIST_FIELDS), ("maxResults", max.as_str())];
             if !next.is_empty() {
@@ -79,12 +79,14 @@ impl Api {
             let page = self.get("/rest/api/3/search/jql", &params, "the search was not found")?;
             issues.extend(page["issues"].as_array().into_iter().flatten().map(|node| self.issue(node)));
             next = text(&page, "/nextPageToken");
-            if next.is_empty() || page["isLast"].as_bool() == Some(true) || issues.len() >= LIMIT {
-                break;
+            let last = page["isLast"].as_bool() == Some(true);
+            if next.is_empty() || last || issues.len() >= LIMIT {
+                break last;
             }
-        }
+        };
         issues.truncate(LIMIT);
-        Ok(Listed { account: Some(account), issues })
+        let next = (!next.is_empty() && !last).then_some(next);
+        Ok(Listed { account: Some(account), issues, next, ..Listed::default() })
     }
 
     pub(crate) fn find(&self, key: &str) -> Result<Issue> {
@@ -212,7 +214,7 @@ pub(crate) fn check_email(input: &str) -> std::result::Result<String, &'static s
     }
 }
 
-pub(crate) fn jql(query: &Query, extra: &str) -> String {
+pub(crate) fn jql(query: &Query, extra: &str, search: &str) -> String {
     let mut parts = Vec::new();
     let extra = without_order(extra);
     if !extra.is_empty() {
@@ -227,6 +229,9 @@ pub(crate) fn jql(query: &Query, extra: &str) -> String {
             Who::Me => parts.push(format!("{field} = currentUser()")),
             Who::User { id, .. } | Who::Person(id) => parts.push(format!("{field} = {}", quoted(id))),
         }
+    }
+    if !search.is_empty() {
+        parts.push(format!("text ~ {}", quoted(search)));
     }
     if parts.is_empty() {
         parts.push(ANY.to_string());

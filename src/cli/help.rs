@@ -30,7 +30,7 @@ shows. Where a command takes --workspace ID, --worktree BRANCH names the workspa
 instead, in that same project. Only `focus`, `go` and `--focus` change what the window shows, or with --view ID what that view shows (see `cornercase view`). The
 commands exit with 1 on errors and timeouts, 2 on wrong usage, a branch no workspace is on
 included, or one several are on (both list the workspaces to pick from), and 3 when a command that
-asks several sources (usage, issue list, files list, read --last-message with several panes) printed its whole
+asks several sources (usage, issue list, files list, read --last-message or read --pending with several panes) printed its whole
 answer but some of them failed, input --follow could not send some lines, or a line of requests --follow failed: each failed entry says
 why, in its error with --json.
 A command given --boot (", boot_commands!(), ") exits with 4 when it names another run
@@ -82,6 +82,9 @@ send again once it is back, or pass --force. So is a pane whose flow role's agen
 `cornercase flow runs`), where the text would be typed into its shell, even with --force:
 `cornercase agents reopen --workspace ID` starts it again there. While a person is typing in the pane the text waits for them
 and goes right after their prompt (`held_sends` in the JSON); `cornercase held` acts on it from elsewhere.
+A file pasted with `cornercase paste-file` counts as such a draft; --after-paste ID (the `paste` of
+`paste-file --json`, once per file) sends past it. It is still held when a person typed there before
+or after the paste, and every refusal above still applies.
 If they choose send now while they have a draft, the text is pasted after it without its Enter, and the
 command fails saying it is in their input. A Claude Code agent whose turn ended on an API error is
 `failed`, not waiting, and takes the text. From a flow's orchestrator, a send that goes on to a stage
@@ -122,35 +125,6 @@ Examples:
 pub(super) const UNTIL_AFTER: &str = "Wait until the pane is in this state instead";
 pub(super) const KEY_NAMES: &str = "enter, esc, tab, backspace, space, up, down, left, right, home, end, pageup,
 pagedown, delete, insert, f1 to f12 or one character, each after any of ctrl+, alt+ and shift+";
-pub(super) const READ_HELP: &str =
-    "Lines the terminal wrapped come back joined, and empty lines at the end are left out.
-
-With --last-message it prints the last message the agent in the pane wrote, as plain text, from
-its own record (Claude Code's transcript, Codex's rollout, Gemini's session file, opencode's
-database, Grok Build's session, Cursor CLI's chat store, GitHub Copilot CLI's session events, Vibe CLI's unified session store) instead of the
-screen, so it comes whole even once it scrolled off, without the input box or status lines. While the agent works
-it is the newest one so far. --json adds when it was written and whether the agent's turn is over. It fails on a
-pane without Claude Code, Codex, Gemini CLI, opencode, Grok Build, Cursor CLI, Vibe CLI or GitHub Copilot CLI, and before
-the agent wrote anything.
-
-With --last-message, repeat --pane or --tab to read several agents at once. Each message has a
-header with its pane, agent, turn_over and written time; --json gives {\"panes\": [...]}. Panes come
-first, then tabs, in the order given, and a repeated id is read once. Errors stay with their target,
-and it exits 3 after reading them all if any failed; with no server it prints nothing and exits 1.
-One target keeps the output above. Reading the screen takes only one target. With --boot, a server that
-restarted since ends it with 4 before anything is printed, with several targets too.
-
-Claude Code's feedback survey (`How is Claude doing this session? (optional)`, then
-`1: Bad  2: Fine  3: Good  0: Dismiss`) may show above its input box: it is Claude Code asking you,
-not the agent's output. `cornercase keys --pane N 0` dismisses it.
-
-Examples:
-  cornercase read --pane 12
-  cornercase read --pane 7 --lines 200 > build.log
-  cornercase read --pane 12 --last-message
-  cornercase --remote vps read --pane 9 --last-message --boot 4242-1700000000
-  cornercase read --tab 4 --last-message --json
-  cornercase read --last-message --pane 12 --pane 15 --json";
 pub(super) const WAIT_HELP: &str =
     "By default it waits until the agent stops working: idle, done, failed, pending (marked for review) or
 waiting. A Claude Code agent whose turn is over while a background shell it started still runs
@@ -186,7 +160,10 @@ the dialog's unlock and remove does; changes still need --force.
 and the tabs of the agents it started in the same workspace, at any depth. For a member of a flow
 run, its whole team closes and the run ends. Agents it started elsewhere keep running. Nothing is
 removed from disk, a worktree and its branch stay (close --workspace ID --remove-worktree removes
-a worktree). With --check it only says what would stop and keep running.
+a worktree). With --check it only says what would stop and keep running. --keep keeps what it
+closes with the workspace's closed agents, as agents close does: agents reopen brings it back and
+agents forget drops it; without it the agent is closed for good. --tabs and --stops take the lists
+of --check --json: if the agent started something since, it is refused and nothing closes.
 --boot BOOT says which run of the server the id is from: `boot` in `status --json`, or in a machine's
 entry there. Ids last one run, so a server that restarted since refuses, nothing closes, and the
 command prints why and exits with 4.
@@ -199,6 +176,8 @@ Examples:
   cornercase close --worktree fix/login --remove-worktree --unlock
   cornercase close --agent --pane 12 --check
   cornercase close --agent --pane 12
+  cornercase close --agent --pane 12 --keep
+  cornercase close --agent --pane 12 --keep --tabs 9,11
   cornercase --remote vps close --workspace 7 --boot 4242-1700000000";
 pub(super) const RENAME_HELP: &str =
     "--boot BOOT says which run of the server the id is from: `boot` in `status --json`, or in a machine's
@@ -286,6 +265,7 @@ group rows, until it is marked as reviewed or its agent starts working again on 
 answer to its question. Looking at the tab does not take it off, unlike the ✓ of an agent that finished while you looked elsewhere.
 Both marks are saved with the session, so they come back after a restart with the conversation.
 From a flow's orchestrator, marking its own pane prints one `warning: …` on stderr naming every stage not run since the last change.
+--seen takes only the ✓ off and leaves a blue ● as it is, for a program that showed the agent without a view.
 
 --boot BOOT says which run of the server the pane or tab id is from: `boot` in `status --json`, or in
 a machine's entry there. Ids last one run, so a server that restarted since refuses, nothing is
@@ -295,6 +275,7 @@ Examples:
   cornercase mark
   cornercase mark --pane 12
   cornercase mark --pane 12 --reviewed
+  cornercase mark --pane 12 --seen
   cornercase --remote vps mark --pane 9 --boot 4242-1700000000";
 pub(super) const TODO_HELP: &str = "Examples:
   cornercase todo add review the login fix
@@ -692,7 +673,8 @@ Examples:
 pub(super) const FOLD_HELP: &str =
     "Sets it, whatever it was: a group shows or hides its projects, a project its workspaces and a
 workspace its tabs; an agent's pane (--pane) hides the agents it started in the agents section
-for as long as the agent running there now keeps running (another conversation there starts expanded).
+for as long as the agent running there now keeps running (another conversation there starts expanded);
+a section (--section) hides its whole list in the sidebar of every window, and is kept across restarts.
 Its shells keep running.
 
 --boot BOOT says which run of the server the id is from: `boot` in `status --json`, or in a machine's
@@ -702,6 +684,7 @@ unfolded, and the command prints why and exits with 4.
 Examples:
   cornercase collapse --group 12
   cornercase collapse --pane 12
+  cornercase collapse --section agents
   cornercase expand --worktree fix/login
   cornercase --remote vps collapse --pane 9 --boot 4242-1700000000";
 pub(super) const GROUP_HELP: &str =
@@ -751,15 +734,18 @@ mod files;
 mod flow;
 mod held;
 mod input;
+mod issue;
 mod machines;
 mod open;
 mod pair;
 mod paste_file;
+mod persona;
 mod plugin;
 mod plugin_windows;
 mod ports;
 mod processes;
 mod pull_request;
+mod read;
 mod recap;
 mod requests;
 mod setup;
@@ -769,9 +755,10 @@ mod tunnels;
 mod worktrees;
 
 pub(in crate::cli) use bot::{
-    BOT_ABOUT_HELP, BOT_AGENTS_HELP, BOT_EDIT_HELP, BOT_HELP, BOT_HISTORY_HELP, BOT_ID_HELP, BOT_NEW_HELP,
-    BOT_SAY_HELP, BOT_SECRET_ASK_HELP, BOT_SECRET_DECLINE_HELP, BOT_SECRET_GET_HELP, BOT_SECRET_GIVE_HELP,
-    BOT_SECRET_HELP, BOT_SECRET_LIST_HELP, BOT_SECRET_REMOVE_HELP, BOT_SECRET_SET_HELP, BOT_SETUP_HELP,
+    BOT_ABOUT_HELP, BOT_AGENTS_HELP, BOT_EDIT_HELP, BOT_HELP, BOT_HISTORY_HELP, BOT_ID_HELP, BOT_MEMORY_HELP,
+    BOT_NEW_HELP, BOT_SAY_HELP, BOT_SECRET_ASK_HELP, BOT_SECRET_DECLINE_HELP, BOT_SECRET_GET_HELP,
+    BOT_SECRET_GIVE_HELP, BOT_SECRET_HELP, BOT_SECRET_LIST_HELP, BOT_SECRET_REMOVE_HELP, BOT_SECRET_SET_HELP,
+    BOT_SETUP_HELP,
 };
 pub(in crate::cli) use changes::{CHANGES_FILE_HELP, CHANGES_GAP_HELP};
 pub(in crate::cli) use clone::CLONE_HELP;
@@ -785,15 +772,18 @@ pub(in crate::cli) use flow::{
 };
 pub(in crate::cli) use held::HELD_HELP;
 pub(in crate::cli) use input::INPUT_HELP;
+pub(in crate::cli) use issue::ISSUE_LIST_HELP;
 pub(in crate::cli) use machines::{MACHINES_ADD_HELP, MACHINES_HELP, MACHINES_UPDATE_HELP};
 pub(in crate::cli) use open::OPEN_HELP;
 pub(in crate::cli) use pair::CONFIG_PAIR_HELP;
 pub(in crate::cli) use paste_file::PASTE_FILE_HELP;
+pub(in crate::cli) use persona::{PERSONA_EDIT_HELP, PERSONA_HELP, PERSONA_IMPORT_HELP, PERSONA_NEW_HELP};
 pub(in crate::cli) use plugin::PLUGIN_HELP;
 pub(in crate::cli) use plugin_windows::PLUGIN_WINDOWS_HELP;
 pub(in crate::cli) use ports::{PORTS_HELP, PORTS_STOP_ABOUT, PORTS_STOP_HELP};
 pub(in crate::cli) use processes::{PROCESSES_HELP, PROCESSES_STOP_ABOUT, PROCESSES_STOP_HELP};
 pub(in crate::cli) use pull_request::PULL_REQUEST_HELP;
+pub(in crate::cli) use read::READ_HELP;
 pub(in crate::cli) use recap::RECAP_HELP;
 pub(in crate::cli) use requests::REQUESTS_HELP;
 pub(in crate::cli) use setup::SETUP_HELP;
@@ -812,8 +802,8 @@ pub(super) const VIEW_HELP: &str =
     "For programs that draw cornercase themselves, such as an editor extension or a GUI, so that each
 picks its own tab and size without touching the window or the others. It keeps running and prints
 the session as one JSON line each time it changes, like `status --follow`, with a `view` object:
-id, projection, active, cols, rows, shown (the project, workspace, tab and pane it shows) and
-controls (whether it sizes its tab's terminals now). The view lives while this command runs:
+id, projection, active, cols, rows, shown (the project, workspace, tab and pane it shows),
+controls (whether it sizes its tab's terminals now) and claims (false for a --no-claim view). The view lives while this command runs:
 stopping it closes the view and gives its tabs back. The first line is the state now; the view's id
 is in it. Keep it running in the background (`cornercase view --cols 120 --rows 40 > view.jsonl &`),
 read the id from the first line, and pass it as --view ID to `focus`, `open`, `clone`, `new-workspace`,
@@ -835,17 +825,21 @@ notification, and the tab behind the chat no longer counts as seen. `view-set --
 A tab's terminals take the size of the window or the view that claimed it last, without the
 window's sidebar and panels: a view claims the tab it shows when it opens, moves there or turns
 active, and using the window takes back the tab it shows. Only that one resizes them. Without
---cols and --rows the view only follows the session and sizes nothing. Shared with the window and
+--cols and --rows the view only follows the session and sizes nothing. --no-claim opens a view that
+never sizes its tab: the tab still counts as seen and `surface --view` is laid out at the view's
+size, while its terminals keep the size of the window or the view that claimed it last. Shared with the window and
 other views: the processes, the split layout, the focused pane of a tab, scrolling and selection.
 
 Examples:
   cornercase view --cols 120 --rows 40
-  cornercase view --cols 120 --rows 40 --tab 7";
+  cornercase view --cols 120 --rows 40 --tab 7
+  cornercase view --cols 40 --rows 30 --no-claim --tab 7";
 pub(super) const VIEW_SET_HELP: &str =
     "Changes a view that `cornercase view` holds open. --cols and --rows resize it, --inactive makes it
 size nothing and stream no terminals (its tabs go to whoever claimed them before, else the window),
 --active turns it back on and claims its tab, and --claim takes its tab back from the window or
-another view. --hidden says its window is hidden or minimised, so agents in its tab notify again, and
+another view, also for a view opened with --no-claim. --no-claim gives its tab back and stops
+claiming it until --claim. --hidden says its window is hidden or minimised, so agents in its tab notify again, and
 --visible says it is back, which also reads the open pull requests again (not those read in the last
 10 seconds). --bot BOT says it shows that bot's chat in place of its tab, and --bot '' that it shows
 none. It prints the view as it is now.
@@ -853,6 +847,7 @@ none. It prints the view as it is now.
 Examples:
   cornercase view-set --view 41 --cols 100 --rows 30
   cornercase view-set --view 41 --claim
+  cornercase view-set --view 41 --no-claim
   cornercase view-set --view 41 --hidden
   cornercase view-set --view 41 --bot prs";
 pub(super) const TOUR_HELP: &str =
@@ -868,11 +863,6 @@ Examples:
   cornercase tour start todo
   cornercase tour list --json
   cornercase tour reset";
-
-pub(crate) const ISSUE_LIST_HELP: &str =
-    "A tracker that fails does not stop the others: it is named on stderr with its reason, its cached
-list is still printed (with --json, its entry in sources has an error), and the command exits 3
-after listing the others.";
 
 pub(super) const USAGE_HELP: &str =
     "Asks Claude Code and Codex for your plan limits as the Limits tab of the Usage dialog does, and

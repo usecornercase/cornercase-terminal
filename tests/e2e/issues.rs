@@ -31,6 +31,10 @@ fn the_issues_are_read_and_started_through_the_server_and_never_logged() {
     session.wait_for_file(&got.display().to_string(), "the agent got the prompt", |text| {
         text == "https://github.com/acme/shop/issues/7"
     });
+    session.says(&["start", "--issue", "7", "--project", &project, "--prompt", "only the API"]);
+    session.wait_for_file(&got.display().to_string(), "the agent got the issue and the words", |text| {
+        text == "https://github.com/acme/shop/issues/7 only the API"
+    });
 
     let log = session.says(&["logs", "-n", "1000"]);
     assert!(log.contains("issues: "), "the log tells nothing of the issues:\n{log}");
@@ -41,14 +45,18 @@ fn the_issues_are_read_and_started_through_the_server_and_never_logged() {
     }
 }
 
+fn served_repository(session: &Session) -> String {
+    let repo = session.dir.join("repo");
+    fake_issue_tracker(session, "{}", "", &repo);
+    let started = session.cold(&["start-server"]);
+    assert!(started.status.success(), "start-server failed: {started:?}");
+    session.says(&["open", &repo.display().to_string()])
+}
+
 #[test]
 fn a_tracker_that_fails_keeps_its_cached_list_and_exits_3() {
     let session = Session::new();
-    let repo = session.dir.join("repo");
-    fake_issue_tracker(&session, "{}", "", &repo);
-    let started = session.cold(&["start-server"]);
-    assert!(started.status.success(), "start-server failed: {started:?}");
-    let project = session.says(&["open", &repo.display().to_string()]);
+    let project = served_repository(&session);
     let list = ["issue", "list", "--source", "github", "--project", &project, "--json"];
     session.says(&list);
     write_executable(&session.dir.join("gh"), "#!/bin/sh\necho boom >&2\nexit 1\n");
@@ -61,4 +69,39 @@ fn a_tracker_that_fails_keeps_its_cached_list_and_exits_3() {
     assert_eq!(json["issues"][0]["key"], "#7", "{json}");
     assert_eq!(json["sources"][0]["cached"], true, "{json}");
     assert!(json["sources"][0]["error"].as_str().is_some_and(|e| e.contains("boom")), "{json}");
+}
+
+#[test]
+fn every_project_s_issues_come_in_one_list_and_a_search_says_the_tracker_searched() {
+    let session = Session::new();
+    let first = served_repository(&session);
+    let other = repository(&session.dir, "other");
+    let second = session.says(&["open", &other.display().to_string()]);
+
+    let listed = session.says(&["issue", "list", "--all-projects", "--json"]);
+    let searched =
+        session.says(&["issue", "list", "--source", "github", "--project", &first, "--query", "login", "--json"]);
+
+    let json: serde_json::Value = serde_json::from_str(&listed).expect("json");
+    let projects: Vec<String> =
+        json["issues"].as_array().expect("issues").iter().map(|i| i["project"].to_string()).collect();
+    assert!(projects.contains(&first) && projects.contains(&second), "{json}");
+    let json: serde_json::Value = serde_json::from_str(&searched).expect("json");
+    assert_eq!(json["sources"][0]["search"], "tracker", "{json}");
+}
+
+#[test]
+fn a_local_filter_is_said_on_stderr_with_json_too() {
+    let session = Session::new();
+    let project = served_repository(&session);
+    session.says(&["issue", "list", "--source", "github", "--project", &project]);
+
+    let text = ["issue", "list", "--source", "github", "--project", &project, "--cached", "--query", "x"];
+    let json: Vec<&str> = text.iter().copied().chain(["--json"]).collect();
+
+    for out in [session.cli(&text), session.cli(&json)] {
+        assert!(out.status.success(), "{out:?}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.contains("GitHub: filtered here, among the issues it listed"), "{out:?}");
+    }
 }

@@ -2,7 +2,7 @@ use clap::Parser as _;
 use rstest::rstest;
 
 use crate::cli::Cli;
-use crate::cli::args::{Command, PluginAction};
+use crate::cli::args::{Command, Control, PluginAction};
 
 fn parsed(args: &[&str]) -> Result<Cli, clap::Error> {
     Cli::try_parse_from(std::iter::once("cornercase").chain(args.iter().copied()))
@@ -35,6 +35,7 @@ mod boot {
     #[case::mark_what_runs_here(&["mark"])]
     #[case::mark_a_pane(&["mark", "--pane", "4"])]
     #[case::mark_a_tab_reviewed(&["mark", "--tab", "4", "--reviewed"])]
+    #[case::mark_a_pane_seen(&["mark", "--pane", "4", "--seen"])]
     #[case::move_a_pane(&["move-pane", "--pane", "4", "--target", "5", "--place", "left", "--json"])]
     #[case::restart_every_pane(&["account", "restart", "claude"])]
     #[case::restart_a_pane_on_an_account(&["account", "restart", "claude", "work", "--pane", "4", "--json"])]
@@ -56,11 +57,13 @@ mod boot {
     #[case::send_to_a_pane(&["send", "--pane", "4", "--enter", "x"])]
     #[case::send_to_a_tab_and_wait(&["send", "--tab", "4", "--enter", "--wait", "--until", "turn-over", "--timeout", "60", "x"])]
     #[case::send_standard_input(&["send", "--pane", "4", "--force", "--json", "-"])]
+    #[case::send_after_pastes(&["send", "--pane", "4", "--after-paste", "7", "--after-paste", "8", "--enter", "x"])]
     #[case::input_into_a_pane(&["input", "--pane", "4", r#"{"paste": "x"}"#])]
     #[case::input_from_standard_input(&["input", "--pane", "4", "--json", "-"])]
     #[case::input_into_a_popup(&["input", "--popup", "--pane", "4", r#"{"key": {"code": "enter"}}"#])]
     #[case::paste_a_file(&["paste-file", "--pane", "4", "shot.png"])]
     #[case::paste_standard_input(&["paste-file", "--pane", "4", "--name", "x.png", "--json"])]
+    #[case::paste_undo(&["paste-file", "--undo", "--pane", "4", "/s/pasted/a/shot.png"])]
     #[case::keys_a_pane(&["keys", "--pane", "4", "enter"])]
     #[case::keys_a_tab(&["keys", "--tab", "4", "ctrl+c"])]
     #[case::held_send_now(&["held", "--pane", "4", "--send-now"])]
@@ -88,6 +91,7 @@ mod boot {
     #[case::redraw_a_surface(&["redraw", "--surface", "4"])]
     #[case::set_a_views_size(&["view-set", "--view", "7", "--cols", "80", "--rows", "24"])]
     #[case::claim_a_view(&["view-set", "--view", "7", "--claim"])]
+    #[case::stop_claiming(&["view-set", "--view", "7", "--no-claim"])]
     #[case::show_a_bot(&["view-set", "--view", "7", "--bot", "prs"])]
     #[case::show_no_bot(&["view-set", "--view", "7", "--bot", ""])]
     #[case::open_on_a_bot(&["view", "--bot", "prs"])]
@@ -143,6 +147,8 @@ mod boot {
     #[case::open_a_view(&["view"])]
     #[case::open_a_view_on_a_tab(&["view", "--tab", "4", "--cols", "80", "--rows", "24"])]
     #[case::open_a_view_on_a_project(&["view", "--project", "4", "--hidden"])]
+    #[case::open_a_view_that_does_not_claim(&["view", "--tab", "4", "--cols", "40", "--rows", "30", "--no-claim"])]
+    #[case::open_a_sizeless_view_that_does_not_claim(&["view", "--no-claim"])]
     #[case::list_processes(&["processes"])]
     #[case::list_the_processes_of_a_workspace(&["processes", "--workspace", "4", "--interval", "200"])]
     #[case::list_the_processes_of_a_branch(&["processes", "--worktree", "x"])]
@@ -338,4 +344,47 @@ mod boot {
         assert_eq!(boot_of_run(&["plugin", "run", "p", "a", "--pane", "4", "--boot", "1-2"]).as_deref(), Some("1-2"));
         assert_eq!(boot_of_run(&["plugin", "run", "p", "a", "--pane", "4"]), None);
     }
+}
+
+#[rstest]
+#[case::seen_and_reviewed(&["mark", "--pane", "4", "--seen", "--reviewed"])]
+#[case::claim_and_no_claim(&["view-set", "--view", "7", "--claim", "--no-claim"])]
+fn a_mark_or_a_claim_cannot_say_both(#[case] args: &[&str]) {
+    assert!(parsed(args).is_err());
+}
+
+#[test]
+fn a_send_names_each_paste_it_follows() {
+    let cli =
+        parsed(&["send", "--pane", "4", "--after-paste", "7", "--after-paste", "8", "--enter", "hi"]).expect("parse");
+    let Some(Command::Control(Control::Send(send))) = cli.command else { panic!("not a send") };
+    assert_eq!(send.after_paste, [7, 8]);
+    assert!(parsed(&["send", "--pane", "4", "--after-paste", "x", "hi"]).is_err());
+}
+
+#[test]
+fn an_undo_needs_the_path_and_takes_no_name() {
+    assert!(parsed(&["paste-file", "--undo", "--pane", "4"]).is_err());
+    assert!(parsed(&["paste-file", "--undo", "--pane", "4", "--name", "x.png", "/s/a.png"]).is_err());
+    let cli = parsed(&["paste-file", "--undo", "--pane", "4", "/s/a.png"]).expect("parse");
+    let Some(Command::Control(Control::PasteFile(paste))) = cli.command else { panic!("not a paste-file") };
+    assert!(paste.undo);
+}
+
+#[rstest]
+#[case::a_page_without_a_source(&["issue", "list", "--after", "100"])]
+#[case::a_page_of_a_cached_list(&["issue", "list", "--source", "github", "--after", "100", "--cached"])]
+#[case::a_page_of_every_project(&["issue", "list", "--source", "github", "--after", "100", "--all-projects"])]
+#[case::every_project_and_one(&["issue", "list", "--all-projects", "--project", "3"])]
+fn an_issue_page_or_every_project_is_refused_where_it_means_nothing(#[case] args: &[&str]) {
+    assert!(parsed(args).is_err());
+}
+
+#[test]
+fn an_issue_list_takes_a_query_a_page_and_every_project() {
+    let cli = parsed(&["issue", "list", "--source", "github", "--query", "login", "--after", "100"]).expect("parse");
+    let Some(Command::Control(Control::Issue(issue))) = cli.command else { panic!("not an issue command") };
+    let crate::cli::args::issue::IssueAction::List(list) = issue.action else { panic!("not a list") };
+    assert_eq!((list.query.as_deref(), list.after.as_deref(), list.all_projects), (Some("login"), Some("100"), false));
+    assert!(parsed(&["issue", "list", "--all-projects", "--query", "x"]).is_ok());
 }

@@ -27,6 +27,7 @@ impl App {
                 | Drag::Row(_)
                 | Drag::Pane(_)
                 | Drag::Footer(_)
+                | Drag::Chat
                 | Drag::Remote(RemoteDrag::Divider { .. }),
             ) => {
                 self.screen.drag = None;
@@ -183,7 +184,7 @@ impl App {
             }
             return ControlFlow::Break(Ok(()));
         }
-        if self.button_mouse(areas, pos, left) {
+        if self.button_mouse(areas, pos, left) || self.section_title_mouse(areas, pos, ev.kind, area) {
             return ControlFlow::Break(Ok(()));
         }
         if areas.bots.contains(pos) {
@@ -371,6 +372,7 @@ impl App {
             Some(Drag::Row(drag)) => self.drag_row(drag, ev, areas, area),
             Some(Drag::Text(field)) => self.drag_field(field, ev, area),
             Some(Drag::Remote(drag)) => self.drag_remote(drag, ev, areas.pane),
+            Some(Drag::Chat) => self.drag_chat(ev, area),
             Some(Drag::Link(_)) | None => return false,
         }
         true
@@ -447,6 +449,7 @@ impl App {
             ui::ActivityItem::Help => self.open_help(pos),
             ui::ActivityItem::More => self.open_more(pos),
             ui::ActivityItem::Machine => self.open_machines(pos),
+            ui::ActivityItem::Queue => self.open_queue(None),
         }
         Ok(())
     }
@@ -460,8 +463,10 @@ impl App {
     fn footer_hit(&self, areas: &ui::Areas, pos: Position) -> Option<ui::ActivityItem> {
         let machine =
             self.machine_label().map(|label| ui::machine_button(areas.machine, &label, self.machine_tunnels()).0);
+        let waiting = self.panels.queued.queue().waiting().len();
         [
             (ui::help_button(areas.more), ui::ActivityItem::Help),
+            (ui::queue_button(areas.more, waiting), ui::ActivityItem::Queue),
             (ui::more_button(areas.more), ui::ActivityItem::More),
             (ui::recap_button(areas.worktrees), ui::ActivityItem::Recap),
             (machine.unwrap_or_default(), ui::ActivityItem::Machine),
@@ -522,6 +527,7 @@ impl App {
             Some(Overlay::Processes(dialog)) => dialog.paste(text),
             Some(Overlay::QueueList(dialog)) => dialog.paste(text),
             Some(Overlay::BotAsk(_)) => self.bot_ask_paste(text, area),
+            Some(Overlay::BotMemory(_)) => self.bot_memory_paste(text, area),
             Some(_) => self.name_paste(text, area),
             None => {}
         }

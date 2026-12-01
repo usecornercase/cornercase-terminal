@@ -623,6 +623,7 @@ fn a_run_never_opens_in_a_workspace_or_project_that_is_going(
         close_when_merged: false,
         free_builds: false,
         fresh: None,
+        folded: false,
         summary: false,
         bot: None,
     };
@@ -929,12 +930,17 @@ fn a_projects_flow_named_like_a_deleted_built_in_does_not_run_and_is_listed_with
 
 const ISSUE: &str = r#"{"number":7,"title":"Fix the login","state":"OPEN","labels":[],"author":{"login":"ana"},"updatedAt":"","url":"https://github.com/acme/shop/issues/7"}"#;
 
-#[test]
-fn a_flow_runs_on_an_issue_with_the_branch_its_start_would_use() {
+fn on_an_issue() -> (Team, TempDir) {
     let gh_dir = TempDir::new();
     let gh = crate::test_util::fake_gh(gh_dir.path(), &format!("cat <<'EOF'\n{ISSUE}\nEOF"));
     let mut team = Team::configured(FAKE, |config, _| config.gh = gh.display().to_string());
     team.app.issues.clear_env_tokens();
+    (team, gh_dir)
+}
+
+#[test]
+fn a_flow_runs_on_an_issue_with_the_branch_its_start_would_use() {
+    let (mut team, _gh) = on_an_issue();
     let run = wire::FlowRun { name: "Pair".into(), issue: Some("#7".into()), ..wire::FlowRun::default() };
     ask(&mut team.app, None, Command::FlowRun(run));
 
@@ -968,6 +974,7 @@ mod exit_notices;
 mod exited;
 mod fresh;
 mod order;
+mod personas;
 mod run_folder;
 mod views;
 mod wake;

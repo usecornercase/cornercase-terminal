@@ -134,12 +134,20 @@ pub(crate) fn flows(config: &Path) -> PathBuf {
     config.with_file_name("flows")
 }
 
+pub(crate) fn personas(config: &Path) -> PathBuf {
+    config.with_file_name("personas")
+}
+
 pub(crate) fn browsers(config: &Path) -> PathBuf {
     config.with_file_name("browsers.json")
 }
 
 pub(crate) fn apps(config: &Path) -> PathBuf {
     config.with_file_name("apps.json")
+}
+
+pub(crate) fn app_certificate(config: &Path) -> PathBuf {
+    config.with_file_name("app-certificate.json")
 }
 
 pub(crate) fn telegram(config: &Path) -> PathBuf {

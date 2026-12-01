@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use super::{Account, Comment, Detail, Issue, LIMIT, Listed, Person, Query, Source, Who, checklist, join_body};
+use super::{Account, Comment, Detail, Issue, LIMIT, Listed, Page, Person, Query, Source, Who, checklist, join_body};
 use crate::error::{Error, Result};
 use crate::http::{self, Service, text};
 
@@ -65,27 +65,28 @@ impl Api<'_> {
         Ok(people)
     }
 
-    pub(crate) fn list(&self, query: &Query) -> Result<Listed> {
+    pub(crate) fn list(&self, query: &Query, page: &Page) -> Result<Listed> {
         let account = self.whoami()?;
         let request = format!(
             "query Issues($first: Int!, $after: String, $filter: IssueFilter) {{ issues(first: $first, after: $after, \
              filter: $filter, orderBy: updatedAt) {{ nodes {{ {LIST_FIELDS} }} pageInfo {{ hasNextPage endCursor }} }} }}"
         );
-        let filter = filter(query);
+        let filter = filter(query, &page.search);
         let mut nodes = Vec::new();
-        let mut after = Value::Null;
-        loop {
+        let mut after = page.after.as_deref().map_or(Value::Null, Value::from);
+        let next = loop {
             let first = PAGE.min(LIMIT - nodes.len());
             let data =
                 self.request(&request, &json!({ "first": first, "after": after, "filter": filter }), "issues")?;
             nodes.extend(data["issues"]["nodes"].as_array().cloned().unwrap_or_default());
-            let page = &data["issues"]["pageInfo"];
-            if !page["hasNextPage"].as_bool().unwrap_or(false) || nodes.len() >= LIMIT {
-                break;
+            let info = &data["issues"]["pageInfo"];
+            let more = info["hasNextPage"].as_bool().unwrap_or(false);
+            if !more || nodes.len() >= LIMIT {
+                break info["endCursor"].as_str().filter(|_| more).map(String::from);
             }
-            after = page["endCursor"].clone();
-        }
-        Ok(Listed { account: Some(account), issues: nodes.iter().map(issue).collect() })
+            after = info["endCursor"].clone();
+        };
+        Ok(Listed { account: Some(account), issues: nodes.iter().map(issue).collect(), next, ..Listed::default() })
     }
 
     pub(crate) fn find(&self, key: &str) -> Result<Issue> {
@@ -124,10 +125,16 @@ fn failure(error: &Value, what: &str) -> Error {
     Error::Api(format!("Linear answered: {}", if shown.is_empty() { "unknown error".into() } else { shown }))
 }
 
-fn filter(query: &Query) -> Value {
+fn filter(query: &Query, search: &str) -> Value {
     let mut parts = Vec::new();
     if !query.closed {
         parts.push(json!({ "state": { "type": { "nin": CLOSED_TYPES } } }));
+    }
+    if !search.is_empty() {
+        parts.push(json!({ "or": [
+            { "title": { "containsIgnoreCase": search } },
+            { "description": { "containsIgnoreCase": search } },
+        ] }));
     }
     for (field, who) in ["assignee", "creator"].iter().zip(&query.people) {
         let user = match who {

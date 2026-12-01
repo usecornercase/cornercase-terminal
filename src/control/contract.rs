@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -106,6 +108,29 @@ pub(crate) const FEATURES: &[&str] = &[
     "bot-chat-apps",
     FLOW_SYNC,
     "tunnel-machine",
+    "flow-personas",
+    "bot-memory",
+    "focus-bot",
+    "persona-catalogue",
+    "memory",
+    "machine-auto",
+    "queue-when-free",
+    "section-folds",
+    "pending-question",
+    "view-no-claim",
+    "mark-seen",
+    "read-messages",
+    "last-message-events",
+    "cli-tls",
+    "status-since",
+    "paste-then-send",
+    "paste-undo",
+    "issue-search",
+    "issue-list-all-projects",
+    "start-issue-prompt",
+    "close-agent-keep",
+    "close-agent-bound",
+    "start-folded",
 ];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,6 +148,7 @@ pub(crate) enum Code {
     Failed,
     Busy,
     Conflict,
+    NoRoom,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -237,21 +263,41 @@ pub(crate) fn describe(boot: &str, unavailable: &[(&str, &str)]) -> Descriptor {
     }
 }
 
+const ITEM: &str = "#";
+
 pub(crate) fn unknown_fields(raw: &Value, parsed: &impl Serialize) -> Option<String> {
-    serde_json::to_value(parsed).ok().and_then(|known| stray(raw, &known))
+    let known = serde_json::to_value(parsed).ok()?;
+    stray(&without_skipped_false(raw), &known, ["", ""])
 }
 
-fn stray(raw: &Value, known: &Value) -> Option<String> {
+fn without_skipped_false(raw: &Value) -> Cow<'_, Value> {
+    let skipped = raw["command"] == "persona-import" && raw["args"]["catalogue"] == Value::Bool(false);
+    if !skipped {
+        return Cow::Borrowed(raw);
+    }
+    let mut kept = raw.clone();
+    if let Some(args) = kept["args"].as_object_mut() {
+        args.remove("catalogue");
+    }
+    Cow::Owned(kept)
+}
+
+fn skipped_when_null(key: &str, up: [&str; 2]) -> bool {
+    matches!((key, up), ("persona", ["orchestrator", _] | [ITEM, "roles"]) | ("source", [ITEM, "personas"]))
+}
+
+fn stray<'a>(raw: &'a Value, known: &Value, up: [&'a str; 2]) -> Option<String> {
     match (raw, known) {
         (Value::Object(raw), Value::Object(known)) => raw.iter().find_map(|(key, value)| match known.get(key) {
+            None if value.is_null() && skipped_when_null(key, up) => None,
             None => Some(key.clone()),
-            Some(inner) => stray(value, inner).map(|path| format!("{key}.{path}")),
+            Some(inner) => stray(value, inner, [key, up[0]]).map(|path| format!("{key}.{path}")),
         }),
-        (Value::Array(raw), Value::Array(known)) => raw
-            .iter()
-            .zip(known)
-            .enumerate()
-            .find_map(|(index, (value, inner))| stray(value, inner).map(|path| format!("{index}.{path}"))),
+        (Value::Array(raw), Value::Array(known)) => {
+            raw.iter().zip(known).enumerate().find_map(|(index, (value, inner))| {
+                stray(value, inner, [ITEM, up[0]]).map(|path| format!("{index}.{path}"))
+            })
+        }
         _ => None,
     }
 }

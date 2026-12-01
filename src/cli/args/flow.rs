@@ -388,6 +388,8 @@ pub(crate) struct FlowRunArgs {
         help = "With --close-when-merged, also free the build folders of the run's worktrees once its agents close, as worktrees free-builds does without --force; the worktrees and their branches stay"
     )]
     pub(crate) free_builds: bool,
+    #[arg(long, help = "Start the orchestrator collapsed in the agents section, its team hidden under its row")]
+    pub(crate) folded: bool,
     #[command(flatten)]
     pub(crate) fresh: FreshArg,
     #[command(flatten)]
