@@ -24,6 +24,7 @@ export interface Pane {
   notified?: boolean;
   parent?: number | null;
   collapsed?: boolean;
+  account?: string;
 }
 
 export interface TreeSpot {
@@ -192,7 +193,10 @@ export type MenuAction =
   | { kind: 'worktrees'; project: number }
   | { kind: 'ports'; workspace: number }
   | { kind: 'help'; item: HelpItem }
-  | { kind: 'more'; item: MoreItem };
+  | { kind: 'more'; item: MoreItem }
+  | { kind: 'flowAccount'; workspace: number; agent: string; index: number }
+  | { kind: 'flowAccountNote'; workspace: number; agent: string }
+  | { kind: 'manageAccounts' };
 
 export type HelpItem = 'tour' | 'catalogue' | 'docs' | 'keys' | 'bug';
 

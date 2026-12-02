@@ -10,7 +10,8 @@ import { type Demo, demo as english } from '../../i18n/en';
 import type { Cursor } from '../term/canvas';
 import { BOLD, Grid, type Rect, contains, rect } from '../term/grid';
 import { type Theme, theme as defaultTheme } from '../term/palette';
-import { AGENTS, FOLDERS, ISSUES, type Issue, MODES, type Tree, picture } from './data';
+import { AGENTS, AGENT_ACCOUNTS, FOLDERS, ISSUES, type Issue, MODES, type Tree, accountLabel, picture } from './data';
+import { accountAt, accountCount, ask as askTeamAccount, blocker as flowAccountBlocker, cancel as cancelTeamAccount, changeText, flowPills, pillKind, restartNow, teamAccount } from './flowaccount';
 import { BASES, type ChangesMode, type ChangesSelection, type FileDiff, type HunkAction, type LinesAction, type Spot, changesLineEdge, changesLineNear, changesStretchNear, compareSpots, hasChanges, hunkLines, linesReference, linesText, selectedLines, shownChanges, workspaceDiff } from './changes';
 import { type Editable, type FieldGrip, TodoPanel, cursorAt, dragIn, editKey, insertText, removeSelection, selectAll, selectWord, selectedText as fieldText, selectionOf, todoWidth } from './todo';
 import { type Edge, describe as describeRole, live, plan, roleColour } from './flow';
@@ -135,11 +136,13 @@ const SHELL_NEEDS = 'this needs cornercase on your computer: the demo runs no re
 
 const MERGED_NEED = 'this needs cornercase on your computer: the demo has no GitHub or GitLab';
 const SOUND_NEEDS = 'this needs cornercase on your computer: the demo plays no sound';
-const ACCOUNTS_NEED = 'this needs cornercase on your computer: the demo has no agent accounts';
+const ACCOUNTS_NEED = 'this needs cornercase on your computer: the demo cannot add, rename or log in to accounts';
 
 export const PAGE = { worktrees: 0, agents: 1, accounts: 2, flows: 3, issues: 4, ui: 5, remote: 6, plugins: 7, machines: 8 } as const;
 export const PAGE_NAMES = ['Worktrees', 'Agents', 'Accounts', 'Flows', 'Issues', 'UI', 'Remote', 'Plugins', 'Machines'];
 const ACCOUNT_AGENTS = [['Claude Code', 'claude'], ['Codex', 'codex'], ['Gemini CLI', 'gemini']] as const;
+const IN_USE = '● ';
+const NOT_IN_USE = '  ';
 const ACCOUNT_SWITCHES = [
   ['account', 'account', 'the account an agent uses; only once you add an account'],
   ['accountSwitcher', 'account switcher', "a row under each pane; only once you add an account"],
@@ -1877,7 +1880,18 @@ export class App {
     if (own !== undefined && this.findPane(own)?.pane.pending) run.ended = true;
     const diagram = live(plan(run.flow), run.progress, state, run.ended, this.now());
     const files = run.files.map((f) => ({ name: f.name, size: fileSize(f.bytes), age: fileAge(this.now() - f.at) })).reverse();
-    const heading = { place: this.runPlace(run), run: 1, messages: run.recorded, active: run.progress.active, notRun: [...run.progress.notRun], lead: state(ORCHESTRATOR) !== 'closed' };
+    const change = changeText(run);
+    const heading = {
+      place: this.runPlace(run),
+      run: 1,
+      messages: run.recorded,
+      active: run.progress.active,
+      notRun: [...run.progress.notRun],
+      lead: state(ORCHESTRATOR) !== 'closed',
+      accounts: flowPills(this, run),
+      change: change?.text ?? null,
+      moving: change?.moving ?? false,
+    };
     return { name: run.flow.name, task: run.task, heading, team: this.runTeam(run, state), diagram, history: this.runHistory(run), files, scroll: this.flowScroll };
   }
 
@@ -1919,7 +1933,11 @@ export class App {
   flowClick(hit: PanelHit): void {
     const run = this.shownRun();
     if (!run) return;
-    if (hit.reopen) this.reopenAgents(run.workspace);
+    if (hit.account !== undefined) this.openFlowAccountMenu(run, hit.account, hit.at ?? { x: 0, y: 0 });
+    else if (hit.accountNow) this.notice(restartNow(this, run));
+    else if (hit.accountCancel) {
+      if (cancelTeamAccount(this, run)) this.notice("the team's account change was cancelled");
+    } else if (hit.reopen) this.reopenAgents(run.workspace);
     else if (hit.stop) {
       const lead = run.members.find((m) => m.role === ORCHESTRATOR)?.pane;
       if (lead !== undefined) this.askCloseAgent(lead);
@@ -1940,6 +1958,50 @@ export class App {
       if (viewer) viewer.origin = 'flow';
     } else if (hit.edge) this.overlay = { kind: 'flowMessage', workspace: run.workspace, edge: hit.edge, to: hit.to ?? null, scroll: 0 };
     this.dirty();
+  }
+
+  private openFlowAccountMenu(run: Run, index: number, at: Pos): void {
+    const agent = pillKind(this, run, index);
+    if (!agent) return;
+    const workspace = run.workspace;
+    const actions: MenuAction[] = Array.from({ length: accountCount(agent) }, (_, i) => ({ kind: 'flowAccount', workspace, agent, index: i }));
+    if (flowAccountBlocker(this, run, agent)) actions.push({ kind: 'flowAccountNote', workspace, agent });
+    actions.push({ kind: 'manageAccounts' });
+    this.overlay = { kind: 'menu', at, actions };
+    this.dirty();
+  }
+
+  private flowAccountLabel(a: { workspace: number; agent: string; index: number }): string {
+    const run = this.runOf(a.workspace);
+    const account = accountAt(a.agent, a.index) ?? '';
+    const mark = run && teamAccount(this, run, a.agent) === account ? '✓' : ' ';
+    return `${mark} ${accountLabel(account)}`;
+  }
+
+  private flowAccountItem(a: { workspace: number; agent: string; index: number }): void {
+    const run = this.runOf(a.workspace);
+    const to = accountAt(a.agent, a.index);
+    if (!run || to === undefined || flowAccountBlocker(this, run, a.agent)) return;
+    const label = accountLabel(to);
+    const asked = askTeamAccount(this, run, a.agent, to);
+    if (asked === 'waiting') this.notice(`the team restarts on ${label} for ${a.agent} once it is idle`);
+    else if (asked === 'cancelled') this.notice(`${a.agent} stays on ${label}`);
+  }
+
+  menuDisabled(a: MenuAction): boolean {
+    if (a.kind === 'flowAccountNote') return true;
+    if (a.kind !== 'flowAccount') return false;
+    const run = this.runOf(a.workspace);
+    return !run || !!flowAccountBlocker(this, run, a.agent);
+  }
+
+  private manageAccounts(): void {
+    this.openSettings();
+    this.settingsPage(PAGE.accounts);
+  }
+
+  flowNotice(text: string): void {
+    this.notice(text);
   }
 
   flowMessage(o: { workspace: number; edge: string; to: string | null; seq?: number }): { from: string; to: string; text: string } | null {
@@ -2894,6 +2956,12 @@ export class App {
     if (a.kind === 'more') return a.item === 'queue' && this.queueWaiting() ? `queue · ${this.queueWaiting()} waiting` : a.item;
     if (a.kind === 'worktrees') return 'worktrees';
     if (a.kind === 'ports') return 'ports';
+    if (a.kind === 'flowAccount') return this.flowAccountLabel(a);
+    if (a.kind === 'flowAccountNote') {
+      const run = this.runOf(a.workspace);
+      return (run && flowAccountBlocker(this, run, a.agent)) ?? 'it can change now';
+    }
+    if (a.kind === 'manageAccounts') return 'manage accounts…';
     return a.action;
   }
 
@@ -2970,6 +3038,9 @@ export class App {
     else if (a.kind === 'more') this.moreAction(a.item);
     else if (a.kind === 'worktrees') this.bug(WORKTREES_NEED);
     else if (a.kind === 'ports') this.bug(PORTS_NEED);
+    else if (a.kind === 'flowAccount') this.flowAccountItem(a);
+    else if (a.kind === 'manageAccounts') return this.manageAccounts();
+    else if (a.kind === 'flowAccountNote') return this.dirty();
     else if (a.kind === 'routine') {
       const entry = this.routineOf(a.bot, a.entry);
       if (entry && buttonsOf(entry).includes(a.button)) actOnRoutine(this, entry, a.button);
@@ -3637,9 +3708,14 @@ export class App {
       return rows;
     }
     if (page === PAGE.accounts) {
+      const rename = (kind: string, name: string): SettingsRow => ({ id: `account:${kind}:rename:${name}`, section: '', label: '    rename…', value: '', note: 'a name for the window; its folder stays' });
       return ACCOUNT_AGENTS.flatMap(([agent, kind]) => [
-        { id: `account:${kind}:system`, section: agent, label: '● System', value: '', note: `${kind}'s own login` },
-        { id: `account:${kind}:rename`, section: agent, label: '    rename…', value: '', note: 'a name for the window; its folder stays' },
+        { id: `account:${kind}:system`, section: agent, label: `${IN_USE}System`, value: '', note: `${kind}'s own login` },
+        { ...rename(kind, ''), section: agent },
+        ...(AGENT_ACCOUNTS[kind] ?? []).flatMap((name) => [
+          { id: `account:${kind}:${name}`, section: agent, label: `${NOT_IN_USE}${name}`, value: '', note: `~/.local/state/cornercase/accounts/${kind}/${name}` },
+          { ...rename(kind, name), section: agent },
+        ]),
         { id: `account:${kind}:add`, section: agent, label: '+ add account', value: '', note: 'makes its folder and opens a tab to log in' },
       ]);
     }
