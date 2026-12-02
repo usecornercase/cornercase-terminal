@@ -2,13 +2,14 @@ import type { App } from './app';
 import { AGENT_ACCOUNTS, accountLabel } from './data';
 import { ORCHESTRATOR, RUN_DIR, type Run, type TeamChange, exited, resume, startRole } from './flowrun';
 import { type Pane, paneStatus } from './model';
-import { AGENT_KINDS } from './programs';
+import { AGENT_KINDS, Agent } from './programs';
 import type { Pill } from './pills';
 
 const MIXED = 'mixed';
 const MOVING = 1500;
 const MOVING_NOTE = "the team's conversations are moving";
 const POLL = 300;
+const TEAM_CANCELLED = 'the account change was cancelled in the window';
 
 type Asked = 'waiting' | 'cancelled' | 'unchanged';
 
@@ -84,7 +85,7 @@ function drop(app: App, run: Run): void {
   if (!run.held) return;
   run.held = false;
   run.round++;
-  resume(app, run, { note: 'The account change was cancelled: send again what was refused.', resend: [] });
+  resume(app, run, { note: teamUnchanged(TEAM_CANCELLED), resend: [] });
 }
 
 export function cancel(app: App, run: Run): boolean {
@@ -101,10 +102,21 @@ export function changeText(run: Run): { text: string; moving: boolean } | null {
 
 const changeLabels = (run: Run): string => (run.change?.to ?? []).map(([agent, account]) => `${accountLabel(account)} for ${agent}`).join(', ');
 
+const teamUnchanged = (why: string): string =>
+  `Your team did not restart on another account (${why}), so its panes and accounts are as they were. A send refused while the change waited was not delivered: send it again, then go on with the plan.`;
+
+function draft(pane: Pane): boolean {
+  const fg = pane.shell.fg;
+  if (fg instanceof Agent) return fg.pending !== '';
+  return !fg && pane.shell.input !== '';
+}
+
 function quiet(app: App, run: Run): boolean {
   return run.members.every((member) => {
     const pane = app.findPane(member.pane)?.pane;
-    if (!pane || exited(pane)) return true;
+    if (!pane) return true;
+    if (draft(pane)) return false;
+    if (exited(pane)) return true;
     const status = paneStatus(pane);
     return status !== 'working' && status !== 'waiting';
   });

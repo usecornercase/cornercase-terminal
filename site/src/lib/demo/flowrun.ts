@@ -163,7 +163,7 @@ function teamRestartHolds(run: Run): string {
   return `the team of run ${RUN_ID} restarts on ${to.join(', ')} ${when}`;
 }
 
-export const refusal = (run: Run, pane: number): string => `${teamRestartHolds(run)}, so nothing was sent to pane ${pane}: end your turn now; you will be told when the team is back, and can send it again then`;
+export const refusal = (run: Run, pane: number): string => `${teamRestartHolds(run)}, so nothing was sent to pane ${pane}: end your turn now; you will be told when the team is back, or that it did not restart, and can send it again then`;
 
 function write(app: App, run: Run, role: string, summary: string): void {
   const n = run.files.filter((f) => f.name.startsWith(`${role}-`)).length + 1;

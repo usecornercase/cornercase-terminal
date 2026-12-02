@@ -4,6 +4,7 @@ import { App } from '../src/lib/demo/app';
 import { WAITING } from '../src/lib/demo/flow';
 import { ORCHESTRATOR, RUN_BRANCH, type Run, refusal } from '../src/lib/demo/flowrun';
 import { workspaceLabel } from '../src/lib/demo/model';
+import { Agent } from '../src/lib/demo/programs';
 import { pills } from '../src/lib/demo/pills';
 import { DIM, rect } from '../src/lib/term/grid';
 import { world } from '../src/lib/demo/world';
@@ -233,9 +234,38 @@ test('a send refused while the conversations move says the team restarts once th
   run(app).change = { to: [['claude', 'work']], moving: false };
   assert.equal(
     refusal(run(app), 3),
-    'the team of run 1 restarts on claude: work once it is idle, so nothing was sent to pane 3: end your turn now; you will be told when the team is back, and can send it again then',
+    'the team of run 1 restarts on claude: work once it is idle, so nothing was sent to pane 3: end your turn now; you will be told when the team is back, or that it did not restart, and can send it again then',
   );
   run(app).change = { to: [['claude', 'work']], moving: true };
   assert.match(refusal(run(app), 3), /^the team of run 1 restarts on claude: work as soon as its conversations have moved, so nothing was sent to pane 3: /);
+  app.destroy();
+});
+
+test('a draft in a seat keeps a waiting change waiting, and the restart comes once it is gone', () => {
+  const app = demo();
+  until(app, 'reached its end');
+  const reviewer = paneOf(app, 'reviewer');
+  const agent = reviewer?.shell.fg;
+  assert.ok(agent instanceof Agent);
+  agent.paste('half a th');
+  askWork(app);
+  for (let t = 0; t < 10000; t += 250) app.advance(250);
+  assert.deepEqual(run(app).change, { to: [['claude', 'work']], moving: false });
+  assert.equal(agent.pending, 'half a th');
+  for (const _ of 'half a th') agent.key({ key: 'Backspace' });
+  restarted(app);
+  app.destroy();
+});
+
+test('a change cancelled after the orchestrator ended its turn on a refusal tells it so, and the run goes on', () => {
+  const app = demo();
+  until(app, 'stage 1 of 3');
+  askWork(app);
+  playUntil(app, () => run(app).held, 'held its send');
+  const before = run(app).recorded;
+  click(app, ' cancel ');
+  assert.ok(shown(app, 'Your team did not restart on another account'));
+  playUntil(app, () => run(app).recorded > before, 'sent again');
+  until(app, 'reached its end');
   app.destroy();
 });
