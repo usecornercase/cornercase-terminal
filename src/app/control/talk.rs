@@ -65,7 +65,7 @@ impl App {
         let pane = self.target(asker, send.pane, send.tab)?;
         let timeout = deadline(send.timeout, now)?;
         if let Err(refusal) = self.refuse_send(pane, send.force) {
-            self.refused_for_team(pane);
+            self.refused_for_team(pane, asker.caller);
             return Err(refusal);
         }
         let wait = send.wait.then(|| Condition::of(send.until)).transpose()?;
@@ -139,9 +139,9 @@ impl App {
         Ok(())
     }
 
-    pub(super) fn refused_for_team(&mut self, pane: u64) {
+    pub(super) fn refused_for_team(&mut self, pane: u64, caller: Option<u64>) {
         if self.team_restart_holds(pane).is_some() {
-            self.note_team_refusal(pane);
+            self.note_team_refusal(pane, caller);
         }
     }
 
@@ -214,7 +214,7 @@ impl App {
         }
         let moving = self.runs.seat(pane).is_some_and(|(run, _)| self.team_moving(run.id));
         if let Some(why) = self.team_restart_holds(pane).filter(|_| moving || !self.asks(pane)) {
-            self.note_team_refusal(pane);
+            self.note_team_refusal(pane, asker.caller);
             return Err(conflict(format!("{why}, so no key was pressed in pane {pane}{TEAM_RESTART_THEN}")));
         }
         let term = self.projects.pane_by_mut(pane).ok_or_else(|| none("pane", pane))?;

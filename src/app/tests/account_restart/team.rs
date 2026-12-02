@@ -189,8 +189,15 @@ impl Team {
     }
 
     fn asked_from_lead(&mut self, command: Command) -> String {
+        let lead = self.lead;
+        let answers = self.asked_by(Some(lead), command);
+        assert_eq!(answers.len(), 1, "{answers:?}");
+        answers[0].1.clone()
+    }
+
+    fn asked_by(&mut self, caller: Option<u64>, command: Command) -> Vec<(u64, String)> {
         let request = wire::Request {
-            caller: Some(self.lead),
+            caller,
             server: Some(wire::server_token().to_string()),
             contract: None,
             boot: None,
@@ -200,9 +207,13 @@ impl Team {
             command,
         };
         self.app().request(7, &serde_json::to_string(&request).expect("json"), Some(AREA), Instant::now());
-        let answers = self.app().take_answers();
-        assert_eq!(answers.len(), 1, "{answers:?}");
-        answers[0].1.clone()
+        self.app().take_answers()
+    }
+
+    fn told_unchanged(&mut self) -> String {
+        let note = self.app().agents.restarts.take_note(RUN).expect("a note for the orchestrator");
+        assert_eq!(self.app().agents.restarts.take_note(RUN), None);
+        note
     }
 
     fn quit(&self) {
@@ -455,6 +466,85 @@ mod held_meanwhile {
 
         assert!(team.setup.app.runs.waking(RUN), "the note went to pane {}", team.lead);
         assert_eq!(team.setup.app.agents.restarts.notes(), Vec::new());
+        team.quit();
+    }
+
+    fn more_to_coder(team: &Team) -> Command {
+        Command::Send(wire::SendText {
+            pane: Some(team.coder),
+            text: Some("more".into()),
+            enter: true,
+            ..wire::SendText::default()
+        })
+    }
+
+    #[test]
+    fn a_send_refused_to_someone_else_leaves_the_orchestrator_no_note() {
+        let mut team = Team::new(false);
+        team.waits_for_personal();
+        let command = more_to_coder(&team);
+        let refused = team.asked_by(None, command);
+        assert!(refused[0].1.contains("nothing was sent"), "{refused:?}");
+
+        team.app().cancel_flow_account(RUN);
+
+        assert_eq!(team.setup.app.agents.restarts.notes(), Vec::new());
+        team.quit();
+    }
+
+    #[test]
+    fn refused_keys_from_the_orchestrator_are_remembered_too() {
+        let mut team = Team::new(false);
+        team.waits_for_personal();
+        let keys = wire::Keys { pane: Some(team.coder), keys: vec!["Enter".into()], ..wire::Keys::default() };
+        assert!(team.asked_from_lead(Command::Keys(keys)).contains("so no key was pressed"));
+
+        team.app().cancel_flow_account(RUN);
+
+        assert!(team.told_unchanged().contains("(the account change was cancelled in the window)"));
+        team.quit();
+    }
+
+    #[test]
+    fn the_note_says_why_the_change_ended() {
+        let mut team = Team::new(false);
+        team.waits_for_personal();
+        assert!(refused_send(&mut team).contains("nothing was sent"));
+        assert_eq!(team.app().ask_team_account(RUN, Known::Claude, "work"), Ok(Asked::Cancelled));
+        assert!(team.told_unchanged().contains("(the account change was cancelled)"));
+
+        team.waits_for_personal();
+        assert!(refused_send(&mut team).contains("nothing was sent"));
+        let remove =
+            serde_json::json!({"command": "account-remove", "args": {"provider": "claude", "name": "personal"}});
+        team.app().request(8, &remove.to_string(), None, Instant::now());
+        assert!(team.told_unchanged().contains("(its claude account personal was removed)"));
+        team.quit();
+    }
+
+    #[test]
+    fn a_send_held_behind_a_draft_and_refused_on_its_release_is_remembered() {
+        let mut team = Team::new(false);
+        let coder = team.coder;
+        type_text(team.app(), "half");
+        let command = more_to_coder(&team);
+        let lead = team.lead;
+        assert_eq!(team.asked_by(Some(lead), command), Vec::new(), "the send waits behind the draft");
+        team.waits_for_personal();
+
+        send_key(team.app(), KeyCode::Enter, KeyModifiers::NONE);
+        let mut answers = Vec::new();
+        let (app, rx) = (&mut team.setup.app, &team.setup.rx);
+        wait_until("the held send is let go", || {
+            drain(app, rx);
+            app.refresh(Instant::now());
+            answers.extend(app.take_answers());
+            !answers.is_empty()
+        });
+        assert!(answers[0].1.contains(&format!("so nothing was sent to pane {coder}")), "{answers:?}");
+        team.app().cancel_flow_account(RUN);
+
+        assert!(team.told_unchanged().contains("did not restart"));
         team.quit();
     }
 
@@ -884,6 +974,32 @@ mod moving {
         let answer: serde_json::Value = serde_json::from_str(&answers[0].1).expect("json");
         assert_eq!(answer["ok"]["skipped"][0]["pane"], coder, "{answer}");
         answer
+    }
+
+    #[test]
+    fn a_move_that_restarts_nobody_tells_an_orchestrator_whose_send_was_refused() {
+        let mut team = Team::shaped(Shape { lead_agent: "codex", ..TALKING });
+        let coder = team.coder;
+        team.talked(coder);
+        team.waits_for_personal();
+        let command = Command::Send(wire::SendText {
+            pane: Some(coder),
+            text: Some("more".into()),
+            enter: true,
+            ..wire::SendText::default()
+        });
+        assert!(team.asked_from_lead(command).contains("nothing was sent"));
+        team.app().restart_team(RUN).expect("the move starts");
+        let arrived = team.moved();
+        agent_exits(&mut team, coder);
+        team.app().handle_event(arrived, AREA).expect("the move's answer");
+
+        let note = team.told_unchanged();
+        assert!(
+            note.starts_with("Your team did not restart on another account (no agent of the team restarted"),
+            "{note}"
+        );
+        team.quit();
     }
 
     #[test]

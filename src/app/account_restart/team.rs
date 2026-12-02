@@ -19,6 +19,7 @@ use crate::ui;
 mod launch;
 
 pub(in crate::app) const TEAM_CANCELLED: &str = "the account change was cancelled in the window";
+const KIND_CANCELLED: &str = "the account change was cancelled";
 const RUN_ENDED: &str = "the run ended before its team could restart";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,7 +123,7 @@ impl App {
         self.check_team_account(id, kind, to)?;
         let on = self.runs.get(id).and_then(|run| self.team_account(run, kind)).is_some_and(|account| account == to);
         if on {
-            return Ok(if self.drop_team_kind(id, kind) { Asked::Cancelled } else { Asked::Unchanged });
+            return Ok(if self.drop_team_kind(id, kind, KIND_CANCELLED) { Asked::Cancelled } else { Asked::Unchanged });
         }
         self.merge_team_kind(id, kind, to);
         log::info!("accounts", "a team change waits for the team to be quiet", run = id, provider = kind.name());
@@ -163,12 +164,12 @@ impl App {
         self.agents.restarts.set_team(id, change);
     }
 
-    fn drop_team_kind(&mut self, id: u64, kind: Known) -> bool {
+    fn drop_team_kind(&mut self, id: u64, kind: Known, why: &str) -> bool {
         let Some(change) = self.agents.restarts.team_mut(id) else { return false };
         let had = change.to.iter().any(|(k, _)| *k == kind);
         change.to.retain(|(k, _)| *k != kind);
         if change.to.is_empty() {
-            self.end_team_change(id, TEAM_CANCELLED);
+            self.end_team_change(id, why);
         }
         had
     }
@@ -194,8 +195,12 @@ impl App {
         }
     }
 
-    pub(in crate::app) fn note_team_refusal(&mut self, pane: u64) {
-        let Some(id) = self.runs.seat(pane).map(|(run, _)| run.id) else { return };
+    pub(in crate::app) fn note_team_refusal(&mut self, pane: u64, caller: Option<u64>) {
+        let Some((run, _)) = self.runs.seat(pane) else { return };
+        if caller.is_none() || run.pane_of(ORCHESTRATOR) != caller {
+            return;
+        }
+        let id = run.id;
         if let Some(change) = self.agents.restarts.team_mut(id) {
             change.refused = true;
         }
@@ -276,7 +281,8 @@ impl App {
             let Some(change) = self.agents.restarts.team(id).filter(|change| change.moving.is_none()) else { continue };
             if change.to.iter().any(|(k, to)| *k == kind && to == account) {
                 log::info!("accounts", "a team change was dropped: its account was removed", run = id);
-                self.drop_team_kind(id, kind);
+                let label = self.config.account_label(kind.name(), account).to_string();
+                self.drop_team_kind(id, kind, &format!("its {} account {label} was removed", kind.name()));
             }
         }
     }
