@@ -756,21 +756,34 @@ mod moving {
     }
 
     #[test]
-    fn a_skipped_seat_is_neither_cut_nor_fresh() {
+    fn a_skipped_seat_is_not_reported_as_cut() {
         let mut team = Team::new(true);
         let coder = team.coder;
         team.works(coder);
+        let answer = skipped_coder(&mut team);
+        assert_eq!(answer["ok"]["cut"], serde_json::json!([]), "{answer}");
+        team.quit();
+    }
+
+    #[test]
+    fn a_skipped_seat_is_not_reported_as_fresh() {
+        let mut team = Team::new(true);
+        let answer = skipped_coder(&mut team);
+        assert_eq!(answer["ok"]["fresh"], serde_json::json!([]), "{answer}");
+        team.quit();
+    }
+
+    fn skipped_coder(team: &mut Team) -> serde_json::Value {
+        let coder = team.coder;
         team.ask(&serde_json::json!({"run": RUN, "accounts": {"claude": "personal"}, "now": true}));
         assert_eq!(team.app().take_answers(), Vec::new(), "it waits for the move");
         let arrived = team.moved();
-        agent_exits(&mut team, coder);
+        agent_exits(team, coder);
         team.app().handle_event(arrived, AREA).expect("the move's answer");
-
-        let answers = one_answer(&mut team);
+        let answers = one_answer(team);
         let answer: serde_json::Value = serde_json::from_str(&answers[0].1).expect("json");
         assert_eq!(answer["ok"]["skipped"][0]["pane"], coder, "{answer}");
-        assert_eq!(answer["ok"]["cut"], serde_json::json!([]), "{answer}");
-        team.quit();
+        answer
     }
 
     #[test]
