@@ -10,6 +10,7 @@ const MOVING = 1500;
 const MOVING_NOTE = "the team's conversations are moving";
 const POLL = 300;
 const TEAM_CANCELLED = 'the account change was cancelled in the window';
+const KIND_CANCELLED = 'the account change was cancelled';
 
 type Asked = 'waiting' | 'cancelled' | 'unchanged';
 
@@ -69,7 +70,7 @@ export function ask(app: App, run: Run, kind: string, to: string): Asked {
     const change = run.change;
     if (!change?.to.some(([k]) => k === kind)) return 'unchanged';
     change.to = change.to.filter(([k]) => k !== kind);
-    if (!change.to.length) drop(app, run);
+    if (!change.to.length) drop(app, run, KIND_CANCELLED);
     return 'cancelled';
   }
   const fresh = !run.change;
@@ -80,17 +81,17 @@ export function ask(app: App, run: Run, kind: string, to: string): Asked {
   return 'waiting';
 }
 
-function drop(app: App, run: Run): void {
+function drop(app: App, run: Run, why: string): void {
   run.change = null;
   if (!run.held) return;
   run.held = false;
   run.round++;
-  resume(app, run, { note: teamUnchanged(TEAM_CANCELLED), resend: [] });
+  resume(app, run, { note: teamUnchanged(why), resend: [] });
 }
 
 export function cancel(app: App, run: Run): boolean {
   if (!run.change) return false;
-  drop(app, run);
+  drop(app, run, TEAM_CANCELLED);
   return true;
 }
 

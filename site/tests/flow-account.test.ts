@@ -269,3 +269,15 @@ test('a change cancelled after the orchestrator ended its turn on a refusal tell
   until(app, 'reached its end');
   app.destroy();
 });
+
+test('picking the team\'s own account after a refusal tells the orchestrator the change was cancelled', () => {
+  const app = demo(300, 60);
+  until(app, 'stage 1 of 3');
+  askWork(app);
+  playUntil(app, () => run(app).held, 'held its send');
+  click(app, ' claude: ');
+  pick(app, '✓ System');
+  assert.ok(shown(app, 'Your team did not restart on another account (the account change was cancelled), so its panes'));
+  assert.ok(!run(app).held);
+  app.destroy();
+});
