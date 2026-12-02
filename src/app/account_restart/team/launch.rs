@@ -177,8 +177,12 @@ impl App {
     }
 
     fn note_due(&self, id: u64, after: &[u64]) -> Option<bool> {
-        let own = self.runs.get(id)?.pane_of(ORCHESTRATOR)?;
-        self.projects.pane_by(own).filter(|term| term.agent.status().is_some())?;
+        let run = self.runs.get(id)?;
+        let own = run.pane_of(ORCHESTRATOR).filter(|own| !run.exited.contains(own))?;
+        let term = self.projects.pane_by(own)?;
+        if term.agent.status().is_none() {
+            return Some(false);
+        }
         let back = |pane: &u64| {
             self.agents.launches.of_pane(*pane).next().is_none()
                 && self.projects.pane_by(*pane).is_none_or(|term| term.resuming.is_none())
