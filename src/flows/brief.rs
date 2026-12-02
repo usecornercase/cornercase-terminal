@@ -366,6 +366,13 @@ pub(crate) fn account_changed(members: &[Member], dir: Option<&Path>, switched: 
     )
 }
 
+pub(crate) fn team_unchanged(why: &str) -> String {
+    format!(
+        "Your team did not restart on another account ({why}), so its panes and accounts are as they were. A send \
+         refused while the change waited was not delivered: send it again, then go on with the plan."
+    )
+}
+
 pub(crate) fn team_changed(members: &[Member], dir: Option<&Path>, switched: &Switched) -> String {
     format!(
         "Your team restarted on another account ({}), each agent in its own pane, so the pane ids are unchanged: \

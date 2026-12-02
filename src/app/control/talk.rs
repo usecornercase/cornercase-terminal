@@ -54,8 +54,7 @@ fn exited_text(pane: u64, role: &str, workspace: u64) -> String {
     )
 }
 
-const TEAM_RESTART_THEN: &str =
-    ": end your turn now; you will be told when the team is back, and can send it again then";
+const TEAM_RESTART_THEN: &str = ": end your turn now; you will be told when the team is back, or that it did not restart, and can send it again then";
 
 fn turn_over(agent: &activity::Pane) -> Option<bool> {
     agent.status().map(|_| turn_ended(agent).is_some())
@@ -65,7 +64,10 @@ impl App {
     pub(super) fn send_request(&mut self, client: u64, asker: Asker, send: control::SendText, now: Instant) -> Handled {
         let pane = self.target(asker, send.pane, send.tab)?;
         let timeout = deadline(send.timeout, now)?;
-        self.refuse_send(pane, send.force)?;
+        if let Err(refusal) = self.refuse_send(pane, send.force) {
+            self.refused_for_team(pane);
+            return Err(refusal);
+        }
         let wait = send.wait.then(|| Condition::of(send.until)).transpose()?;
         if let Some(until) = &wait {
             self.can_wait(asker.caller, pane, until)?;
@@ -137,6 +139,12 @@ impl App {
         Ok(())
     }
 
+    pub(super) fn refused_for_team(&mut self, pane: u64) {
+        if self.team_restart_holds(pane).is_some() {
+            self.note_team_refusal(pane);
+        }
+    }
+
     fn asks(&self, pane: u64) -> bool {
         self.projects.pane_by(pane).is_some_and(|term| term.agent.status() == Some(Status::Waiting))
     }
@@ -206,6 +214,7 @@ impl App {
         }
         let moving = self.runs.seat(pane).is_some_and(|(run, _)| self.team_moving(run.id));
         if let Some(why) = self.team_restart_holds(pane).filter(|_| moving || !self.asks(pane)) {
+            self.note_team_refusal(pane);
             return Err(conflict(format!("{why}, so no key was pressed in pane {pane}{TEAM_RESTART_THEN}")));
         }
         let term = self.projects.pane_by_mut(pane).ok_or_else(|| none("pane", pane))?;

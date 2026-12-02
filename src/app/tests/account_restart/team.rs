@@ -431,6 +431,46 @@ mod held_meanwhile {
         team.quit();
     }
 
+    fn refused_send(team: &mut Team) -> String {
+        let send = wire::SendText {
+            pane: Some(team.coder),
+            text: Some("more".into()),
+            enter: true,
+            ..wire::SendText::default()
+        };
+        team.asked_from_lead(Command::Send(send))
+    }
+
+    #[test]
+    fn a_cancelled_change_tells_an_orchestrator_whose_send_was_refused() {
+        let mut team = Team::new(false);
+        team.waits_for_personal();
+        let refused = refused_send(&mut team);
+        assert!(refused.contains("or that it did not restart"), "{refused}");
+
+        team.app().cancel_flow_account(RUN);
+        let notes = team.setup.app.agents.restarts.notes();
+        assert_eq!(notes.len(), 1, "a note waits for the orchestrator");
+        team.drive(later());
+
+        assert!(team.setup.app.runs.waking(RUN), "the note went to pane {}", team.lead);
+        assert_eq!(team.setup.app.agents.restarts.notes(), Vec::new());
+        team.quit();
+    }
+
+    #[test]
+    fn a_cancelled_change_that_refused_nothing_tells_nobody() {
+        let mut team = Team::new(false);
+        team.waits_for_personal();
+
+        team.app().cancel_flow_account(RUN);
+        team.drive(later());
+
+        assert_eq!(team.setup.app.agents.restarts.notes(), Vec::new());
+        assert!(!team.setup.app.runs.waking(RUN));
+        team.quit();
+    }
+
     #[test]
     fn the_orchestrator_is_not_woken_until_the_change_is_gone() {
         let mut team = Team::new(true);

@@ -10,7 +10,7 @@ use crate::app::event::AppEvent;
 use crate::app::toast::Toast;
 use crate::error::Result;
 use crate::flows::run::Run;
-use crate::flows::{ORCHESTRATOR, Role};
+use crate::flows::{ORCHESTRATOR, Role, brief};
 use crate::log::{self, Job, Level};
 use crate::project::Hierarchy;
 use crate::term::Term;
@@ -36,6 +36,7 @@ pub(in crate::app) struct TeamChange {
     pub(in crate::app) panes: Vec<u64>,
     pub(in crate::app) notice: String,
     pub(in crate::app) requests: Vec<u64>,
+    pub(in crate::app) refused: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -157,6 +158,7 @@ impl App {
             panes: Vec::new(),
             notice: String::new(),
             requests: Vec::new(),
+            refused: false,
         };
         self.agents.restarts.set_team(id, change);
     }
@@ -181,8 +183,22 @@ impl App {
 
     pub(in crate::app) fn end_team_change(&mut self, id: u64, why: &str) -> bool {
         let Some(change) = self.agents.restarts.take_team(id) else { return false };
+        self.tell_unchanged(id, &change, why);
         self.flow_account_answered(id, &change, &Err(why.to_string()));
         true
+    }
+
+    pub(in crate::app) fn tell_unchanged(&mut self, id: u64, change: &TeamChange, why: &str) {
+        if change.refused && self.runs.has(id) {
+            self.agents.restarts.hold_note(id, brief::team_unchanged(why), Vec::new());
+        }
+    }
+
+    pub(in crate::app) fn note_team_refusal(&mut self, pane: u64) {
+        let Some(id) = self.runs.seat(pane).map(|(run, _)| run.id) else { return };
+        if let Some(change) = self.agents.restarts.team_mut(id) {
+            change.refused = true;
+        }
     }
 
     pub(in crate::app) fn team_moving(&self, id: u64) -> bool {

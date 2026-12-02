@@ -243,15 +243,15 @@ agent of the team of that kind, the orchestrator too when it runs that agent, re
 pane ids stay, and goes on in its own conversation on the new account; the team's other agents stay as they are.
 By default the team restarts once it is idle: no agent of it working or waiting for an answer, no launch in
 flight and nothing typed in its panes; meanwhile the orchestrator is not woken and a send or a key to the team
-is refused, telling it to end its turn, except keys to an agent waiting for an answer, so its prompt can be
-answered, until the conversations start moving. --now restarts it at once, cutting the turns in progress. A role
-that cannot resume (Gemini CLI, or one that never had a turn) starts over with its role's brief, an agent that
-cannot restart keeps its account and is listed as skipped, and the orchestrator is told that its team restarted.
-AGENT= with no account is the agent's system login. Naming the account the team already runs on cancels a change
-that waits. Without --run, --workspace or --worktree it is the run of the workspace this runs in, else the shown
-one; an agent of that run cannot change its own team's account. --json prints the answer: `state` is waiting,
-restarted (with --now: the panes, the skipped ones, the cut turns and the roles that started over), unchanged or
-cancelled.
+is refused, telling it to end its turn (it is told when the team is back, or that it did not restart), except
+keys to an agent waiting for an answer, so its prompt can be answered, until the conversations start moving.
+--now restarts it at once, cutting the turns in progress. A role that cannot resume (Gemini CLI, or one that
+never had a turn) starts over with its role's brief, an agent that cannot restart keeps its account and is
+listed as skipped, and the orchestrator is told that its team restarted. AGENT= with no account is the agent's
+system login. Naming the account the team already runs on cancels a change that waits. Without --run,
+--workspace or --worktree it is the run of the workspace this runs in, else the shown one; an agent of that run
+cannot change its own team's account. --json prints the answer: `state` is waiting, restarted (with --now: the
+panes, the skipped ones, the cut turns and the roles that started over), unchanged or cancelled.
 
 Examples:
   cornercase flow account --worktree fix-login --account claude=personal

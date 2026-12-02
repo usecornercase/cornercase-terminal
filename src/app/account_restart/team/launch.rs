@@ -65,6 +65,7 @@ impl App {
     }
 
     fn team_failed(&mut self, run: u64, change: &TeamChange, message: String) {
+        self.tell_unchanged(run, change, &message);
         self.messages.toast = Some(Toast::new(message.clone(), ui::ToastIcon::Bug));
         self.flow_account_answered(run, change, &Err(message));
     }
