@@ -606,44 +606,65 @@ mod fresh_and_told {
         assert!(!team.setup.app.runs.waking(RUN));
         assert_eq!(team.setup.app.agents.restarts.notes().len(), 1, "the note is kept");
 
-        team.app().projects.pane_by_mut(lead).expect("the orchestrator").write(b"yes\r");
-        team.setup.watch_until("the orchestrator is answered", |app| {
+        the_note_goes_once_the_orchestrator_reads(&mut team, b"yes\r");
+        team.quit();
+    }
+
+    fn held_note() -> Team {
+        let mut team = Team::shaped(Shape { lead_agent: "codex", ..QUIET });
+        team.app().agents.restarts.hold_note(RUN, "your team moved".into(), Vec::new());
+        team
+    }
+
+    fn the_note_goes_once_the_orchestrator_reads(team: &mut Team, typed: &[u8]) {
+        let lead = team.lead;
+        team.app().projects.pane_by_mut(lead).expect("the orchestrator").write(typed);
+        team.setup.watch_until("the orchestrator reads its box", |app| {
             app.projects.pane_by(lead).is_some_and(|term| term.agent.state() == Some("idle"))
         });
         team.drive(later());
         assert!(team.setup.app.runs.waking(RUN), "the note went to pane {lead}");
-        team.quit();
     }
 
-    #[test]
-    fn a_held_note_waits_while_the_orchestrator_has_no_agent_and_goes_once_it_is_back() {
-        let mut team = Team::shaped(Shape { lead_agent: "codex", ..QUIET });
+    fn held_note_and_no_orchestrator() -> Team {
+        let mut team = held_note();
         let lead = team.lead;
-        team.app().agents.restarts.hold_note(RUN, "your team moved".into(), Vec::new());
         team.app().projects.pane_by_mut(lead).expect("the orchestrator").write(b"\x03");
         team.setup.watch_until("the orchestrator's agent is gone", |app| {
             app.projects.pane_by(lead).is_some_and(|term| term.agent.status().is_none())
         });
+        team
+    }
+
+    #[test]
+    fn a_held_note_waits_while_the_orchestrator_has_no_agent_and_goes_once_it_is_back() {
+        let mut team = held_note_and_no_orchestrator();
 
         team.drive(later());
         assert_eq!(team.setup.app.agents.restarts.notes().len(), 1, "the note is kept");
 
         let line =
             format!("env -u CLAUDE_CONFIG_DIR {} {}\r", team.setup.claude.script().display(), team.work.display());
-        team.app().projects.pane_by_mut(lead).expect("the orchestrator").write(line.as_bytes());
-        team.setup.watch_until("the orchestrator's agent is back", |app| {
-            app.projects.pane_by(lead).is_some_and(|term| term.agent.state() == Some("idle"))
-        });
+        the_note_goes_once_the_orchestrator_reads(&mut team, line.as_bytes());
+        team.quit();
+    }
+
+    #[test]
+    fn a_held_note_is_dropped_when_the_orchestrator_s_role_exited() {
+        let mut team = held_note_and_no_orchestrator();
+        let lead = team.lead;
+        team.app().runs.run_mut(RUN).expect("the run").exited.push(lead);
+
         team.drive(later());
-        assert!(team.setup.app.runs.waking(RUN), "the note went to pane {lead}");
+
+        assert_eq!(team.setup.app.agents.restarts.notes(), Vec::new());
         team.quit();
     }
 
     #[test]
     fn a_held_note_is_dropped_when_the_orchestrator_s_pane_closes() {
-        let mut team = Team::shaped(Shape { lead_agent: "codex", ..QUIET });
+        let mut team = held_note();
         let lead = team.lead;
-        team.app().agents.restarts.hold_note(RUN, "your team moved".into(), Vec::new());
 
         team.app().remove(lead);
         let now = later();
@@ -834,7 +855,7 @@ mod moving {
         let arrived = team.moved();
         team.app().projects.pane_by_mut(coder).expect("the coder").write(b"sleep 30\r");
         pump_until(&mut team.setup.app, &team.setup.rx, "sleep runs", |app| {
-            app.projects.pane_by(coder).is_some_and(|term| !term.shell_in_foreground())
+            app.projects.pane_by(coder).is_some_and(|term| term.program(&Config::default()).as_deref() == Some("sleep"))
         });
         team.app().handle_event(arrived, AREA).expect("the move's answer");
 
