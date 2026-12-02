@@ -66,7 +66,11 @@ impl Restarts {
     }
 
     pub(in crate::app) fn hold_note(&mut self, run: u64, text: String, after: Vec<u64>) {
-        self.notes.insert(run, (text, after));
+        let (held, waits) = self.notes.entry(run).or_default();
+        *held = if held.is_empty() { text } else { format!("{held}\n\n{text}") };
+        waits.extend(after);
+        waits.sort_unstable();
+        waits.dedup();
     }
 
     pub(in crate::app) fn notes(&self) -> Vec<(u64, Vec<u64>)> {
@@ -126,3 +130,6 @@ impl Restarts {
         self.waiting.contains_key(&pane) || self.moving.contains_key(&pane) || self.moving_team(pane).is_some()
     }
 }
+
+#[cfg(test)]
+mod tests;
