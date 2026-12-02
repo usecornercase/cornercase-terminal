@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { App } from '../src/lib/demo/app';
 import { WAITING } from '../src/lib/demo/flow';
-import { ORCHESTRATOR, RUN_BRANCH, type Run } from '../src/lib/demo/flowrun';
+import { ORCHESTRATOR, RUN_BRANCH, type Run, refusal } from '../src/lib/demo/flowrun';
 import { workspaceLabel } from '../src/lib/demo/model';
 import { pills } from '../src/lib/demo/pills';
 import { DIM, rect } from '../src/lib/term/grid';
@@ -225,5 +225,17 @@ test('a restart at the run\'s end answers ok and the run starts over on the new 
   assert.equal(paneOf(app, ORCHESTRATOR)?.account, 'work');
   until(app, 'stage 1 of 3');
   assert.equal(paneOf(app, ORCHESTRATOR)?.account, 'work');
+  app.destroy();
+});
+
+test('a send refused while the conversations move says the team restarts once they have moved', () => {
+  const app = demo();
+  run(app).change = { to: [['claude', 'work']], moving: false };
+  assert.equal(
+    refusal(run(app), 3),
+    'the team of run 1 restarts on claude: work once it is idle, so nothing was sent to pane 3: end your turn now; you will be told when the team is back, and can send it again then',
+  );
+  run(app).change = { to: [['claude', 'work']], moving: true };
+  assert.match(refusal(run(app), 3), /^the team of run 1 restarts on claude: work as soon as its conversations have moved, so nothing was sent to pane 3: /);
   app.destroy();
 });

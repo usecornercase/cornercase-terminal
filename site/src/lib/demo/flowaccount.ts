@@ -5,12 +5,12 @@ import { type Pane, paneStatus } from './model';
 import { AGENT_KINDS } from './programs';
 import type { Pill } from './pills';
 
-export const MIXED = 'mixed';
-export const MOVING = 1500;
-export const MOVING_NOTE = "the team's conversations are moving";
+const MIXED = 'mixed';
+const MOVING = 1500;
+const MOVING_NOTE = "the team's conversations are moving";
 const POLL = 300;
 
-export type Asked = 'waiting' | 'cancelled' | 'unchanged';
+type Asked = 'waiting' | 'cancelled' | 'unchanged';
 
 interface Seat {
   role: string;
@@ -20,12 +20,12 @@ interface Seat {
 const order = (kind: string): number => Object.keys(AGENT_KINDS).indexOf(kind);
 const roles = (run: Run) => [run.flow.orchestrator, ...run.flow.roles];
 
-export function teamKinds(run: Run): string[] {
+function teamKinds(run: Run): string[] {
   const kinds = new Set(roles(run).map((role) => role.agent));
   return Object.keys(AGENT_KINDS).filter((kind) => kinds.has(kind) && (AGENT_ACCOUNTS[kind] ?? []).length > 0);
 }
 
-export function teamSeats(app: App, run: Run, kind: string): Seat[] {
+function teamSeats(app: App, run: Run, kind: string): Seat[] {
   const seats: Seat[] = [];
   for (const member of run.members) {
     const role = roles(run).find((r) => r.name === member.role);
@@ -35,7 +35,7 @@ export function teamSeats(app: App, run: Run, kind: string): Seat[] {
   return [...seats.filter((s) => s.role !== ORCHESTRATOR), ...seats.filter((s) => s.role === ORCHESTRATOR)];
 }
 
-export function teamAccounts(app: App, run: Run, kind: string): string[] {
+function teamAccounts(app: App, run: Run, kind: string): string[] {
   return [...new Set(teamSeats(app, run, kind).map((seat) => seat.pane.account ?? ''))].sort();
 }
 
@@ -99,7 +99,7 @@ export function changeText(run: Run): { text: string; moving: boolean } | null {
   return { text: `restarting ${to.join(', ')}…`, moving: run.change.moving };
 }
 
-export const changeLabels = (run: Run): string => (run.change?.to ?? []).map(([agent, account]) => `${accountLabel(account)} for ${agent}`).join(', ');
+const changeLabels = (run: Run): string => (run.change?.to ?? []).map(([agent, account]) => `${accountLabel(account)} for ${agent}`).join(', ');
 
 function quiet(app: App, run: Run): boolean {
   return run.members.every((member) => {
@@ -126,7 +126,7 @@ function who(list: string[], singular: string, plural: string, rest: string): st
   return list.length === 1 ? ` ${list[0]} ${singular} ${rest}` : ` ${names(list)} ${plural} ${rest}`;
 }
 
-export function accountNote(run: Run, cut: string[], fresh: string[]): string {
+function accountNote(run: Run, cut: string[], fresh: string[]): string {
   const to = (run.change?.to ?? []).map(([agent, account]) => `${agent}: ${accountLabel(account)}`).join(', ');
   const team = run.members.filter((m) => m.role !== ORCHESTRATOR).map((m) => `${m.role} is pane ${m.pane}`);
   const own = run.members.find((m) => m.role === ORCHESTRATOR)?.pane;

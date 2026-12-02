@@ -154,13 +154,13 @@ export function record(app: App, run: Run, to: string, text: string): void {
   app.dirty();
 }
 
-export const RUN_ID = 1;
-export const STAGES = SCRIPT.length;
+const RUN_ID = 1;
 const HELD_REPLY = 'The team restarts on another account: I end my turn and send again once it is back.';
 
-export function teamRestartHolds(run: Run): string {
+function teamRestartHolds(run: Run): string {
   const to = (run.change?.to ?? []).map(([agent, account]) => `${agent}: ${accountLabel(account)}`);
-  return `the team of run ${RUN_ID} restarts on ${to.join(', ')} once it is idle`;
+  const when = run.change?.moving ? 'as soon as its conversations have moved' : 'once it is idle';
+  return `the team of run ${RUN_ID} restarts on ${to.join(', ')} ${when}`;
 }
 
 export const refusal = (run: Run, pane: number): string => `${teamRestartHolds(run)}, so nothing was sent to pane ${pane}: end your turn now; you will be told when the team is back, and can send it again then`;
