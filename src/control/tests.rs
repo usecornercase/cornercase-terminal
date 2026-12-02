@@ -255,6 +255,7 @@ fn reading_commands() -> Vec<Command> {
     vec![
         Command::PendingQuestion(pending::PendingQuestion::default()),
         Command::ReadMessages(messages::ReadMessages::default()),
+        Command::FlowAccount(FlowAccount::default()),
     ]
 }
 

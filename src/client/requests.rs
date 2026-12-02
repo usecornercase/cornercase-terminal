@@ -219,6 +219,10 @@ pub(crate) fn use_flow_run_view() -> Result<()> {
     require("flow-run-view", "cannot start a flow in a view")
 }
 
+pub(crate) fn use_flow_account() -> Result<()> {
+    require("flow-account", "cannot change the accounts of a running flow")
+}
+
 pub(crate) fn use_flow_close_when_merged() -> Result<()> {
     require("flow-close-when-merged", "cannot close a flow's agents once its pull request merges")
 }

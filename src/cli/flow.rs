@@ -20,6 +20,7 @@ use crate::flows::share;
 use crate::flows::{Flow, Worktree};
 use crate::remote::Remote;
 
+mod account;
 mod sync;
 
 pub(super) fn run(action: FlowAction) -> Result<()> {
@@ -44,6 +45,7 @@ pub(super) fn run(action: FlowAction) -> Result<()> {
         FlowAction::Default(default) => set_default(default),
         FlowAction::Order(order) => set_order(order),
         FlowAction::CloseWhenMerged(args) => close_when_merged(&args),
+        FlowAction::Account(args) => account::run(args),
         FlowAction::Sync(args) => sync::run(&args),
     }
 }
@@ -626,7 +628,8 @@ fn run_block(run: &RunState, now: SystemTime) -> String {
             (Some(status), false, false) => status.as_str(),
             (None, false, false) => "-",
         };
-        let _ = writeln!(out, "  {:<width$}  {pane:<9}  {status}", share::visible(&role.role));
+        let on = role.account.as_deref().map(|account| format!(" on {}", share::visible(account))).unwrap_or_default();
+        let _ = writeln!(out, "  {:<width$}  {pane:<9}  {status}{on}", share::visible(&role.role));
     }
     out.push_str(&run_notes(run, now));
     out
@@ -664,6 +667,7 @@ fn run_notes(run: &RunState, now: SystemTime) -> String {
     if run.close_when_merged {
         out.push_str(closes_text(run.free_builds));
     }
+    out.push_str(&account::change_note(run.account_change.as_ref()));
     out
 }
 

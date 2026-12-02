@@ -1232,10 +1232,12 @@ export class Painter {
     this.box(r, '');
     items.forEach((item, i) => {
       const row = intersect(rect(r.x + 1, r.y + 1 + i, r.w - 2, 1), r);
-      const lit = this.hovered(row);
+      const off = app.menuDisabled(o.actions[i]);
+      const lit = !off && this.hovered(row);
       const bg: Style = lit ? { bg: this.surface } : {};
-      this.line(row, [rail(lit, bg), seg(`${item} `, lit ? { add: BOLD } : {})], bg);
-      this.region({ r: row, click: () => app.chooseMenu(i), cursor: 'pointer' });
+      const text: Style = lit ? { add: BOLD } : off ? { ...DARK, add: DIM } : {};
+      this.line(row, [rail(lit, bg), seg(`${item} `, text)], bg);
+      if (!off) this.region({ r: row, click: () => app.chooseMenu(i), cursor: 'pointer' });
     });
   }
 

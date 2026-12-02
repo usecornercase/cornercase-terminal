@@ -215,7 +215,7 @@ fn pair(text: &str) -> Result<(String, String), String> {
     }
 }
 
-pub(super) fn choice(text: &str) -> Result<(String, String), String> {
+pub(crate) fn choice(text: &str) -> Result<(String, String), String> {
     match text.split_once('=') {
         Some((agent, account)) if !agent.is_empty() => Ok((agent.to_string(), account.to_string())),
         _ => Err(format!("`{text}` is not AGENT=ACCOUNT, such as claude=work, or claude= for its system login")),

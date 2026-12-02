@@ -1,0 +1,14 @@
+---
+source: src/ui/flow/tests/accounts.rs
+expression: "drawn(&pills, narrow).backend()"
+---
+" Full issue · running      ×  "
+" fix the login                "
+"                              "
+" web-shop… run 2 · 3 messages "
+" ━━━━━━━━━ ━━━━━━━━━ ──────── "
+" stage 2 of 3 · findings 1/3  "
+"         orchestrator   stop  "
+"  work ▾   System ▾           "
+"                              "
+" Team · 5             ↓ more  "

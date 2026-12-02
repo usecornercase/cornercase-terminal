@@ -70,6 +70,7 @@ impl App {
             Some(Overlay::BotSecrets(secrets)) if secrets.list().is_some() => self.bot_list_key(key, area),
             Some(Overlay::CloseAgent(_)) => self.close_agent_key(key, area),
             Some(Overlay::CloseAgents(_)) => self.close_agents_key(key, area),
+            Some(Overlay::FlowAccountNow(_)) => self.flow_account_now_key(key, area),
             Some(Overlay::Usage) => self.usage_key(key),
             Some(Overlay::Search(_)) => self.search_key(key, area),
             None if self.tour_typing() => self.tour_key(key, area),

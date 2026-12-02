@@ -1,0 +1,14 @@
+---
+source: src/ui/flow/tests/accounts.rs
+expression: "drawn(&view, TOP).backend()"
+---
+" Full issue · running                        ×  "
+" fix the login                                  "
+"                                                "
+" web-shop › issue-482 · fix… run 2 · 3 messages "
+" ━━━━━━━━━━━━━━━ ━━━━━━━━━━━━━━━ ────────────── "
+" stage 2 of 3 · findings 1/3                    "
+"                           orchestrator   stop  "
+"  claude: work ▾                                "
+" restarting claude on personal…         cancel  "
+"                                        ↓ more  "

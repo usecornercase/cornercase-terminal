@@ -455,6 +455,39 @@ pub(crate) struct CloseWhenMergedSet {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+pub(crate) struct FlowAccount {
+    pub(crate) run: Option<u64>,
+    pub(crate) workspace: Option<u64>,
+    pub(crate) accounts: BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) now: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct FlowAccountSet {
+    pub(crate) run: u64,
+    pub(crate) project: u64,
+    pub(crate) workspace: u64,
+    pub(crate) accounts: BTreeMap<String, String>,
+    pub(crate) state: String,
+    pub(crate) changed: bool,
+    pub(crate) restarted: Vec<u64>,
+    pub(crate) skipped: Vec<super::SkippedPane>,
+    pub(crate) cut: Vec<String>,
+    pub(crate) fresh: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct AccountChange {
+    pub(crate) accounts: BTreeMap<String, String>,
+    pub(crate) state: String,
+    pub(crate) since: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub(crate) struct FlowOrder {
     pub(crate) names: Vec<String>,
     pub(crate) project: Option<u64>,
@@ -558,6 +591,14 @@ impl FlowCloseWhenMerged {
     }
 }
 
+impl FlowAccount {
+    pub(super) fn fields(&self, fields: &mut Fields) {
+        let agents: Vec<&str> = self.accounts.keys().map(String::as_str).collect();
+        fields.maybe("run", self.run).maybe("workspace", self.workspace);
+        fields.add("agents", agents.join(",")).add("now", self.now);
+    }
+}
+
 impl FlowExport {
     pub(super) fn fields(&self, fields: &mut Fields) {
         fields.add("flow", &self.name).maybe("project", self.project);
@@ -630,6 +671,8 @@ pub(crate) struct RunState {
     pub(crate) close_when_merged: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) free_builds: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) account_change: Option<AccountChange>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -646,6 +689,8 @@ pub(crate) struct RoleState {
     pub(crate) awaited: Option<String>,
     pub(crate) worktree: Option<PathBuf>,
     pub(crate) branch: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) account: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

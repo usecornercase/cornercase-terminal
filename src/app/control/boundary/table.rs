@@ -37,6 +37,7 @@ pub(super) const CLOSED: &[(&[&str], &str)] = &[
             "account-use",
             "account-restart",
             "account-login-tab",
+            "flow-account",
             "profile-new",
             "profile-set",
             "profile-use",

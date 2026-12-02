@@ -4,6 +4,7 @@ import { BRAND, DARK, type Diagram, type DiagramHit, HEADER, WAITING, diagramHei
 import { type Areas, bottom, right } from './layout';
 import type { Painter } from './ui';
 import { truncateRight } from './text';
+import { type Pill, pills } from './pills';
 import type { NodeState } from './flow';
 
 const LEAD = 2;
@@ -18,6 +19,8 @@ const INDENT = 2;
 const LEAD_BUTTON = ' orchestrator ';
 const STOP_BUTTON = ' stop ';
 const FOLDER_BUTTON = ' open folder ';
+const NOW_BUTTON = ' now ';
+const CANCEL_BUTTON = ' cancel ';
 const ACTION: Style = { fg: 6 };
 const ACTION_LIT: Style = { fg: 0, bg: 6, add: BOLD };
 
@@ -30,6 +33,9 @@ export interface PanelHeading {
   active: number | null;
   notRun: number[];
   lead: boolean;
+  accounts: Pill[];
+  change: string | null;
+  moving: boolean;
 }
 
 export interface PanelMember {
@@ -74,7 +80,7 @@ export interface PanelView {
   scroll: number;
 }
 
-export type PanelHit = DiagramHit & { stop?: boolean; message?: number; folder?: boolean };
+export type PanelHit = DiagramHit & { stop?: boolean; message?: number; folder?: boolean; account?: number; accountNow?: boolean; accountCancel?: boolean; at?: { x: number; y: number } };
 
 interface Slot {
   area: Rect;
@@ -143,10 +149,14 @@ function rows(view: PanelView, width: number): Rows {
   return { inline, note: own ? 3 : null, buttons: fits ? 2 : own ? 4 : 3 };
 }
 
-const headingHeight = (view: PanelView, width: number): number => {
+const baseHeight = (view: PanelView, width: number): number => {
   const r = rows(view, width);
   return Math.max(r.note ?? 0, r.buttons) + 1;
 };
+
+const pillRows = (view: PanelView): number => (view.heading.accounts.length ? 1 : 0);
+
+const headingHeight = (view: PanelView, width: number): number => baseHeight(view, width) + pillRows(view) + (view.heading.change !== null ? 1 : 0);
 
 const teamHeight = (team: PanelMember[]): number => (team.length ? LEAD + team.length : 0);
 
@@ -262,6 +272,50 @@ function buttons(s: Slot, view: PanelView): Button[] {
   return out;
 }
 
+function rowAt0(s: Slot, view: PanelView, below: number): Rect | null {
+  const y = rowY(s, baseHeight(view, s.area.w) + below);
+  return y === null ? null : rect(s.area.x, y, s.area.w, 1);
+}
+
+const pillsRow = (s: Slot, view: PanelView): Rect | null => (view.heading.accounts.length ? rowAt0(s, view, 0) : null);
+const changeRow = (s: Slot, view: PanelView): Rect | null => (view.heading.change !== null ? rowAt0(s, view, pillRows(view)) : null);
+
+function changeButtons(row: Rect, moving: boolean): Button[] {
+  const out: Button[] = [];
+  let edge = row.x + row.w;
+  const labels: [string, PanelHit][] = moving ? [[CANCEL_BUTTON, { accountCancel: true }]] : [[CANCEL_BUTTON, { accountCancel: true }], [NOW_BUTTON, { accountNow: true }]];
+  for (const [label, hit] of labels) {
+    const width = len(label);
+    const gap = out.length ? 1 : 0;
+    if (edge < row.x + width + gap) break;
+    edge -= width + gap;
+    out.push({ r: rect(edge, row.y, width, 1), label, hit });
+  }
+  return out;
+}
+
+function accountButtons(s: Slot, view: PanelView): Button[] {
+  const row = pillsRow(s, view);
+  const wide = row ? rect(row.x - 1, row.y, row.w + 1, 1) : null;
+  const shown = wide ? pills(wide, view.heading.accounts).map(({ i, r, text }) => ({ r, label: text, hit: { account: i } as PanelHit })) : [];
+  const change = changeRow(s, view);
+  return [...shown, ...(change ? changeButtons(change, view.heading.moving) : [])];
+}
+
+function drawAccounts(p: Painter, s: Slot, view: PanelView, click: (hit: PanelHit) => void): void {
+  const shown = accountButtons(s, view);
+  for (const b of shown) {
+    p.span(b.r.x, b.r.y, b.label, p.hovered(b.r) ? ACTION_LIT : ACTION);
+    p.region({ r: b.r, click: (x, y) => click({ ...b.hit, at: { x, y } }), cursor: 'pointer' });
+  }
+  const row = changeRow(s, view);
+  const text = view.heading.change;
+  if (!row || text === null) return;
+  const left = Math.min(row.x + row.w, ...shown.filter((b) => b.r.y === row.y).map((b) => b.r.x));
+  const room = Math.max(0, left - row.x - 1);
+  p.span(row.x, row.y, truncateRight(text, room), { fg: WAITING }, room);
+}
+
 function segments(width: number, n: number): [number, number][] {
   const count = Math.max(1, n);
   const room = Math.max(0, width - (count - 1));
@@ -308,6 +362,7 @@ function drawHeading(p: Painter, s: Slot, view: PanelView, click: (hit: PanelHit
     p.span(b.r.x, b.r.y, b.label, lit ? ACTION_LIT : ACTION);
     p.region({ r: b.r, click: () => click(b.hit), cursor: 'pointer' });
   }
+  drawAccounts(p, s, view, click);
 }
 
 function teamRow(p: Painter, s: Slot, member: PanelMember, longest: number, row: number): { role: string; closed: boolean; exited: boolean } | null {

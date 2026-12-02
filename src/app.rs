@@ -489,6 +489,7 @@ impl App {
         self.follow_bot_agents(now);
         self.drive_bot_reports(now);
         self.drive_restarts(now);
+        self.drive_team_accounts(now);
         self.keep_awake(now);
         self.offer_star(now, clock);
         self.offer_tour(now);
@@ -695,7 +696,7 @@ impl App {
             AppEvent::Bot(event) => self.bot_event(*event),
             AppEvent::Plugin(event) => self.plugin_answered(event),
             AppEvent::Login(kind, name, login) => self.login_checked(kind, name, login),
-            AppEvent::Restarted(restarted) => self.restarted(*restarted),
+            AppEvent::Restarted(_) | AppEvent::TeamRestarted(_) => self.restart_event(ev),
             AppEvent::Machine(event) => self.machine_event(event),
             AppEvent::Cloned { request, result } => self.clone_answered(request, result, area),
         }

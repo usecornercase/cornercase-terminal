@@ -253,6 +253,7 @@ impl App {
         let allowed =
             self.refuse_send(pane, held.force).and_then(|()| self.bot_still_writes(pending.client, pending.key, pane));
         if let Err(refusal) = allowed {
+            self.refused_for_team(pane, held.from);
             self.refuse_or_answer(pending.client, Err(refusal));
             return None;
         }

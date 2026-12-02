@@ -143,6 +143,10 @@ mod opting_in {
         r#"{"contract":1,"command":"notify","args":{"text":"hi","new_certificate":false}}"#,
         "args.new_certificate"
     )]
+    #[case::not_now_where_no_team_restarts(
+        r#"{"contract":1,"command":"notify","args":{"text":"hi","now":false}}"#,
+        "args.now"
+    )]
     #[case::not_freeing_builds_where_no_flow_runs(
         r#"{"contract":1,"command":"notify","args":{"text":"hi","free_builds":false}}"#,
         "args.free_builds"
@@ -258,6 +262,7 @@ mod opting_in {
     #[case::not_freeing_builds(
         r#"{"contract":1,"command":"flow-run","args":{"name":"Quick","prompt":"x","project":999,"close_when_merged":false,"free_builds":false}}"#
     )]
+    #[case::not_now(r#"{"contract":1,"command":"flow-account","args":{"workspace":999,"accounts":{},"now":false}}"#)]
     #[case::a_null_bot_in_the_envelope(
         r#"{"contract":1,"bot":null,"bot_run":null,"command":"notify","args":{"text":"hi"}}"#
     )]

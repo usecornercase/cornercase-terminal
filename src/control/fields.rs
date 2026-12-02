@@ -183,6 +183,7 @@ impl Command {
             Self::FlowRestore(restore) => restore.fields(fields),
             Self::FlowDefault(default) => default.fields(fields),
             Self::FlowCloseWhenMerged(req) => req.fields(fields),
+            Self::FlowAccount(req) => req.fields(fields),
             Self::FlowOrder(order) => order.fields(fields),
             Self::FlowMessages(messages) => messages.fields(fields),
             Self::FlowFiles(files) => files.fields(fields),
