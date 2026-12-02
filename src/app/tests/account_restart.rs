@@ -107,7 +107,7 @@ impl Setup {
     }
 
     fn watch_until(&mut self, what: &str, cond: impl Fn(&App) -> bool) {
-        let mut now = Instant::now();
+        let mut now = self.app.agents.watched().map_or_else(Instant::now, |at| at.max(Instant::now()));
         wait_until(what, || {
             drain(&mut self.app, &self.rx);
             now += Duration::from_secs(1);
