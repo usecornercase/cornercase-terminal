@@ -760,7 +760,7 @@ screen_files_search() {
 
 screen_files_names() {
   files_open
-  cc_click '' 0 1 95
+  cc_click 'names' 0 1 95
   cc_type retadd
   cc_wait '1 file'
   cc_park
