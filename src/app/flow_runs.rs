@@ -121,6 +121,7 @@ impl Runs {
         let mut run = self.list.remove(i);
         run.sent.clear();
         run.merged_since = None;
+        run.merged_seen = None;
         Some(run)
     }
 
