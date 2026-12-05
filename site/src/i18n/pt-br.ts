@@ -277,7 +277,7 @@ export const demo: Demo = {
     removed: (branch) => `Workspace removido. Não se preocupe, o branch ${branch} continua lá.`,
     changes: 'Tudo o que este workspace mudou, bem ao lado do agente. Passe o mouse sobre um hunk para abri-lo, copiá-lo ou devolvê-lo.',
     todo: 'Sua lista de TODO, ao lado dos shells de que ela trata. Clique numa linha para editá-la, em ○ para marcá-la.',
-    files: 'Todos os arquivos do workspace nas cores do seu terminal, com as marcas do git na árvore e ao lado de cada linha. Digite para buscar no texto, ou clique em `names` para buscar um arquivo pelo nome.',
+    files: 'Todos os arquivos do workspace nas cores do seu terminal, com as marcas do git na árvore e ao lado de cada linha. Digite para buscar: o interruptor à direita da barra diz se ele busca no texto ou nos nomes de arquivo, e um clique em `names` encontra um arquivo pelo nome.',
     image: 'Uma imagem aparece como ela é, desenhada pelo seu terminal. Ask agent passa o caminho dela para o agente.',
     link: 'Um caminho impresso num painel é um link: ele abre aqui, na linha dele.',
     group: 'Dê um nome ao grupo. Clique direito num projeto ou no ⋯ dele para movê-lo para dentro.',
