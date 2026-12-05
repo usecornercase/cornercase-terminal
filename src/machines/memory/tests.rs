@@ -12,12 +12,12 @@ fn there(name: &str, available: u64, age: u64) -> Candidate {
         memory: Some(Memory { total: 32 * GB, available }),
         age: Some(Duration::from_secs(age)),
         left: None,
-        reserved: 0,
+        taken: Taken::default(),
     }
 }
 
 fn here(available: u64) -> Candidate {
-    Candidate::here(Some(Memory { total: 16 * GB, available }), 0)
+    Candidate::here(Some(Memory { total: 32 * GB, available }), Taken::default())
 }
 
 fn fits(name: Option<&str>, free: u64) -> Picked {
@@ -41,9 +41,19 @@ mod picking {
 
     #[test]
     fn subtracts_what_it_reserved() {
-        let reserved = Candidate { reserved: 8 * GB, ..there("torre", 11 * GB, 5) };
+        let reserved = Candidate { taken: Taken { reserved: 8 * GB, growing: 8 * GB }, ..there("torre", 11 * GB, 5) };
 
         assert_eq!(pick(GB, &[here(4 * GB), reserved]), fits(None, 4 * GB));
+    }
+
+    #[test]
+    fn leaves_a_machine_whose_memory_is_promised_to_its_runs() {
+        let promised = Candidate { taken: Taken { reserved: 31 * GB, growing: 0 }, ..there("torre", 20 * GB, 5) };
+
+        assert_eq!(
+            pick(5 * GB, &[promised]),
+            Picked::Nowhere { needs: 5 * GB, best: Some(Best { name: Some("torre".into()), free: GB }), left: vec![] }
+        );
     }
 
     #[test]
@@ -123,21 +133,162 @@ mod saying_why {
     }
 }
 
+mod room {
+    use super::*;
+
+    #[rstest]
+    #[case::three_unfinished_runs_on_a_machine_that_shows_few(16, 9, 15, 0, 1)]
+    #[case::other_programs_hold_the_memory(16, 6, 5, 5, 1)]
+    #[case::an_idle_machine(16, 15, 0, 0, 15)]
+    #[case::more_promised_than_it_has(16, 15, 20, 0, 0)]
+    fn takes_the_smaller_of_free_memory_and_what_runs_have_not_reserved(
+        #[case] total: u64,
+        #[case] available: u64,
+        #[case] reserved: u64,
+        #[case] growing: u64,
+        #[case] left: u64,
+    ) {
+        let memory = Memory { total: total * GB, available: available * GB };
+        let taken = Taken { reserved: reserved * GB, growing: growing * GB };
+
+        assert_eq!(room(memory, taken), left * GB);
+    }
+}
+
 mod reservations {
     use super::*;
 
+    fn reporting(asked: Instant) -> Reading {
+        Reading { asked: Some(asked), reports: true }
+    }
+
     #[test]
-    fn add_up_per_machine_for_five_minutes() {
+    fn an_agent_counts_for_five_minutes() {
         let start = Instant::now();
         let mut reservations = Reservations::default();
-        reservations.reserve(Some("Torre"), 3 * GB, start);
-        reservations.reserve(Some("torre"), 2 * GB, start + Duration::from_mins(2));
-        reservations.reserve(None, GB, start);
+        reservations.reserve_agent(Some("Torre"), 3 * GB, start);
+        reservations.reserve_agent(Some("torre"), 2 * GB, start + Duration::from_mins(2));
+        reservations.reserve_agent(None, GB, start);
 
-        assert_eq!(reservations.on(Some("torre"), start + Duration::from_mins(3)), 5 * GB);
-        assert_eq!(reservations.on(None, start + Duration::from_mins(3)), GB);
-        assert_eq!(reservations.on(Some("torre"), start + Duration::from_mins(6)), 2 * GB);
-        assert_eq!(reservations.on(Some("torre"), start + Duration::from_mins(8)), 0);
+        assert_eq!(reservations.on(Some("torre"), start + Duration::from_mins(3), None), 5 * GB);
+        assert_eq!(reservations.on(None, start + Duration::from_mins(3), None), GB);
+        assert_eq!(reservations.on(Some("torre"), start + Duration::from_mins(6), None), 2 * GB);
+        assert_eq!(reservations.on(Some("torre"), start + Duration::from_mins(8), None), 0);
+    }
+
+    #[test]
+    fn a_run_counts_until_a_reading_asked_after_its_answer() {
+        let start = Instant::now();
+        let answered = start + Duration::from_secs(10);
+        let mut reservations = Reservations::default();
+        reservations.reserve_run("torre", 5 * GB, 7, start);
+        let later = start + Duration::from_mins(6);
+
+        assert_eq!(reservations.on(Some("torre"), later, Some(reporting(answered + Duration::from_secs(1)))), 5 * GB);
+        reservations.answered(7, true, answered);
+        assert_eq!(reservations.on(Some("torre"), later, Some(reporting(start))), 5 * GB);
+        assert_eq!(reservations.on(Some("torre"), later, Some(reporting(start + Duration::from_secs(5)))), 5 * GB);
+        assert_eq!(reservations.on(Some("torre"), later, Some(reporting(answered + Duration::from_secs(1)))), 0);
+    }
+
+    #[test]
+    fn a_covering_reading_forgets_the_run() {
+        let start = Instant::now();
+        let mut reservations = Reservations::default();
+        reservations.reserve_run("torre", 5 * GB, 7, start);
+        reservations.answered(7, true, start + Duration::from_secs(10));
+
+        reservations.covered("Torre", start + Duration::from_secs(5));
+        assert_eq!(reservations.on(Some("torre"), start, None), 5 * GB);
+        reservations.covered("Torre", start + Duration::from_secs(20));
+        assert_eq!(reservations.on(Some("torre"), start, None), 0);
+    }
+
+    #[test]
+    fn a_refused_run_counts_nothing() {
+        let start = Instant::now();
+        let mut reservations = Reservations::default();
+        reservations.reserve_run("torre", 5 * GB, 7, start);
+        reservations.answered(7, false, start + Duration::from_secs(1));
+
+        assert_eq!(reservations.on(Some("torre"), start + Duration::from_secs(2), Some(reporting(start))), 0);
+    }
+
+    #[test]
+    fn a_run_on_a_machine_that_reports_no_reservations_counts_five_minutes() {
+        let start = Instant::now();
+        let mut reservations = Reservations::default();
+        reservations.reserve_run("torre", 5 * GB, 7, start);
+        reservations.answered(7, true, start + Duration::from_secs(1));
+        let silent = Some(Reading { asked: Some(start), reports: false });
+
+        assert_eq!(reservations.on(Some("torre"), start + Duration::from_mins(4), silent), 5 * GB);
+        assert_eq!(reservations.on(Some("torre"), start + Duration::from_mins(6), silent), 0);
+        assert_eq!(reservations.on(Some("torre"), start + Duration::from_mins(6), None), 0);
+    }
+}
+
+mod own_count {
+    use super::*;
+
+    #[test]
+    fn adds_every_unfinished_run_and_marks_the_new_ones_as_growing() {
+        let runs = [(5 * GB, None), (3 * GB, Some(Duration::from_mins(2))), (4 * GB, Some(Duration::from_mins(10)))];
+
+        assert_eq!(taken_by(runs), Taken { reserved: 12 * GB, growing: 8 * GB });
+    }
+
+    #[test]
+    fn counts_nothing_without_runs() {
+        assert_eq!(taken_by([]), Taken::default());
+    }
+}
+
+mod refusing {
+    use super::*;
+
+    fn named(available: u64, taken: Taken) -> Candidate {
+        Candidate { taken, ..there("vps", available, 1) }
+    }
+
+    #[test]
+    fn a_named_machine_says_what_the_flow_needs_and_what_is_left() {
+        let candidate = Candidate {
+            memory: Some(Memory { total: 16 * GB, available: 9 * GB }),
+            ..named(0, Taken { reserved: 15 * GB, growing: 0 })
+        };
+
+        assert_eq!(
+            candidate.verdict(5 * GB),
+            Verdict::Short(
+                "vps has 1 GB free and the flow needs 5 GB (15 GB of its 16 GB reserved by unfinished runs); \
+                 --ignore-memory starts it anyway"
+                    .into()
+            )
+        );
+    }
+
+    #[test]
+    fn a_machine_filled_by_other_programs_does_not_blame_runs() {
+        let candidate =
+            Candidate { memory: Some(Memory { total: 8 * GB, available: 2 * GB }), ..named(0, Taken::default()) };
+
+        assert_eq!(
+            candidate.verdict(4 * GB),
+            Verdict::Short("vps has 2 GB free and the flow needs 4 GB; --ignore-memory starts it anyway".into())
+        );
+    }
+
+    #[test]
+    fn a_machine_with_room_fits() {
+        assert_eq!(named(20 * GB, Taken::default()).verdict(5 * GB), Verdict::Fits);
+    }
+
+    #[rstest]
+    #[case::unknown(Candidate { memory: None, ..named(0, Taken::default()) })]
+    #[case::stale(there("vps", 20 * GB, 61))]
+    fn a_reading_that_cannot_be_trusted_is_not_checked(#[case] candidate: Candidate) {
+        assert_eq!(candidate.verdict(5 * GB), Verdict::Unchecked);
     }
 }
 

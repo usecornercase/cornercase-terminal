@@ -6,12 +6,13 @@ use crate::app::App;
 use crate::app::machine_memory::REFRESH;
 use crate::control::contract::{Code, Refusal};
 use crate::control::{Done, FlowRun, Start};
-use crate::machines::memory::{Best, Picked};
-use crate::machines::send::Send;
+use crate::machines::memory::{Best, Picked, Verdict};
+use crate::machines::send::{Send, same_run};
 use crate::project::Hierarchy;
 
 const WAIT_AT_MOST: Duration = Duration::from_secs(8);
 const BOOT_AND_AUTO: &str = "`machine_boot` names the ids of one machine; `auto` picks one, so it takes the ids here";
+const FORCE_AND_AUTO: &str = "`ignore_memory` goes with a machine's name: `auto` already picks by free memory";
 
 pub(in crate::app) enum Wanted {
     Start(Box<Start>),
@@ -28,11 +29,31 @@ impl Wanted {
     }
 }
 
+pub(in crate::app) enum Place {
+    Auto(Wanted, u64),
+    Named(Box<FlowRun>),
+}
+
+impl Place {
+    fn machine_boot(&self) -> Option<&String> {
+        match self {
+            Self::Auto(wanted, _) => wanted.machine_boot(),
+            Self::Named(_) => None,
+        }
+    }
+
+    fn named(&self) -> Option<&str> {
+        match self {
+            Self::Auto(..) => None,
+            Self::Named(run) => run.machine.as_deref(),
+        }
+    }
+}
+
 pub(in crate::app) struct AutoWait {
     key: u64,
     asked: Asked,
-    wanted: Wanted,
-    project: u64,
+    place: Place,
     since: Instant,
 }
 
@@ -44,6 +65,9 @@ impl App {
     }
 
     pub(super) fn auto_flow_run(&mut self, asked: Asked, run: FlowRun) -> Handled {
+        if run.ignore_memory {
+            return Err(malformed(FORCE_AND_AUTO));
+        }
         let project = self.auto_project(asked.asker, run.project, None)?;
         self.auto_or_wait(asked, Wanted::FlowRun(Box::new(run)), project)
     }
@@ -61,32 +85,60 @@ impl App {
     }
 
     fn auto_or_wait(&mut self, asked: Asked, wanted: Wanted, project: u64) -> Handled {
-        if wanted.machine_boot().is_some() {
+        self.ready_or_wait(asked, Place::Auto(wanted, project))
+    }
+
+    pub(super) fn named_flow_run(&mut self, asked: Asked, run: FlowRun) -> Handled {
+        self.ready_or_wait(asked, Place::Named(Box::new(run)))
+    }
+
+    fn ready_or_wait(&mut self, asked: Asked, place: Place) -> Handled {
+        if place.machine_boot().is_some() {
             return Err(malformed(BOOT_AND_AUTO));
         }
-        self.refresh_memory(REFRESH);
-        if !self.memory_asking() {
-            return self.auto_go(asked, wanted, project);
+        match place.named() {
+            Some(name) => self.refresh_one_memory(name, REFRESH),
+            None => {
+                self.refresh_memory(REFRESH);
+            }
+        }
+        if !self.reading_memory(&place) {
+            return self.memory_go(asked, place);
         }
         let key = self.clients.requests.key();
         let waits = Waits { done: Done::default(), stage: Stage::Reading, timeout: None };
         self.clients.requests.push(asked.client, key, waits);
         let since = Instant::now();
-        self.machines.memory.waiting.push(AutoWait { key, asked, wanted, project, since });
+        self.machines.memory.waiting.push(AutoWait { key, asked, place, since });
         Ok(None)
     }
 
+    fn reading_memory(&self, place: &Place) -> bool {
+        match place.named() {
+            Some(name) => self.memory_asking_of(name),
+            None => self.memory_asking(),
+        }
+    }
+
+    fn memory_go(&mut self, asked: Asked, place: Place) -> Handled {
+        match place {
+            Place::Auto(wanted, project) => self.auto_go(asked, wanted, project),
+            Place::Named(run) => self.named_go(asked, *run),
+        }
+    }
+
     pub(in crate::app) fn auto_waiting(&mut self, now: Instant) {
-        let asking = self.memory_asking();
         let waiting = std::mem::take(&mut self.machines.memory.waiting);
-        let (ready, still): (Vec<AutoWait>, Vec<AutoWait>) =
-            waiting.into_iter().partition(|wait| !asking || now.saturating_duration_since(wait.since) >= WAIT_AT_MOST);
+        let (ready, still): (Vec<AutoWait>, Vec<AutoWait>) = waiting.into_iter().partition(|wait| {
+            !self.reading_memory(&wait.place) || now.saturating_duration_since(wait.since) >= WAIT_AT_MOST
+        });
         self.machines.memory.waiting = still;
-        for wait in ready {
+        for mut wait in ready {
             if self.clients.requests.take(wait.key).is_none() {
                 continue;
             }
-            let handled = self.auto_go(wait.asked, wait.wanted, wait.project);
+            wait.asked.now = now;
+            let handled = self.memory_go(wait.asked, wait.place);
             self.answer_handled(wait.asked.client, handled);
         }
     }
@@ -109,7 +161,7 @@ impl App {
 
     fn auto_go(&mut self, asked: Asked, wanted: Wanted, project: u64) -> Handled {
         let needs = self.memory_needed(&wanted, project)?;
-        let picked = self.pick_machine(project, needs, Instant::now());
+        let picked = self.pick_machine(project, needs, asked.now);
         let label = self.project_name(project);
         match &picked {
             Picked::Fits(best) => {
@@ -126,28 +178,89 @@ impl App {
     }
 
     fn auto_fits(&mut self, asked: Asked, wanted: Wanted, project: u64, (best, needs): (&Best, u64)) -> Handled {
-        self.reserve_memory(best.name.as_deref(), needs, Instant::now());
-        let Some(name) = best.name.clone() else {
-            return match wanted {
-                Wanted::Start(start) | Wanted::StartWith(start) => {
-                    self.start_request(asked, Start { machine: None, ..*start })
-                }
-                Wanted::FlowRun(run) => self.flow_run_request(asked, FlowRun { machine: None, ..*run }),
-            };
-        };
-        let link = self.machine_link(&name)?;
+        match best.name.clone() {
+            None => self.auto_here(asked, wanted, needs),
+            Some(name) => self.auto_there(asked, wanted, (project, &name), needs),
+        }
+    }
+
+    fn auto_here(&mut self, asked: Asked, wanted: Wanted, needs: u64) -> Handled {
+        match wanted {
+            Wanted::Start(start) | Wanted::StartWith(start) => {
+                self.reserve_agent(None, needs, asked.now);
+                self.start_request(asked, Start { machine: None, ..*start })
+            }
+            Wanted::FlowRun(run) => self.flow_run_request(asked, FlowRun { machine: None, ..*run }),
+        }
+    }
+
+    fn auto_there(&mut self, asked: Asked, wanted: Wanted, (project, name): (u64, &str), needs: u64) -> Handled {
+        let link = self.machine_link(name)?;
         let there = self.project_there(link, project).map(|there| there.id).ok_or_else(|| {
             Refusal::new(Code::Unavailable, format!("the project is no longer on {name}; nothing was started"))
         })?;
-        let placed =
-            |start: Box<Start>| Start { machine: Some(name.clone()), project: Some(there), workspace: None, ..*start };
+        let placed = |start: Box<Start>| Start {
+            machine: Some(name.to_string()),
+            project: Some(there),
+            workspace: None,
+            ..*start
+        };
         let send = match wanted {
             Wanted::Start(start) => Send::Start(placed(start)),
             Wanted::StartWith(start) => Send::StartWith(placed(start)),
             Wanted::FlowRun(run) => {
-                Send::FlowRun(FlowRun { machine: Some(name.clone()), project: Some(there), ..*run })
+                let run = FlowRun { machine: Some(name.to_string()), project: Some(there), ..*run };
+                return self.relay_reserving(asked.client, name, Send::FlowRun(run), (needs, asked.now));
             }
         };
-        self.relay_request(asked.client, &name, send)
+        let handled = self.relay_request(asked.client, name, send)?;
+        self.reserve_agent(Some(name), needs, asked.now);
+        Ok(handled)
+    }
+
+    pub(super) fn forced_flow_run(&mut self, asked: Asked, run: FlowRun) -> Handled {
+        let name = run.machine.clone().unwrap_or_default();
+        let needs = self.named_needs(&name, &run);
+        self.relay_reserving(asked.client, &name, Send::FlowRun(run), (needs, asked.now))
+    }
+
+    fn named_go(&mut self, asked: Asked, run: FlowRun) -> Handled {
+        let name = run.machine.clone().unwrap_or_default();
+        if self.awaiting_snapshot(&name) {
+            let why = format!("{name} has not reported yet; try again");
+            return Err(Refusal::new(Code::Unavailable, why));
+        }
+        let needs = self.named_needs(&name, &run);
+        let Some(candidate) = self.named_candidate(&name, asked.now) else {
+            return self.relay_reserving(asked.client, &name, Send::FlowRun(run), (needs, asked.now));
+        };
+        let send = Send::FlowRun(run);
+        match candidate.verdict(needs) {
+            Verdict::Fits => self.relay_reserving(asked.client, &name, send, (needs, asked.now)),
+            Verdict::Short(text) => {
+                self.same_boot(&name, &send)?;
+                Err(Refusal::new(Code::NoRoom, text))
+            }
+            Verdict::Unchecked => {
+                let handled = self.relay_reserving(asked.client, &name, send, (needs, asked.now))?;
+                let warning = format!("{name}'s memory is unknown, so its room was not checked");
+                self.warn(asked.client, Ok(handled), Some(warning))
+            }
+        }
+    }
+
+    fn same_boot(&self, name: &str, send: &Send) -> Result<(), Refusal> {
+        let held = self.machines_in_order().find(|held| held.name.eq_ignore_ascii_case(name));
+        let boot = held.and_then(|held| held.seen.as_ref()).map(|seen| seen.boot.as_str());
+        same_run(name, send.machine_boot(), boot)
+    }
+
+    fn named_needs(&self, name: &str, run: &FlowRun) -> u64 {
+        let local = self.machine_link(name).ok().zip(run.project).and_then(|(link, there)| {
+            self.projects.iter().find(|p| self.project_there(link, p.id).is_some_and(|pair| pair.id == there))
+        });
+        let listing = self.flow_listing(local.map(|project| project.path.as_path()));
+        let found = pick(&listing, &run.name).ok().and_then(|(flow, _)| flow.memory_needed());
+        found.unwrap_or_else(|| self.config.default_memory())
     }
 }

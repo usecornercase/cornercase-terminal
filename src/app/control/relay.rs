@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use serde_json::Value;
 
 use super::{Asked, Handled, Pending, Stage, malformed};
@@ -17,6 +19,22 @@ pub(super) struct Relaying {
 
 impl App {
     pub(super) fn relay_request(&mut self, client: u64, machine: &str, send: Send) -> Handled {
+        self.relay_sent(client, machine, send).map(|_| None)
+    }
+
+    pub(super) fn relay_reserving(
+        &mut self,
+        client: u64,
+        machine: &str,
+        send: Send,
+        (needs, now): (u64, Instant),
+    ) -> Handled {
+        let key = self.relay_sent(client, machine, send)?;
+        self.reserve_run(machine, needs, key, now);
+        Ok(None)
+    }
+
+    fn relay_sent(&mut self, client: u64, machine: &str, send: Send) -> Result<u64, Refusal> {
         self.bot_stays_here(client)?;
         unwaited(&send)?;
         let focus = send.focus();
@@ -24,7 +42,7 @@ impl App {
         let target = self.send_to_machine(machine, send, Then::Client(key))?;
         let (client, done, stage) = (Some(client), Done::default(), Stage::Relay(Relaying { sent: target, focus }));
         self.clients.requests.pending.push(Pending { client, key, timeout: None, done, stage });
-        Ok(None)
+        Ok(key)
     }
 
     pub(super) fn start_with_request(&mut self, asked: Asked, start: Start) -> Handled {
@@ -36,10 +54,19 @@ impl App {
     }
 
     pub(in crate::app) fn relay_answered(&mut self, key: u64, result: Result<Value, Refusal>) {
+        self.machines.memory.reservations.answered(key, result.is_ok(), Instant::now());
         let Some(pending) = self.clients.requests.take(key) else { return };
+        let warning = pending.done.warning;
         let reply = match pending.stage {
             Stage::Relay(relaying) => self.relayed_reply(relaying, result),
             _ => result,
+        };
+        let reply = match (warning, reply) {
+            (Some(warning), Ok(Value::Object(mut answer))) => {
+                answer.entry("warning").or_insert(Value::String(warning));
+                Ok(Value::Object(answer))
+            }
+            (_, reply) => reply,
         };
         self.refuse_or_answer(pending.client, reply);
     }

@@ -2,11 +2,17 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
-## 0.14.16
+## 0.14.17
 
 - **A merged flow run closes even when an agent is still at work.** A run started with `--close-when-merged` used to close its agents only once none of them had worked for 3 minutes. So an orchestrator still waiting on the checks of a pull request that had already merged kept its team open, and with `--free-builds` its build folders too, for as long as it waited. Now, 10 minutes after cornercase sees the merge (a pull request it saw open first), the team closes anyway, as `agents close --force` does, and typing in one of its agents starts those 10 minutes over. The toast and the `flow-merged` message say how many turns were cut (`5 agents closed, 1 turn cut`), and reopening the agents tells the orchestrator which. A shell you opened in the team's tabs, someone typing in one of its agents, or an agent of your own that is at work or cannot resume still keeps it open.
 - `cornercase flow runs` says `pull request merged: closing its agents` once a run's pull request merged, and `agents close` without `--force` says when the run's pull request is merged.
 - **For programs**: `merged` on each run of `flow runs --json` and `--follow`, and the feature `flow-run-merged` in `cornercase contract`.
+
+## 0.14.16
+
+- **Machines fill up to their memory, not past it.** `flow run --machine auto`, `start --machine auto`, the queue's `--when free` and the start dialogs' `auto` now count the memory that every unfinished flow run on a machine reserved, whether it started a minute ago or an hour ago, and whether you, a script or another window started it. A 16 GB machine running three 5 GB flows has room for 1 GB more, even while its runs are still small. What a plain agent reserves still counts for 5 minutes. A machine that has not been updated to this version does not report its runs, so only what this computer started there in the last 5 minutes counts for it, and runs started by anyone else are missed.
+- **`flow run --machine NAME` checks the machine's room.** When the flow's `memory` (else `default_memory`) does not fit, nothing starts and the command exits 8: `asus has 3 GB free and the flow needs 5 GB (5 GB of its 8 GB reserved by unfinished runs); --ignore-memory starts it anyway`. Add `--ignore-memory` to start it anyway. A machine that does not report its memory is not checked, and a warning says so.
+- **For programs**: `ignore_memory` in `flow-run`, `reserved` and `growing` in each computer's `memory` of `machines`, and the feature `machine-room` in `cornercase contract`.
 
 ## 0.14.15
 

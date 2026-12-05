@@ -20,7 +20,7 @@ fn on_vps() -> OnVps {
 }
 
 fn on_vps_accepting_trust(accepts: bool) -> OnVps {
-    on_vps_with(accepts, None)
+    on_vps_with(accepts, Some(("16GB,8GB", "32GB,16GB")))
 }
 
 fn on_vps_with(accepts: bool, memory: Option<(&str, &str)>) -> OnVps {
@@ -197,6 +197,23 @@ fn a_flow_run_on_a_machine_starts_its_team_in_a_worktree_there() {
     }
     let branched = |project: &Value| workspaces(project).iter().any(|w| w["branch"] == "dark-mode");
     vps.wait_there("here lists the run's workspace under vps", branched);
+    let listed = answer(&vps.machine.says(&["machines", "--json"]));
+    assert_eq!(listed["here"]["memory"]["reserved"], json!(4u64 << 30), "{listed}");
+}
+
+#[test]
+fn a_flow_run_on_a_machine_without_room_exits_8_and_starts_nothing() {
+    let vps = on_vps_with(true, Some(("16GB,8GB", "8GB,2GB")));
+    let (_, project) = vps.shop_there();
+    let before = vps.rows_there();
+
+    let flow = ["flow", "run", "Quick", "--machine", VPS, "--project", &project, "--prompt", "x"];
+    let out = vps.here.cli(&flow);
+
+    assert_eq!(out.status.code(), Some(8), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(said.contains("vps has 2 GB free and the flow needs 4 GB"), "{said}");
+    assert_eq!(vps.rows_there(), before);
 }
 
 #[test]

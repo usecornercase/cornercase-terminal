@@ -42,6 +42,8 @@ pub(crate) struct FlowRun {
     pub(crate) fresh: Option<bool>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) folded: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) ignore_memory: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -581,7 +583,7 @@ impl FlowRun {
         fields.maybe("profile", self.profile.as_ref()).maybe("accounts", super::chosen(&self.accounts));
         fields.maybe("machine", self.machine.as_ref()).add("close_when_merged", self.close_when_merged);
         fields.add("free_builds", self.free_builds).maybe("fresh", self.fresh);
-        fields.maybe("folded", self.folded.then_some(true));
+        fields.maybe("folded", self.folded.then_some(true)).maybe("ignore_memory", self.ignore_memory.then_some(true));
     }
 }
 

@@ -51,6 +51,11 @@ mod describing {
     }
 
     #[test]
+    fn checking_a_machines_room_is_a_feature() {
+        assert!(FEATURES.contains(&"machine-room"));
+    }
+
+    #[test]
     fn adding_words_to_an_issue_s_prompt_is_a_feature() {
         assert!(FEATURES.contains(&"start-issue-prompt"));
     }

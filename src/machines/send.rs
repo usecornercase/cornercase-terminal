@@ -46,7 +46,13 @@ impl Send {
             Self::NewWorkspace(new) => {
                 Command::NewWorkspace(NewWorkspace { focus: false, machine: None, machine_boot: None, ..new })
             }
-            Self::FlowRun(run) => Command::FlowRun(FlowRun { focus: false, machine: None, machine_boot: None, ..run }),
+            Self::FlowRun(run) => Command::FlowRun(FlowRun {
+                focus: false,
+                machine: None,
+                machine_boot: None,
+                ignore_memory: false,
+                ..run
+            }),
             Self::NewTab(tab) => Command::NewTab(NewTab { focus: false, ..tab }),
             Self::Clone(clone) => Command::Clone(CloneRepository { focus: false, ..clone }),
             Self::AccountList => Command::AccountList(AccountList { check: true }),

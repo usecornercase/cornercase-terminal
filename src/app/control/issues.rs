@@ -41,6 +41,13 @@ impl Asking {
     pub(super) fn source(&self) -> Source {
         self.source
     }
+
+    pub(super) fn flow(&self) -> Option<&crate::flows::Flow> {
+        match &self.then {
+            AfterIssue::Flow { starting, .. } => Some(&starting.flow),
+            AfterIssue::Start(..) => None,
+        }
+    }
 }
 
 fn source_named(id: &str) -> std::result::Result<Source, Refusal> {

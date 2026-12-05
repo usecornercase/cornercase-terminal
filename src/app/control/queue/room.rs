@@ -3,12 +3,13 @@ use std::time::Instant;
 use super::queued_start;
 use crate::agents;
 use crate::app::App;
+use crate::app::control::Handled;
 use crate::app::machine_memory::REFRESH;
 use crate::app::notifications::{Message, MessageKind};
 use crate::control::{FlowRun, Start};
 use crate::log;
 use crate::machines::HERE;
-use crate::machines::memory::{self, Candidate, Left, Picked, is_auto};
+use crate::machines::memory::{self, Candidate, Left, Picked, Taken, is_auto};
 use crate::machines::send::Send;
 use crate::project::Hierarchy;
 use crate::queue::outcome::closing;
@@ -89,10 +90,12 @@ impl App {
         let entry = self.panels.queued.queue().entry(id).cloned().ok_or_else(|| queue::missing(id))?;
         let (p, _) = self.queue_place(&entry.task.place)?;
         let project = self.projects[p].id;
-        match memory::pick(0, &self.free_candidates(&entry, project, now)) {
-            Picked::Fits(best) => self.start_waiting(&entry, best.name.as_deref(), project, now),
-            Picked::Nowhere { .. } => self.start_waiting(&entry, None, project, now),
-        }
+        let needs = self.entry_memory(&entry, p).unwrap_or_else(|_| self.config.default_memory());
+        let there = match memory::pick(0, &self.free_candidates(&entry, project, now)) {
+            Picked::Fits(best) => best.name,
+            Picked::Nowhere { .. } => None,
+        };
+        self.start_waiting(&entry, (there.as_deref(), project), (now, needs))
     }
 
     fn free_turn(&mut self, id: u64, now: Instant) -> Result<Turn, String> {
@@ -102,8 +105,7 @@ impl App {
         let needs = self.entry_memory(&entry, p)?;
         match memory::pick(needs, &self.free_candidates(&entry, project, now)) {
             Picked::Fits(best) => {
-                self.start_waiting(&entry, best.name.as_deref(), project, now)?;
-                self.reserve_memory(best.name.as_deref(), needs, now);
+                self.start_waiting(&entry, (best.name.as_deref(), project), (now, needs))?;
                 Ok(Turn::Started)
             }
             nowhere @ Picked::Nowhere { .. } => Ok(Turn::Waits(nowhere.why(&self.project_name(project)), needs)),
@@ -125,21 +127,41 @@ impl App {
             only.push(Candidate {
                 name: Some(name.to_string()),
                 left: Some(Left::Unreachable),
-                ..Candidate::here(None, 0)
+                ..Candidate::here(None, Taken::default())
             });
         }
         only
     }
 
-    fn start_waiting(&mut self, entry: &Entry, there: Option<&str>, project: u64, now: Instant) -> Result<(), String> {
+    fn start_waiting(
+        &mut self,
+        entry: &Entry,
+        (there, project): (Option<&str>, u64),
+        (now, needs): (Instant, u64),
+    ) -> Result<(), String> {
         log::info!("queue", "starts after waiting for room", entry = entry.id, machine = there.unwrap_or(HERE));
-        let Some(name) = there else { return self.start_free_here(entry, now) };
+        let Some(name) = there else {
+            self.start_free_here(entry, now)?;
+            if entry.task.flow.is_none() {
+                self.reserve_agent(None, needs, now);
+            }
+            return Ok(());
+        };
         let link = self.machine_link(name)?;
         let there = self.project_there(link, project).map(|there| there.id);
         let there = there.ok_or_else(|| format!("the project is no longer on {name}"))?;
         let client = self.mark_starting(entry.id, now)?;
-        let answer = self.relay_request(client, name, sent(entry, there));
+        let answer = self.relay_queued(client, name, sent(entry, there), (now, needs));
         self.routine_started(client, entry.id, answer)
+    }
+
+    fn relay_queued(&mut self, client: u64, name: &str, send: Send, (now, needs): (Instant, u64)) -> Handled {
+        if matches!(send, Send::FlowRun(_)) {
+            return self.relay_reserving(client, name, send, (needs, now));
+        }
+        let answer = self.relay_request(client, name, send)?;
+        self.reserve_agent(Some(name), needs, now);
+        Ok(answer)
     }
 
     fn start_free_here(&mut self, entry: &Entry, now: Instant) -> Result<(), String> {
