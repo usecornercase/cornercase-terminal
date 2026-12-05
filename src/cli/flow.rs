@@ -592,7 +592,7 @@ pub(super) fn closing_note(run: &RunInfo, on_machine: bool, bounded: bool) -> St
         client::hinted(format!("`cornercase agents reopen --workspace {}` brings them back", run.workspace))
     };
     let free = if run.free_builds { ", and their worktrees' build folders are freed then" } else { "" };
-    format!("its agents {}{free}; {back}", when_merged(bounded))
+    format!("its agents {}{free}; {back}", when_merged(bounded && !on_machine))
 }
 
 pub(super) fn started(run: &RunInfo) -> String {

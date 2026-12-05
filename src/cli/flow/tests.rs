@@ -410,6 +410,15 @@ mod runs {
     }
 
     #[test]
+    fn a_run_started_on_a_machine_is_never_promised_the_ten_minutes() {
+        let info = RunInfo { workspace: 8, close_when_merged: true, ..RunInfo::default() };
+        let there = closing_note(&info, true, true);
+        assert!(!there.contains("10 minutes"), "{there}");
+        assert!(there.contains("close once its pull request merges and none of them works"), "{there}");
+        assert!(closing_note(&info, false, true).contains("10 minutes"));
+    }
+
+    #[test]
     fn the_note_of_a_run_that_closes_when_merged_names_its_workspace() {
         let info = RunInfo { workspace: 8, close_when_merged: true, ..RunInfo::default() };
         assert!(closing_note(&info, false, true).contains("`cornercase agents reopen --workspace 8`"));
