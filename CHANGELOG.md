@@ -2,6 +2,11 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.16
+
+- **Every agent says where it runs.** With machines in Settings › Machines, the agents section now tags this computer's agents too (`▭ mac`), the way a machine's agents show `☁ vps`, so a row never leaves you guessing where it runs. Name this computer on its row of Settings › Machines (`Enter`, letters, digits, `.`, `_` and `-`); without a name it uses its host name. With no machine shown, nothing changes.
+- **For programs**: `computer_name` in `cornercase config`, `here.name` in `cornercase machines --json`, and the feature `computer-name` in `cornercase contract`.
+
 ## 0.14.15
 
 - **Change the account of a running flow.** When the account a flow's team runs on reaches its plan limit, or the run started on the wrong one, the Flow panel's heading now has a button per agent of the team with accounts (` claude: work ▾ `): pick another account and every agent of the team that runs that agent, the orchestrator too when it does, restarts on it in its own pane, with the same pane ids, and goes on in its own conversation; one that cannot (Gemini CLI, whose conversation cornercase cannot pass on, or a role that never had a turn) starts over with its role's brief, and the team's other agents stay as they are. It waits until the team is idle (` restarting claude on personal… `, with ` now ` and ` cancel `); meanwhile the orchestrator is not woken and its sends to the team are refused, so no new turn starts in between (it is told if the change is then cancelled or fails, so it can send again) (keys that answer an agent's question still go, until the conversations start moving). ` now ` restarts at once, after saying whose turn it would cut and who starts over. If a conversation cannot move, nothing restarts; an agent that cannot restart keeps its account, and the message names it. The orchestrator is told its team moved.
