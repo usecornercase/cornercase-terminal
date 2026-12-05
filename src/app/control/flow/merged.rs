@@ -35,6 +35,7 @@ impl App {
         run.free_builds = free;
         if !on {
             run.merged_since = None;
+            run.merged_seen = None;
         }
         let set =
             CloseWhenMergedSet { run: run.id, project, workspace, close_when_merged: on, free_builds: free, changed };

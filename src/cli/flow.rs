@@ -134,6 +134,9 @@ fn flow_export(export: args::FlowExportArgs) -> Result<()> {
     print_out(&exported.text)
 }
 
+const WHEN_MERGED: &str =
+    "close once its pull request merges and none of them works, or 10 minutes after the merge is seen";
+
 const MAX_DRAFT: usize = 4 * share::MAX_BYTES;
 
 fn save_flow(args: FlowSaveArgs) -> Result<()> {
@@ -314,11 +317,7 @@ fn close_when_merged(args: &FlowCloseWhenMergedArgs) -> Result<()> {
 pub(super) fn closes_line(set: &CloseWhenMergedSet) -> String {
     let (id, already) = (set.workspace, if set.changed { "" } else { "already " });
     if set.close_when_merged {
-        let tail = if set.changed {
-            "close once its pull request merges and none of them works"
-        } else {
-            "close once its pull request merges"
-        };
+        let tail = if set.changed { WHEN_MERGED } else { "close once its pull request merges" };
         let free = match (set.free_builds, set.changed) {
             (true, _) => ", freeing their worktrees' build folders",
             (false, true) => ", keeping their worktrees' build folders",
@@ -573,7 +572,7 @@ pub(super) fn closing_note(run: &RunInfo, on_machine: bool) -> String {
         client::hinted(format!("`cornercase agents reopen --workspace {}` brings them back", run.workspace))
     };
     let free = if run.free_builds { ", and their worktrees' build folders are freed then" } else { "" };
-    format!("its agents close once its pull request merges and none of them works{free}; {back}")
+    format!("its agents {WHEN_MERGED}{free}; {back}")
 }
 
 pub(super) fn started(run: &RunInfo) -> String {
@@ -664,9 +663,7 @@ fn run_notes(run: &RunState, now: SystemTime) -> String {
     if run.ended {
         out.push_str("  ended: the orchestrator marked its pane for review\n");
     }
-    if run.close_when_merged {
-        out.push_str(closes_text(run.free_builds));
-    }
+    out.push_str(merged_text(run));
     out.push_str(&account::change_note(run.account_change.as_ref()));
     out
 }
@@ -685,11 +682,17 @@ fn exited_note(run: &RunState) -> String {
     ))
 }
 
-fn closes_text(free_builds: bool) -> &'static str {
-    if free_builds {
-        "  closes its agents and frees their worktrees' build folders once its pull request merges\n"
-    } else {
-        "  closes its agents once its pull request merges\n"
+fn merged_text(run: &RunState) -> &'static str {
+    let live = run.state.is_none();
+    match (run.merged, run.close_when_merged && (live || !run.merged), run.free_builds) {
+        (true, true, true) => "  pull request merged: closing its agents and freeing their worktrees' build folders\n",
+        (true, true, false) => "  pull request merged: closing its agents\n",
+        (true, false, _) => "  pull request merged\n",
+        (false, true, true) => {
+            "  closes its agents and frees their worktrees' build folders once its pull request merges\n"
+        }
+        (false, true, false) => "  closes its agents once its pull request merges\n",
+        (false, false, _) => "",
     }
 }
 

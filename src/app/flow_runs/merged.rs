@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use self::said::{Outcome, TreeFreed, builds_said};
+use self::said::{Outcome, TreeFreed, builds_said, cut_said};
 use crate::app::App;
 use crate::app::closed_agents::{Plan, closed_and, closed_words, reopen_hint};
 use crate::app::control::worktrees::Freeing;
@@ -11,12 +11,18 @@ use crate::app::toast::{Toast, Undo};
 use crate::app::worktrees::WorktreeEvent;
 use crate::control::contract::Refusal;
 use crate::error::Result;
-use crate::flows::run::free_due;
+use crate::flows::run::{Run, free_due};
 use crate::log::{self, Job, Level};
 use crate::project::{Hierarchy, WorkspaceAt};
 use crate::ui;
 
 mod said;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Patience {
+    Quiet,
+    Overdue,
+}
 
 #[derive(Debug)]
 pub(crate) struct BuildsToFree {
@@ -24,6 +30,7 @@ pub(crate) struct BuildsToFree {
     tabs: Vec<u64>,
     agents: Vec<u64>,
     merged: String,
+    cut: usize,
     trees: Vec<(Option<String>, PathBuf)>,
     closed: Instant,
 }
@@ -39,18 +46,28 @@ impl App {
     pub(in crate::app) fn close_merged_runs(&mut self, now: Instant) {
         let ids: Vec<u64> = self.runs.all().iter().map(|run| run.id).collect();
         for id in ids {
-            let plan = self.ready_to_close(id, now);
+            let patience = self.patience(id, now);
+            let plan = self.ready_to_close(id, patience, now);
             let due = self.runs.run_mut(id).is_some_and(|run| run.close_due(plan.is_some(), now));
-            if let Some(plan) = plan.filter(|_| due) {
+            if let Some(plan) = plan.filter(|_| due || patience == Patience::Overdue) {
                 self.close_merged(id, &plan, now);
             }
         }
         self.free_merged_builds(now);
     }
 
-    fn ready_to_close(&self, id: u64, now: Instant) -> Option<Plan> {
+    fn patience(&mut self, id: u64, now: Instant) -> Patience {
+        let Some(run) = self.runs.get(id) else { return Patience::Quiet };
+        let pull = self.pull_request(run.workspace).cloned();
+        let typed = run.members.iter().filter_map(|member| self.projects.pane_by(member.pane)?.typing.at).max();
+        let overdue = self.runs.run_mut(id).is_some_and(|run| run.overdue(pull.as_ref(), typed, now));
+        if overdue { Patience::Overdue } else { Patience::Quiet }
+    }
+
+    fn ready_to_close(&self, id: u64, patience: Patience, now: Instant) -> Option<Plan> {
         let run = self.runs.get(id)?;
-        let waiting = !run.due().is_empty() || self.runs.waking(id);
+        let owed = patience == Patience::Quiet && !run.due().is_empty();
+        let waiting = owed || self.runs.waking(id);
         if !run.close_when_merged || waiting || self.cleaning_up(run.workspace) {
             return None;
         }
@@ -59,13 +76,18 @@ impl App {
         }
         let plan = self.agents_close_plan(run.workspace).ok()?;
         let team_only = plan.fresh.iter().all(|pane| run.role_of(*pane).is_some());
-        let calm = plan.cut.is_empty() && plan.others.is_empty() && team_only;
-        (calm && !plan.agents.iter().any(|pane| self.pane_busy(*pane, now))).then_some(plan)
+        let own = |pane: &u64| patience == Patience::Overdue && run.role_of(*pane).is_some();
+        let calm = plan.cut.iter().all(own) && plan.others.is_empty() && team_only;
+        (calm && !plan.agents.iter().any(|pane| self.pane_holds(run, *pane, patience, now))).then_some(plan)
     }
 
-    fn pane_busy(&self, pane: u64, now: Instant) -> bool {
+    fn pane_holds(&self, run: &Run, pane: u64, patience: Patience, now: Instant) -> bool {
+        let launching = self.agents.launches.of_pane(pane).next().is_some();
+        if patience == Patience::Overdue && run.role_of(pane).is_some() {
+            return launching;
+        }
         let working = self.projects.pane_by(pane).is_some_and(|term| self.holds_restart(term, now));
-        working || self.person_holds(pane, now) || self.agents.launches.of_pane(pane).next().is_some()
+        working || self.person_holds(pane, now) || launching
     }
 
     fn close_merged(&mut self, id: u64, plan: &Plan, now: Instant) {
@@ -83,13 +105,15 @@ impl App {
             workspace = plan.place.1,
             run = id,
             agents = plan.agents.len(),
+            cut = plan.cut.len(),
             fresh = plan.fresh.len(),
             free_builds = free
         );
         if free {
             return self.close_to_free(at, plan, merged, now);
         }
-        let said = format!("{merged}: {}", closed_words(plan.agents.len(), None));
+        let cut = cut_said(plan.cut.len(), None);
+        let said = format!("{merged}: {}", closed_words(plan.agents.len(), cut.as_deref()));
         self.close_agents_saying(plan, format!("{said}{}", reopen_hint(plan.agents.len())));
         let panes = plan.agents.clone();
         self.publish_message(Message {
@@ -107,10 +131,12 @@ impl App {
         let own = workspace.worktree.then(|| (None, workspace.path.clone()));
         let roles = workspace.role_worktrees.iter().map(|tree| (Some(tree.role.clone()), tree.path.clone()));
         let trees = own.into_iter().chain(roles).collect();
-        let said = format!("{merged}: {}", closed_and(plan.agents.len(), Some("freeing the builds")));
+        let cut = cut_said(plan.cut.len(), Some("freeing the builds"));
+        let said = format!("{merged}: {}", closed_and(plan.agents.len(), cut.as_deref()));
         self.close_agents_saying(plan, said);
         let (workspace, tabs, agents) = (plan.place.1, plan.tabs.clone(), plan.agents.clone());
-        self.runs.wait_to_free(BuildsToFree { workspace, tabs, agents, merged, trees, closed });
+        let cut = plan.cut.len();
+        self.runs.wait_to_free(BuildsToFree { workspace, tabs, agents, merged, cut, trees, closed });
     }
 
     fn free_merged_builds(&mut self, now: Instant) {
@@ -149,7 +175,8 @@ impl App {
             Err(e) => (format!("could not free the builds: {e}"), true),
         };
         let count = entry.agents.len();
-        let text = format!("{}: {}", entry.merged, closed_words(count, Some(&clause)));
+        let cut = cut_said(entry.cut, Some(&clause));
+        let text = format!("{}: {}", entry.merged, closed_words(count, cut.as_deref()));
         let mut toast = Toast::new(
             format!("{text}{}", reopen_hint(count)),
             if failed { ui::ToastIcon::Bug } else { ui::ToastIcon::Check },

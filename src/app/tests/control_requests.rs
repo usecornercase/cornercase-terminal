@@ -47,9 +47,9 @@ fn ask(app: &mut App, caller: Option<u64>, command: Command) {
 }
 
 #[derive(Debug)]
-struct Refused {
-    code: String,
-    message: String,
+pub(super) struct Refused {
+    pub(super) code: String,
+    pub(super) message: String,
 }
 
 fn call(app: &mut App, command: &str, args: &Value) -> std::result::Result<Value, Refused> {
@@ -167,7 +167,7 @@ fn ok(app: &mut App, command: &str, args: &Value) -> Value {
     call(app, command, args).unwrap_or_else(|e| panic!("{command} refused: {} {}", e.code, e.message))
 }
 
-fn refused(app: &mut App, command: &str, args: &Value) -> Refused {
+pub(super) fn refused(app: &mut App, command: &str, args: &Value) -> Refused {
     match call(app, command, args) {
         Ok(value) => panic!("{command} was taken: {value}"),
         Err(refused) => refused,

@@ -28,6 +28,19 @@ fn tree(role: Option<&str>, outcome: Outcome) -> TreeFreed {
     TreeFreed { role: role.map(String::from), path: path(), outcome }
 }
 
+#[rstest::rstest]
+#[case::nothing(0, None, None)]
+#[case::only_the_rest(0, Some("freeing the builds"), Some("freeing the builds"))]
+#[case::one(1, None, Some("1 turn cut"))]
+#[case::several_before_the_rest(2, Some("x"), Some("2 turns cut, x"))]
+fn cut_said_names_the_cut_turns_before_the_rest(
+    #[case] cut: usize,
+    #[case] and: Option<&str>,
+    #[case] said: Option<&str>,
+) {
+    assert_eq!(cut_said(cut, and).as_deref(), said);
+}
+
 mod what_it_says {
     use super::*;
 

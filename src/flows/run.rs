@@ -12,6 +12,7 @@ use crate::pull_request::{self, PullRequest};
 
 pub(crate) const MAX_MESSAGES: usize = 256;
 pub(crate) const MERGED_GRACE: Duration = Duration::from_secs(180);
+pub(crate) const MERGED_GIVE_UP: Duration = Duration::from_secs(600);
 pub(crate) const FREE_SETTLE: Duration = Duration::from_secs(5);
 pub(crate) const FREE_GIVE_UP: Duration = Duration::from_secs(60);
 pub(crate) const RETRY_AFTER: Duration = Duration::from_secs(60);
@@ -127,6 +128,7 @@ pub(crate) struct Seen {
 }
 
 #[derive(Debug, Clone)]
+#[expect(clippy::struct_excessive_bools, reason = "independent facts of one run")]
 pub(crate) struct Run {
     pub(crate) id: u64,
     pub(crate) workspace: u64,
@@ -143,6 +145,8 @@ pub(crate) struct Run {
     pub(crate) close_when_merged: bool,
     pub(crate) free_builds: bool,
     pub(crate) merged_since: Option<Instant>,
+    pub(crate) merged_seen: Option<Instant>,
+    pub(crate) seen_open: bool,
     pub(crate) summary: bool,
     pub(crate) retry: Retry,
     pub(crate) stopped: Option<SystemTime>,
@@ -173,6 +177,8 @@ impl Run {
             close_when_merged: false,
             free_builds: false,
             merged_since: None,
+            merged_seen: None,
+            seen_open: false,
             summary: false,
             retry: Retry::default(),
             stopped: None,
@@ -315,6 +321,19 @@ impl Run {
         }
         let since = *self.merged_since.get_or_insert(now);
         now.saturating_duration_since(since) >= MERGED_GRACE
+    }
+
+    pub(crate) fn overdue(&mut self, pull: Option<&PullRequest>, typed: Option<Instant>, now: Instant) -> bool {
+        self.seen_open |= self.pull(pull).is_some() && !self.merged(pull);
+        if !(self.merged(pull) && self.seen_open && self.close_when_merged) {
+            self.merged_seen = None;
+            return false;
+        }
+        let seen = self.merged_seen.get_or_insert(now);
+        if let Some(typed) = typed {
+            *seen = (*seen).max(typed);
+        }
+        now.saturating_duration_since(*seen) >= MERGED_GIVE_UP
     }
 
     pub(crate) fn latch(&mut self, marked: bool, branch: impl FnOnce() -> Option<String>) -> bool {

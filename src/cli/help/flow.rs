@@ -55,7 +55,11 @@ command says so on stderr when it happens. A built-in flow deleted in Settings �
 and keeps its name: a project's flow named like it does not run either.
 
 With --close-when-merged the run's agents close, as `agents close` does, once the run's pull request has merged
-and nothing in the workspace has worked, waited, started or been typed into for 3 minutes. Nothing is removed: the workspace's ▶ or
+and nothing in the workspace has worked, waited, started or been typed into for 3 minutes. Ten minutes after
+cornercase sees the merge (a pull request it saw open first; typing in one of the team's agents starts them over) it
+closes them anyway, cutting the turn of any still at work (a wait on the checks of a pull request that already
+merged, say), as `agents close --force` does; a shell in the team's tabs, someone typing in one of its agents or an
+agent of your own that is at work or cannot resume still keeps them open. Nothing is removed: the workspace's ▶ or
 `agents reopen` brings each agent back in its own conversation (opencode and custom agents start over), and a reopen
 keeps them open. A flow that leaves the commits has no pull request, so it is refused. It needs a server that knows the
 `flow-close-when-merged` feature; `flow close-when-merged` turns it on or off for a run that is already going.
@@ -210,6 +214,7 @@ counted from 0, left out when there is none). A first pass that skips a stage sh
 and a restart forgets what was not run.
 
 A run that closes its agents once its pull request merges says so (close_when_merged with --json), and one that frees its builds then too (free_builds).
+Once its pull request merged a run says `pull request merged` instead (`: closing its agents` while it closes them; merged with --json).
 
 A run that has stopped moving (its orchestrator's turn is over or its agent exited, no agent of the team works,
 it has not ended and no wake is being sent) says `stopped moving 50 min ago: …` (stopped with --json, the UTC
@@ -225,7 +230,7 @@ Examples:
   cornercase flow runs --follow";
 pub(in crate::cli) const FLOW_CLOSE_WHEN_MERGED_HELP: &str =
     "It turns on, or with --off turns off, closing a run's agents once its pull request has merged and nothing in
-its workspace has worked, waited, started or been typed into for 3 minutes, as `flow run --close-when-merged` does from the start.
+its workspace has worked, waited, started or been typed into for 3 minutes, or 10 minutes after cornercase sees the merge even while one works, as `flow run --close-when-merged` does from the start.
 The agents are kept, as `agents close` keeps them: the workspace's ▶ or `agents reopen` brings them back. A flow
 that leaves the commits has no pull request, so it cannot be turned on; --off is always accepted. Without --workspace
 or --worktree it is the workspace this runs in, else the shown one. It sets the choice, never toggles it, so

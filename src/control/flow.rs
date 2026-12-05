@@ -646,6 +646,7 @@ pub(crate) struct FlowRuns {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[expect(clippy::struct_excessive_bools, reason = "independent facts each run reports")]
 pub(crate) struct RunState {
     pub(crate) run: u64,
     pub(crate) project: u64,
@@ -671,6 +672,8 @@ pub(crate) struct RunState {
     pub(crate) close_when_merged: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) free_builds: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) merged: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) account_change: Option<AccountChange>,
 }

@@ -325,6 +325,31 @@ mod runs {
         assert!(runs_text_at(&FlowRuns { runs: vec![opted], ..FlowRuns::default() }).ends_with(line));
     }
 
+    #[rstest::rstest]
+    #[case::closing(true, true, false, None, "  pull request merged: closing its agents\n")]
+    #[case::freeing(
+        true,
+        true,
+        true,
+        None,
+        "  pull request merged: closing its agents and freeing their worktrees' build folders\n"
+    )]
+    #[case::not_opted_in(true, false, false, None, "  pull request merged\n")]
+    #[case::not_merged(false, true, false, None, "  closes its agents once its pull request merges\n")]
+    #[case::kept_and_merged_nothing_will_close_it(true, true, true, Some("closed"), "  pull request merged\n")]
+    fn a_merged_run_says_so_and_whether_it_is_closing_its_agents(
+        #[case] merged: bool,
+        #[case] close_when_merged: bool,
+        #[case] free_builds: bool,
+        #[case] kept: Option<&str>,
+        #[case] line: &str,
+    ) {
+        let state = RunState { close_when_merged, free_builds, merged, state: kept.map(Into::into), ..run() };
+        let text = runs_text_at(&FlowRuns { runs: vec![state], ..FlowRuns::default() });
+        assert!(text.ends_with(line), "{text}");
+        assert_eq!(text.contains("closes its agents once"), !merged && close_when_merged);
+    }
+
     #[test]
     fn a_run_that_frees_its_builds_says_so() {
         let both = RunState { close_when_merged: true, free_builds: true, ..run() };
@@ -338,7 +363,7 @@ mod runs {
     #[case::on(
         true,
         true,
-        "the agents of workspace 7 close once its pull request merges and none of them works, freeing their worktrees' build folders\n"
+        "the agents of workspace 7 close once its pull request merges and none of them works, or 10 minutes after the merge is seen, freeing their worktrees' build folders\n"
     )]
     #[case::again(
         true,
@@ -361,7 +386,7 @@ mod runs {
     #[case::on(
         true,
         true,
-        "the agents of workspace 7 close once its pull request merges and none of them works, keeping their worktrees' build folders\n"
+        "the agents of workspace 7 close once its pull request merges and none of them works, or 10 minutes after the merge is seen, keeping their worktrees' build folders\n"
     )]
     #[case::on_again(true, false, "the agents of workspace 7 already close once its pull request merges\n")]
     #[case::off(false, true, "the agents of workspace 7 stay open after its pull request merges\n")]
