@@ -132,6 +132,7 @@ pub(crate) const FEATURES: &[&str] = &[
     "close-agent-bound",
     "start-folded",
     "flow-account",
+    "computer-name",
 ];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

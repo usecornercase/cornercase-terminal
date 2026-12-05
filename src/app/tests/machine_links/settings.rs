@@ -114,6 +114,24 @@ mod the_page {
         insta::assert_snapshot!(every_state().shown(NARROW));
     }
 
+    #[rstest::rstest]
+    #[case::narrow(NARROW)]
+    #[case::wide(WIDE)]
+    fn shows_the_name_typed_for_this_computer(#[case] area: Rect) {
+        let mut rig = on_the_page(Vec::new());
+        rig.app.config.computer_name = String::new();
+        rig.click_row(&Row::Here);
+        assert!(rig.page().edit.is_some(), "a click on the row opens its field");
+        for c in "abcdefghijabcdefghij".chars() {
+            send_key(&mut rig.app, KeyCode::Char(c), KeyModifiers::NONE);
+        }
+
+        let shown = render(&mut rig.app, area).backend().to_string();
+
+        assert!(shown.contains("name of this computer (empty is its host name):"), "{shown}");
+        assert!(shown.contains("abcdefghijabcdefghij"), "{shown}");
+    }
+
     #[test]
     fn colours_each_mark_by_its_state() {
         let mut rig = every_state();

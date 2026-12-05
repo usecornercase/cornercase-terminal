@@ -124,6 +124,7 @@ pub(super) struct Machines {
     pub(super) ports: ports::RemotePorts,
     pub(super) tunnels: tunnels::ThereTunnels,
     pub(super) memory: super::machine_memory::MemoryState,
+    pub(super) host_name: fn() -> Option<String>,
 }
 
 impl Machines {
@@ -152,6 +153,7 @@ impl Machines {
             ports: ports::RemotePorts::default(),
             tunnels: tunnels::ThereTunnels::default(),
             memory: super::machine_memory::MemoryState::default(),
+            host_name: crate::host::name::known,
         }
     }
 
@@ -486,11 +488,12 @@ impl App {
         }
         self.refresh_memory(super::machine_memory::REFRESH);
         let infos = self.machine_infos();
-        let (on, here) = (self.window_on(), self.here_memory());
+        let (on, here, host_name) = (self.window_on(), self.here_memory(), (self.machines.host_name)());
         if let Some(Overlay::Settings(s)) = &mut self.overlay {
             s.take_machines(infos);
             s.on = on;
             s.here_memory = here;
+            s.host_name = host_name;
             s.now = SystemTime::now();
         }
     }

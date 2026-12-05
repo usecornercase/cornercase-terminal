@@ -96,6 +96,49 @@ test('a start needs takes an amount, refuses what is not one and keeps it as typ
   app.destroy();
 });
 
+test('this computer takes a name as the app does and shows it as its value', () => {
+  const app = new App(); app.virtual = true; app.resize(110, 38); world(app, { scripted: true });
+  app.openSettings();
+  app.settingsPage(PAGE.machines);
+  const at = app.settingsRows(PAGE.machines).findIndex((row) => row.id === 'here');
+  const type = (text: string) => {
+    app.settingsClick(at);
+    for (let i = 0; i < 20; i++) inputKey(app, key('Backspace'));
+    for (const ch of text) inputKey(app, key(ch));
+    inputKey(app, key('Enter'));
+    app.render();
+  };
+
+  app.settingsClick(at);
+  for (let i = 0; i < 20; i++) inputKey(app, key('Backspace'));
+  for (const ch of 'mac') inputKey(app, key(ch));
+  app.render();
+  assert.ok(app.textAt('name of this computer (empty is its host name): mac'));
+  inputKey(app, key('Escape'));
+
+  for (const query of ['name', 'computer name', 'host']) {
+    assert.ok(app.settingsHits(query).some((hit) => hit.row?.id === 'here'), query);
+  }
+
+  type('my mac');
+  assert.ok(app.textAt('use letters, digits, `.`, `_` and `-`, at most 20 characters'));
+  assert.equal(app.config.computerName, '');
+
+  type('ALL');
+  assert.ok(app.textAt('`all` is kept for every machine at once'));
+  inputKey(app, key('Escape'));
+
+  type('mac');
+  assert.equal(app.config.computerName, 'mac');
+  assert.ok(app.textAt('this computer is named mac'));
+  assert.equal(app.settingsRows(PAGE.machines)[at].value, 'mac');
+
+  type('');
+  assert.equal(app.config.computerName, '');
+  assert.ok(app.textAt('this computer is named by its host name'));
+  app.destroy();
+});
+
 test('amounts of memory are read and shown as the app reads and shows them', () => {
   const GB = 1024 ** 3;
   const read = ['3GB', '512 MB', '4gb', '2GiB', '8G', '1.5GB', '1024', '1TB', '0GB', 'GB', '1.2.3GB', 'three GB', '3 gigs', '-3GB'].map(parseSize);

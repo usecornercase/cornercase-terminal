@@ -321,6 +321,7 @@ pub(crate) fn run() -> Result<()> {
     spawn_signal_thread(tx.clone())?;
     let (app_tx, app_rx) = mpsc::channel();
     spawn_forwarder(app_rx, tx.clone());
+    crate::host::name::warm();
 
     let mut app = App::new(shell::default(), HostTheme::default(), &startup::config_file(), app_tx);
     let session = paths::session();

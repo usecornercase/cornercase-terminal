@@ -37,6 +37,19 @@ impl App {
         .collect()
     }
 
+    pub(in crate::app) fn own_name(&self) -> Option<String> {
+        machines::own_name(&self.config.computer_name, (self.machines.host_name)())
+    }
+
+    pub(in crate::app) fn here_name(&self) -> String {
+        self.own_name().unwrap_or_else(|| machines::HERE.into())
+    }
+
+    pub(in crate::app) fn here_tag(&self) -> Option<ui::MachineTag> {
+        machines::linked(&self.config.machines).next()?;
+        Some(ui::MachineTag { icon: machines::HERE_ICON.to_string(), name: self.here_name(), dim: false, seen: None })
+    }
+
     pub(super) fn remote_workspace(&self, remote: &RemoteProject, workspace: &WorkspaceInfo) -> ui::WorkspaceEntry {
         let folded = |(machine, path): &(String, PathBuf)| *machine == remote.tag.name && *path == workspace.path;
         ui::WorkspaceEntry {

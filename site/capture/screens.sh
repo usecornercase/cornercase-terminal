@@ -900,7 +900,7 @@ screen_settings_ui() {
 }
 
 screen_settings_machines() {
-  CC_CONFIG='{"machines":[{"name":"vps","icon":"☁","destination":"ana@vps.example.com","folder":"~/code"},{"name":"homelab","icon":"⌂","destination":"homelab.lan","folder":"~/src"},{"name":"mini","icon":"◫","destination":"mac-mini.local","folder":"~/code"},{"name":"devbox","icon":"▣","destination":"me@10.0.0.5","folder":"~","shown":false}]}'
+  CC_CONFIG='{"computer_name":"mac","machines":[{"name":"vps","icon":"☁","destination":"ana@vps.example.com","folder":"~/code"},{"name":"homelab","icon":"⌂","destination":"homelab.lan","folder":"~/src"},{"name":"mini","icon":"◫","destination":"mac-mini.local","folder":"~/code"},{"name":"devbox","icon":"▣","destination":"me@10.0.0.5","folder":"~","shown":false}]}'
   settings_open
   cc_click 'Machines'
   cc_wait 'this computer'
@@ -962,7 +962,7 @@ screen_machines_sidebar() {
 screen_machines_agents() {
   agents_knobs
   CC_FLAT=1
-  CC_CONFIG="{\"agents_section\":true,${VPS_CONFIG#\{}"
+  CC_CONFIG="{\"agents_section\":true,\"computer_name\":\"mac\",${VPS_CONFIG#\{}"
   vps_web_shop "'$CC_BIN' new-tab -- CC_AGENT_STATE=busy CC_AGENT_TASK=tests CC_AGENT_PERCENT=12 CC_AGENT_MODEL=claude-sonnet-5-5 claude && "
   cc_s1_at 110 44
   vps_paired

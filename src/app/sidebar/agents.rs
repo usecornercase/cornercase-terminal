@@ -30,6 +30,7 @@ struct Marks {
     shown: Option<RemoteShown>,
     tab: Option<u64>,
     focused: Option<u64>,
+    here: Option<ui::MachineTag>,
 }
 
 struct AgentRow {
@@ -42,6 +43,7 @@ struct AgentRow {
     collapsed: bool,
     active: bool,
     machine: Option<ui::MachineTag>,
+    here: Option<ui::MachineTag>,
 }
 
 fn agent_entry(row: AgentRow, node: Node, hidden: &[Option<Status>]) -> ui::AgentEntry {
@@ -62,6 +64,7 @@ fn agent_entry(row: AgentRow, node: Node, hidden: &[Option<Status>]) -> ui::Agen
         hidden: hidden.len(),
         attention: activity::attention(hidden.iter().copied()),
         machine: row.machine,
+        here: row.here,
     }
 }
 
@@ -81,8 +84,12 @@ impl App {
     pub(in crate::app) fn agents_view(&self) -> ui::AgentsView {
         let narrow = self.screen.drawn.agents_list.width < ui::MIN_MENU_ROW_WIDTH;
         let (listed, nodes) = self.shown_agents(narrow);
-        let marks =
-            Marks { shown: self.shown_remote(), tab: self.focus().tab, focused: self.term().map(|term| term.id) };
+        let marks = Marks {
+            shown: self.shown_remote(),
+            tab: self.focus().tab,
+            focused: self.term().map(|term| term.id),
+            here: self.here_tag(),
+        };
         let entries = nodes.into_iter().map(|node| self.shown_entry(&listed, &marks, node)).collect();
         ui::AgentsView { entries, scroll: self.scroll.of(List::Agents) }
     }
@@ -120,6 +127,7 @@ impl App {
             active: marks.shown.is_none()
                 && ((marks.tab == Some(tab.id) && tab.active == i) || hidden.any(|id| Some(id) == marks.focused)),
             machine: None,
+            here: marks.here.clone(),
         }
     }
 
@@ -142,6 +150,7 @@ impl App {
             collapsed: pane.collapsed,
             active: on(there) || under,
             machine: Some(there.tag.clone()),
+            here: None,
         }
     }
 

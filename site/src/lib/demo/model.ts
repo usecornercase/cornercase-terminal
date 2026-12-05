@@ -289,6 +289,7 @@ export interface Config {
   freshBranches: boolean;
   fetchMinutes: number;
   defaultMemory: string;
+  computerName: string;
   agent: string;
   submit: boolean;
   trust: boolean;
@@ -330,6 +331,7 @@ export const defaultConfig = (): Config => ({
   freshBranches: false,
   fetchMinutes: 5,
   defaultMemory: '4GB',
+  computerName: '',
   agent: 'claude',
   submit: false,
   trust: false,

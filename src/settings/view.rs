@@ -315,6 +315,7 @@ impl Settings {
                  (empty is each tracker's own)"
                     .to_string()
             }
+            Row::Here => "name of this computer (empty is its host name)".to_string(),
             Row::Fetch => "fetch branches every (minutes, 0 turns it off)".to_string(),
             Row::DefaultMemory => {
                 "free memory a start needs when its flow does not say, such as 4GB or 512MB".to_string()

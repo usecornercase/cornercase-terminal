@@ -12,3 +12,12 @@ use super::*;
 fn machine_name_picks_what_to_show(#[case] computer: Option<&str>, #[case] host: &str, #[case] expected: Option<&str>) {
     assert_eq!(machine_name(computer.map(String::from), host).as_deref(), expected);
 }
+
+#[test]
+fn the_known_name_is_the_one_read() {
+    let first = known();
+    if !imp::SLOW {
+        assert_eq!(first, imp::read());
+    }
+    assert_eq!(known(), computer());
+}

@@ -8,7 +8,7 @@ use crate::test_util::fixture;
 
 fn answer() -> MachineList {
     MachineList {
-        here: ThisComputer { icon: "▭".into(), version: "0.12.225".into(), memory: None },
+        here: ThisComputer { icon: "▭".into(), name: "mac".into(), version: "0.12.225".into(), memory: None },
         machines: vec![
             Info {
                 name: "vps".into(),

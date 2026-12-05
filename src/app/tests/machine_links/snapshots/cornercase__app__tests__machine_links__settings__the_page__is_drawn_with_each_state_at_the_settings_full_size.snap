@@ -40,7 +40,7 @@ expression: every_state().shown(WIDE)
 "  │                                                                                                                                          │  "
 "  │                                                                                                                                          │  "
 "  │                                                                                                                                          │  "
-"  │ this computer runs the server you are using; it links to each machine below                                                              │  "
+"  │ this computer runs the server you are using; enter names it, as the agents section tags its agents                                       │  "
 " ─│                                                                                                                  share   restart   done  │  "
 "  ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯  "
 "  More ▴                 Help  │                         │                                                                                      "

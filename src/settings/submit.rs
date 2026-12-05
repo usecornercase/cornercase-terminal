@@ -1,6 +1,7 @@
 use crate::agents;
 use crate::config::{self, Config};
 use crate::issues::{Secret, Source, asana, gitlab, jira, naming, plane};
+use crate::machines;
 use crate::messenger::Via;
 
 use super::{Action, EXTRA_ARGS, PickItem, Row, Settings};
@@ -134,6 +135,30 @@ impl Settings {
         self.save(Config { default_memory: typed, ..self.config.clone() }, notice)
     }
 
+    fn submit_computer_name(&mut self) -> Action {
+        let Some(edit) = &mut self.edit else { return Action::None };
+        let typed = edit.input.trim().to_string();
+        let refused = if typed.is_empty() {
+            None
+        } else {
+            machines::valid_name(&typed)
+                .err()
+                .map(String::from)
+                .or_else(|| machines::name_taken(&self.config.machines, &typed))
+        };
+        if refused.is_some() {
+            edit.error = refused;
+            return Action::None;
+        }
+        self.edit = None;
+        let notice = if typed.is_empty() {
+            "this computer is named by its host name".into()
+        } else {
+            format!("this computer is named {typed}")
+        };
+        self.save(Config { computer_name: typed, ..self.config.clone() }, notice)
+    }
+
     fn submit_issue_branch(&mut self) -> Action {
         let Some(edit) = &mut self.edit else { return Action::None };
         match naming::check(&edit.input) {
@@ -159,6 +184,7 @@ impl Settings {
             Row::Folder => self.submit_folder(),
             Row::IssueBranch => self.submit_issue_branch(),
             Row::DefaultMemory => self.submit_default_memory(),
+            Row::Here => self.submit_computer_name(),
             Row::Fetch => self.submit_fetch(),
             Row::Token(source) => self.submit_token(source),
             Row::Bot(via) => self.submit_bot(via),

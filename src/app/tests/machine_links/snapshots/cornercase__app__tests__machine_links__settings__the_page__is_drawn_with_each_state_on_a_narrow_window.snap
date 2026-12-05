@@ -22,7 +22,7 @@ expression: every_state().shown(NARROW)
 "  │                                                                          │  "
 "  │                                                                          │  "
 "  │                                                                          │  "
-"  │ this computer runs the server you are using; it links to each machine b… │  "
+"  │ this computer runs the server you are using; enter names it, as the age… │  "
 "  │                                                  share   restart   done  │  "
 "  ╰──────────────────────────────────────────────────────────────────────────╯  "
 "                                                                                "

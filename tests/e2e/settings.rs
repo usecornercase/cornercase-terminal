@@ -210,3 +210,41 @@ fn config_json_lists_each_agent_with_what_it_can_do() {
     let wanted: Vec<&Value> = choices.iter().map(|choice| &choice["value"]).filter(|value| *value != "auto").collect();
     assert_eq!(names, wanted);
 }
+
+fn here_named(session: &Session) -> String {
+    let list: Value = serde_json::from_str(&session.says(&["machines", "--json"])).expect("a machine list");
+    list["here"]["name"].as_str().expect("a name").to_string()
+}
+
+fn host_name_of(session: &Session) -> String {
+    let deadline = Instant::now() + TIMEOUT;
+    loop {
+        let name = here_named(session);
+        if name != "mac" && name != "this computer" {
+            return name;
+        }
+        assert!(Instant::now() < deadline, "the host name never came: {name}");
+        thread::sleep(POLL);
+    }
+}
+
+#[test]
+fn this_computer_s_name_is_a_setting_and_in_the_machines_list() {
+    let session = Session::new();
+    let started = session.cold(&["start-server"]);
+    assert!(started.status.success(), "start-server failed: {started:?}");
+
+    session.says(&["config", "set", "computer_name", "mac"]);
+    assert_eq!(here_named(&session), "mac");
+    assert_eq!(setting(&session, "computer_name"), Value::String("mac".into()));
+
+    session.says(&["config", "set", "computer_name", ""]);
+    let host = host_name_of(&session);
+    assert!(!host.is_empty(), "{host}");
+
+    let refused = session.cli(&["config", "set", "computer_name", "my mac"]);
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("use letters, digits"), "{refused:?}");
+    assert_eq!(setting(&session, "computer_name"), Value::String(String::new()));
+    assert_eq!(here_named(&session), host);
+}
