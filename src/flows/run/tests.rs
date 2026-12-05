@@ -408,6 +408,19 @@ mod overdue {
         assert!(run.merged_seen.is_none());
     }
 
+    #[rstest]
+    #[case::closed(State::Closed, 485, false)]
+    #[case::another_pull_request(State::Open, 7, false)]
+    #[case::draft(State::Draft, 485, true)]
+    fn only_the_pull_request_seen_open_arms_it(#[case] seen: State, #[case] number: u64, #[case] armed: bool) {
+        let (mut run, t0) = (opted_in(), Instant::now());
+        let before = PullRequest { number, ..pull(seen) };
+        assert!(!run.overdue(Some(&before), None, t0));
+        let merged = pull(State::Merged);
+        assert!(!run.overdue(Some(&merged), None, t0));
+        assert_eq!(run.overdue(Some(&merged), None, t0 + MERGED_GIVE_UP), armed);
+    }
+
     #[test]
     fn a_merge_seen_while_not_opted_in_counts_from_the_opt_in() {
         let (mut run, t0) = (run(End::PullRequest), Instant::now());

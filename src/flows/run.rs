@@ -128,7 +128,6 @@ pub(crate) struct Seen {
 }
 
 #[derive(Debug, Clone)]
-#[expect(clippy::struct_excessive_bools, reason = "independent facts of one run")]
 pub(crate) struct Run {
     pub(crate) id: u64,
     pub(crate) workspace: u64,
@@ -146,7 +145,7 @@ pub(crate) struct Run {
     pub(crate) free_builds: bool,
     pub(crate) merged_since: Option<Instant>,
     pub(crate) merged_seen: Option<Instant>,
-    pub(crate) seen_open: bool,
+    pub(crate) seen_open: Option<(pull_request::Provider, u64)>,
     pub(crate) summary: bool,
     pub(crate) retry: Retry,
     pub(crate) stopped: Option<SystemTime>,
@@ -178,7 +177,7 @@ impl Run {
             free_builds: false,
             merged_since: None,
             merged_seen: None,
-            seen_open: false,
+            seen_open: None,
             summary: false,
             retry: Retry::default(),
             stopped: None,
@@ -324,8 +323,8 @@ impl Run {
     }
 
     pub(crate) fn overdue(&mut self, pull: Option<&PullRequest>, typed: Option<Instant>, now: Instant) -> bool {
-        self.seen_open |= self.pull(pull).is_some() && !self.merged(pull);
-        if !(self.merged(pull) && self.seen_open && self.close_when_merged) {
+        self.see_open(pull);
+        if !(self.merged(pull) && self.saw_open(pull) && self.close_when_merged) {
             self.merged_seen = None;
             return false;
         }
@@ -334,6 +333,18 @@ impl Run {
             *seen = (*seen).max(typed);
         }
         now.saturating_duration_since(*seen) >= MERGED_GIVE_UP
+    }
+
+    fn see_open(&mut self, pull: Option<&PullRequest>) {
+        let open =
+            self.pull(pull).filter(|pull| matches!(pull.state, pull_request::State::Open | pull_request::State::Draft));
+        if let Some(pull) = open {
+            self.seen_open = Some((pull.provider, pull.number));
+        }
+    }
+
+    fn saw_open(&self, pull: Option<&PullRequest>) -> bool {
+        self.pull(pull).is_some_and(|pull| self.seen_open == Some((pull.provider, pull.number)))
     }
 
     pub(crate) fn latch(&mut self, marked: bool, branch: impl FnOnce() -> Option<String>) -> bool {

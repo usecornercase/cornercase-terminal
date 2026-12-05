@@ -134,8 +134,7 @@ fn flow_export(export: args::FlowExportArgs) -> Result<()> {
     print_out(&exported.text)
 }
 
-const WHEN_MERGED: &str =
-    "close once its pull request merges and none of them works, or 10 minutes after the merge is seen";
+const WHEN_MERGED: &str = "close once its pull request merges and none of them works, or, for a pull request seen open, 10 minutes after the merge is seen";
 
 const MAX_DRAFT: usize = 4 * share::MAX_BYTES;
 

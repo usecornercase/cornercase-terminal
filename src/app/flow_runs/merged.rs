@@ -66,8 +66,8 @@ impl App {
 
     fn ready_to_close(&self, id: u64, patience: Patience, now: Instant) -> Option<Plan> {
         let run = self.runs.get(id)?;
-        let owed = patience == Patience::Quiet && !run.due().is_empty();
-        let waiting = owed || self.runs.waking(id);
+        let wake_pending = !run.due().is_empty() || self.runs.waking(id);
+        let waiting = patience == Patience::Quiet && wake_pending;
         if !run.close_when_merged || waiting || self.cleaning_up(run.workspace) {
             return None;
         }

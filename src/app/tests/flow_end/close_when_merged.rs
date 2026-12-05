@@ -3,6 +3,7 @@ use rstest::rstest;
 use super::*;
 use crate::agents::AgentState;
 use crate::agents::launch::Launch;
+use crate::app::flow_runs::Wake;
 use crate::app::tests::control_requests::refused;
 use crate::control::{Command, Request, SendText};
 use crate::flows::run::{MERGED_GIVE_UP, MERGED_GRACE, Sent};
@@ -304,6 +305,21 @@ fn past_the_bound_a_wake_owed_to_the_busy_orchestrator_does_not_hold_them() {
     working_at(&mut repo, t0);
     owes_a_wake(&mut repo, t0);
 
+    stays_open_until_the_bound(&mut repo, t0);
+
+    assert!(repo.app.runs.all().is_empty());
+}
+
+#[test]
+fn a_wake_being_sent_holds_the_quiet_minutes_but_not_the_bound() {
+    let mut repo = opted(End::PullRequest);
+    merged_after_open(&mut repo);
+    let (run, workspace) = (repo.app.runs.all()[0].id, workspace_id(&repo.app));
+    repo.app.runs.start_wake(Wake { client: 1, run, workspace, roles: Vec::new() });
+    let t0 = Instant::now();
+    assert!(!closes_at(&mut repo, t0));
+
+    working_at(&mut repo, t0);
     stays_open_until_the_bound(&mut repo, t0);
 
     assert!(repo.app.runs.all().is_empty());
