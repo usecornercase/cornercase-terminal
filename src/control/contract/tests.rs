@@ -31,6 +31,11 @@ mod describing {
     }
 
     #[test]
+    fn a_runs_merged_pull_request_is_a_feature() {
+        assert!(FEATURES.contains(&"flow-run-merged"));
+    }
+
+    #[test]
     fn it_lists_the_feature_of_a_runs_not_run() {
         assert!(FEATURES.contains(&"flow-not-run"));
     }

@@ -710,6 +710,17 @@ mod a_shared_link {
         assert_eq!(seen.iter().filter(|text| text.contains("\"contract\"")).count(), 1, "{seen:?}");
     }
 
+    #[rstest::rstest]
+    #[case::newer(&["flow-run-merged"], true)]
+    #[case::older(&[], false)]
+    fn knows_whether_the_server_closes_a_merged_run_that_still_works(#[case] features: &[&str], #[case] offers: bool) {
+        let server = sharing(features, None);
+
+        assert_eq!(offers_flow_run_merged(), offers);
+
+        finish(server);
+    }
+
     #[test]
     fn refuses_a_feature_the_server_lacks_like_one_shot_commands_do() {
         let server = sharing(&[], None);

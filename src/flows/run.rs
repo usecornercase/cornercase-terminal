@@ -12,6 +12,7 @@ use crate::pull_request::{self, PullRequest};
 
 pub(crate) const MAX_MESSAGES: usize = 256;
 pub(crate) const MERGED_GRACE: Duration = Duration::from_secs(180);
+pub(crate) const MERGED_GIVE_UP: Duration = Duration::from_secs(600);
 pub(crate) const FREE_SETTLE: Duration = Duration::from_secs(5);
 pub(crate) const FREE_GIVE_UP: Duration = Duration::from_secs(60);
 pub(crate) const RETRY_AFTER: Duration = Duration::from_secs(60);
@@ -143,6 +144,8 @@ pub(crate) struct Run {
     pub(crate) close_when_merged: bool,
     pub(crate) free_builds: bool,
     pub(crate) merged_since: Option<Instant>,
+    pub(crate) merged_seen: Option<Instant>,
+    pub(crate) seen_open: Option<(pull_request::Provider, u64)>,
     pub(crate) summary: bool,
     pub(crate) retry: Retry,
     pub(crate) stopped: Option<SystemTime>,
@@ -174,6 +177,8 @@ impl Run {
             close_when_merged: false,
             free_builds: false,
             merged_since: None,
+            merged_seen: None,
+            seen_open: None,
             summary: false,
             retry: Retry::default(),
             stopped: None,
@@ -317,6 +322,31 @@ impl Run {
         }
         let since = *self.merged_since.get_or_insert(now);
         now.saturating_duration_since(since) >= MERGED_GRACE
+    }
+
+    pub(crate) fn overdue(&mut self, pull: Option<&PullRequest>, typed: Option<Instant>, now: Instant) -> bool {
+        self.see_open(pull);
+        if !(self.merged(pull) && self.saw_open(pull) && self.close_when_merged) {
+            self.merged_seen = None;
+            return false;
+        }
+        let seen = self.merged_seen.get_or_insert(now);
+        if let Some(typed) = typed {
+            *seen = (*seen).max(typed);
+        }
+        now.saturating_duration_since(*seen) >= MERGED_GIVE_UP
+    }
+
+    fn see_open(&mut self, pull: Option<&PullRequest>) {
+        let open =
+            self.pull(pull).filter(|pull| matches!(pull.state, pull_request::State::Open | pull_request::State::Draft));
+        if let Some(pull) = open {
+            self.seen_open = Some((pull.provider, pull.number));
+        }
+    }
+
+    fn saw_open(&self, pull: Option<&PullRequest>) -> bool {
+        self.pull(pull).is_some_and(|pull| self.seen_open == Some((pull.provider, pull.number)))
     }
 
     pub(crate) fn latch(&mut self, marked: bool, branch: impl FnOnce() -> Option<String>) -> bool {

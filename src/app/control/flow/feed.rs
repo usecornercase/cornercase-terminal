@@ -66,6 +66,7 @@ impl App {
             messages: run.recorded,
             close_when_merged: run.close_when_merged,
             free_builds: run.free_builds,
+            merged: run.merged(self.pull_request(run.workspace)),
             account_change: self.account_change(run),
             ..RunState::default()
         }

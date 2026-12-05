@@ -408,7 +408,7 @@ pub(crate) struct FlowRunArgs {
     pub(crate) on: machine::MachineArg,
     #[arg(
         long,
-        help = "Close the team's agents, as agents close does, once the run's pull request has merged and none of them has worked for 3 minutes; the workspace's ▶ or agents reopen brings them back"
+        help = "Close the team's agents, as agents close does, once the run's pull request has merged and none of them has worked for 3 minutes, or 10 minutes after cornercase sees the merge of a pull request it saw open, cutting a turn still going (a shell in the team's tabs, someone typing or an agent of your own at work keep them open); the workspace's ▶ or agents reopen brings them back"
     )]
     pub(crate) close_when_merged: bool,
     #[arg(

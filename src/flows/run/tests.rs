@@ -346,6 +346,103 @@ mod close_due {
     }
 }
 
+mod overdue {
+    use pull_request::State;
+
+    use super::*;
+
+    fn opted_in() -> Run {
+        let mut run = run(End::PullRequest);
+        run.close_when_merged = true;
+        run
+    }
+
+    fn seen_open(run: &mut Run, at: Instant) {
+        assert!(!run.overdue(Some(&pull(State::Open)), None, at));
+    }
+
+    fn overdue(run: &mut Run, state: State, at: Instant) -> bool {
+        run.overdue(Some(&pull(state)), None, at)
+    }
+
+    fn merged_run() -> (Run, Instant) {
+        let (mut run, t0) = (opted_in(), Instant::now());
+        seen_open(&mut run, t0);
+        assert!(!overdue(&mut run, State::Merged, t0));
+        (run, t0)
+    }
+
+    fn at(t0: Instant, seconds: u64) -> Instant {
+        t0 + Duration::from_secs(seconds)
+    }
+
+    #[test]
+    fn it_comes_ten_minutes_after_the_first_merged_step_whatever_happens_between() {
+        let (mut run, t0) = merged_run();
+        assert!(!run.close_due(false, at(t0, 300)));
+        assert!(!overdue(&mut run, State::Merged, at(t0, 300)));
+        assert!(!overdue(&mut run, State::Merged, at(t0, 599)));
+        assert!(overdue(&mut run, State::Merged, t0 + MERGED_GIVE_UP));
+    }
+
+    #[rstest]
+    #[case::not_merged(State::Open, true)]
+    #[case::opted_out(State::Merged, false)]
+    fn a_step_not_merged_or_not_opted_in_starts_it_over(#[case] state: State, #[case] opted: bool) {
+        let (mut run, t0) = merged_run();
+        run.close_when_merged = opted;
+        assert!(!overdue(&mut run, state, at(t0, 300)));
+        assert!(run.merged_seen.is_none());
+        run.close_when_merged = true;
+        let again = at(t0, 600);
+        assert!(!overdue(&mut run, State::Merged, again));
+        assert!(!overdue(&mut run, State::Merged, again + MERGED_GIVE_UP.saturating_sub(Duration::from_secs(1))));
+        assert!(overdue(&mut run, State::Merged, again + MERGED_GIVE_UP));
+    }
+
+    #[test]
+    fn a_pull_request_that_was_merged_before_the_run_looked_never_makes_it_overdue() {
+        let (mut run, t0) = (opted_in(), Instant::now());
+        assert!(!overdue(&mut run, State::Merged, t0));
+        assert!(!overdue(&mut run, State::Merged, t0 + MERGED_GIVE_UP));
+        assert!(run.merged_seen.is_none());
+    }
+
+    #[rstest]
+    #[case::closed(State::Closed, 485, false)]
+    #[case::another_pull_request(State::Open, 7, false)]
+    #[case::draft(State::Draft, 485, true)]
+    fn only_the_pull_request_seen_open_arms_it(#[case] seen: State, #[case] number: u64, #[case] armed: bool) {
+        let (mut run, t0) = (opted_in(), Instant::now());
+        let before = PullRequest { number, ..pull(seen) };
+        assert!(!run.overdue(Some(&before), None, t0));
+        let merged = pull(State::Merged);
+        assert!(!run.overdue(Some(&merged), None, t0));
+        assert_eq!(run.overdue(Some(&merged), None, t0 + MERGED_GIVE_UP), armed);
+    }
+
+    #[test]
+    fn a_merge_seen_while_not_opted_in_counts_from_the_opt_in() {
+        let (mut run, t0) = (run(End::PullRequest), Instant::now());
+        seen_open(&mut run, t0);
+        assert!(!overdue(&mut run, State::Merged, at(t0, 100)));
+        run.close_when_merged = true;
+        assert!(!overdue(&mut run, State::Merged, at(t0, 1000)));
+        assert!(overdue(&mut run, State::Merged, at(t0, 1000) + MERGED_GIVE_UP));
+    }
+
+    #[test]
+    fn typing_in_a_member_starts_the_ten_minutes_over() {
+        let (mut run, t0) = merged_run();
+        let (merged, typed) = (pull(State::Merged), Some(at(t0, 500)));
+        assert!(!run.overdue(Some(&merged), typed, at(t0, 500)));
+        assert!(!run.overdue(Some(&merged), typed, t0 + MERGED_GIVE_UP));
+        assert!(!run.overdue(Some(&merged), typed, at(t0, 1099)));
+        assert!(run.overdue(Some(&merged), typed, at(t0, 1100)));
+        assert!(run.overdue(Some(&merged), Some(t0), at(t0, 1100)));
+    }
+}
+
 mod failures {
     use super::*;
 
