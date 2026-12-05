@@ -217,13 +217,18 @@ fn here_named(session: &Session) -> String {
 }
 
 fn settled_host_name(session: &Session) -> String {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    let mut name = here_named(session);
-    while name == "this computer" && Instant::now() < deadline {
+    let stable_for = Duration::from_secs(6);
+    let mut since = Instant::now();
+    let mut seen = here_named(session);
+    while since.elapsed() < stable_for && seen == "this computer" {
         thread::sleep(POLL);
-        name = here_named(session);
+        let now = here_named(session);
+        if now != seen {
+            since = Instant::now();
+            seen = now;
+        }
     }
-    name
+    seen
 }
 
 fn assert_refused_and_kept(session: &Session, named: &str) {
@@ -251,5 +256,5 @@ fn this_computer_s_name_is_a_setting_and_in_the_machines_list() {
 
     session.says(&["config", "set", "computer_name", ""]);
     assert_eq!(setting(&session, "computer_name"), Value::String(String::new()));
-    assert_eq!(here_named(&session), host);
+    assert_eq!(settled_host_name(&session), host);
 }
