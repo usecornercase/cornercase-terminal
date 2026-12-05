@@ -93,6 +93,7 @@ mod an_outcome {
     #[case::exited(Err(Error::Exited(7)), 7)]
     #[case::wrong_usage(Err(Error::WrongUsage("no".into())), 2)]
     #[case::stale_boot(Err(Error::StaleBoot("it restarted".into())), 4)]
+    #[case::no_room(Err(Error::NoRoom("no room".into())), 8)]
     #[case::own_connection(Err(Error::OwnConnection), 2)]
     #[case::other(Err(Error::Control("bad".into())), 1)]
     fn maps_to_the_status_the_command_would_have_had(#[case] result: Result<bool>, #[case] status: u8) {

@@ -83,7 +83,7 @@ fn unset_flag(command: &str, key: &str) -> bool {
         "all_projects" => command == "issue-list",
         "keep" => command == "close-agent",
         "new_certificate" => command == "config-pair",
-        "close_when_merged" => command == "flow-run",
+        "close_when_merged" | "ignore_memory" => command == "flow-run",
         "free_builds" => matches!(command, "flow-run" | "flow-close-when-merged"),
         "now" => command == "flow-account",
         _ => false,

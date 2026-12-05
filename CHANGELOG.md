@@ -2,10 +2,16 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
-## 0.14.16
+## 0.14.17
 
 - **Every agent says where it runs.** With machines in Settings › Machines, the agents section now tags this computer's agents too (`▭ mac`), the way a machine's agents show `☁ vps`, so a row never leaves you guessing where it runs. Name this computer on its row of Settings › Machines (`Enter`, letters, digits, `.`, `_` and `-`); without a name it uses its host name. With no machine shown, nothing changes.
 - **For programs**: `computer_name` in `cornercase config`, `here.name` in `cornercase machines --json`, and the feature `computer-name` in `cornercase contract`.
+
+## 0.14.16
+
+- **Machines fill up to their memory, not past it.** `flow run --machine auto`, `start --machine auto`, the queue's `--when free` and the start dialogs' `auto` now count the memory that every unfinished flow run on a machine reserved, whether it started a minute ago or an hour ago, and whether you, a script or another window started it. A 16 GB machine running three 5 GB flows has room for 1 GB more, even while its runs are still small. What a plain agent reserves still counts for 5 minutes. A machine that has not been updated to this version does not report its runs, so only what this computer started there in the last 5 minutes counts for it, and runs started by anyone else are missed.
+- **`flow run --machine NAME` checks the machine's room.** When the flow's `memory` (else `default_memory`) does not fit, nothing starts and the command exits 8: `asus has 3 GB free and the flow needs 5 GB (5 GB of its 8 GB reserved by unfinished runs); --ignore-memory starts it anyway`. Add `--ignore-memory` to start it anyway. A machine that does not report its memory is not checked, and a warning says so.
+- **For programs**: `ignore_memory` in `flow-run`, `reserved` and `growing` in each computer's `memory` of `machines`, and the feature `machine-room` in `cornercase contract`.
 
 ## 0.14.15
 

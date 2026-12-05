@@ -295,7 +295,7 @@ mod a_status {
     #[test]
     fn linked_says_its_free_memory_once_read() {
         let gb = text::GB;
-        let memory = memory::MemoryInfo { total: 32 * gb, available: gb * 92 / 10, read_at: None };
+        let memory = memory::MemoryInfo { total: 32 * gb, available: gb * 92 / 10, ..Default::default() };
         let info = Info {
             memory: Some(memory),
             ..Info::of(&machine("vps", "vps.lan"), Some(&linked("0.13.0", "0.13.0")), None, None)

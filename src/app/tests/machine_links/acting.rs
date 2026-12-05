@@ -154,13 +154,18 @@ fn web_shop() -> ProjectInfo {
 
 fn with_shop_here(reply: Reply, report: control::Report) -> (Remote, TempDir) {
     let mut remote = seeing_in(reply, report);
+    let dir = shop_here(&mut remote);
+    (remote, dir)
+}
+
+fn shop_here(remote: &mut Remote) -> TempDir {
     let dir = TempDir::new();
     let path = dir.path().join("web-shop");
     std::fs::create_dir(&path).expect("the project's folder");
     let app = &mut remote.rig.app;
     app.open_project(path, AREA).expect("open the project");
     app.projects[0].repo.identity = Some(SHOP.into());
-    (remote, dir)
+    dir
 }
 
 fn seeing_in(reply: Reply, report: control::Report) -> Remote {

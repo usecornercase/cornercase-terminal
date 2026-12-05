@@ -118,6 +118,21 @@ mod parsing {
     }
 
     #[test]
+    fn ignoring_memory_needs_a_machine_and_never_comes_with_auto() {
+        let alone = parse(&["flow", "run", "Quick", "--prompt", "p", "--ignore-memory"]).expect_err("needs a machine");
+        assert_eq!(alone.kind(), clap::error::ErrorKind::MissingRequiredArgument);
+        let named = parse(&["flow", "run", "Quick", "--prompt", "p", "--machine", "vps", "--ignore-memory"]);
+        let Some(Command::Control(Control::Flow(flow))) = named.expect("parse").command else { panic!("not flow") };
+        let args::FlowAction::Run(run) = flow.action else { panic!("not run") };
+        assert!(run.ignore_memory);
+        let auto = parse(&["flow", "run", "Quick", "--prompt", "p", "--machine", "auto", "--ignore-memory"]);
+        let Some(Command::Control(Control::Flow(flow))) = auto.expect("parse").command else { panic!("not flow") };
+        let args::FlowAction::Run(run) = flow.action else { panic!("not run") };
+        let refused = flow::machine_room(&run).expect_err("wrong usage");
+        assert!(matches!(refused, Error::WrongUsage(why) if why.contains("goes with a machine's name")));
+    }
+
+    #[test]
     fn freeing_builds_needs_the_close_and_never_comes_with_off() {
         assert!(parse(&["flow", "run", "Quick", "--prompt", "p", "--close-when-merged", "--free-builds"]).is_ok());
         assert!(parse(&["flow", "close-when-merged", "--worktree", "b", "--free-builds"]).is_ok());
