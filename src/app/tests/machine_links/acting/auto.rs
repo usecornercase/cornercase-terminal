@@ -1,4 +1,7 @@
 use super::*;
+use crate::agents::Known;
+use crate::flows::{builtin, store};
+use crate::os::memory::Memory;
 use crate::text::GB;
 
 const CLIENT: u64 = 7;
@@ -6,6 +9,40 @@ const TAB: u64 = 9;
 
 fn with_free(available: u64) -> Value {
     json!({ "here": { "icon": "▭", "version": version::CURRENT, "memory": { "total": 32 * GB, "available": available } } })
+}
+
+fn with_room(total: u64, available: u64, reserved: u64, growing: u64) -> Value {
+    let (total, available, reserved, growing) = (total * GB, available * GB, reserved * GB, growing * GB);
+    let memory = json!({ "total": total, "available": available, "reserved": reserved, "growing": growing });
+    json!({ "here": { "icon": "▭", "version": version::CURRENT, "memory": memory } })
+}
+
+fn fresh(command: &str) -> Value {
+    match command {
+        "machines" => with_room(16, 15, 0, 0),
+        command => roomy(command),
+    }
+}
+
+fn promised(command: &str) -> Value {
+    match command {
+        "machines" => with_room(16, 9, 15, 0),
+        command => roomy(command),
+    }
+}
+
+fn halfway(command: &str) -> Value {
+    match command {
+        "machines" => with_room(16, 10, 5, 5),
+        command => roomy(command),
+    }
+}
+
+fn tight(command: &str) -> Value {
+    match command {
+        "machines" => with_room(16, 8, 0, 0),
+        command => roomy(command),
+    }
 }
 
 fn roomy(command: &str) -> Value {
@@ -48,17 +85,48 @@ impl Auto {
     }
 
     fn start(&mut self, args: &Value) -> std::result::Result<Value, (String, String)> {
-        let text = json!({"contract": 1, "command": "start", "args": args}).to_string();
-        self.remote.rig.app.request(CLIENT, &text, Some(AREA), Instant::now());
+        self.ask_at("start", args, Instant::now())
+    }
+
+    fn flow_run(&mut self, args: &Value, now: Instant) -> std::result::Result<Value, (String, String)> {
+        self.ask_at("flow-run", args, now)
+    }
+
+    fn ask_at(&mut self, command: &str, args: &Value, now: Instant) -> std::result::Result<Value, (String, String)> {
+        let text = json!({"contract": 1, "command": command, "args": args}).to_string();
+        self.remote.rig.app.request(CLIENT, &text, Some(AREA), now);
         let mut answer = None;
         let (app, rx) = (&mut self.remote.rig.app, &self.remote.rig.rx);
-        wait_until("the start is answered", || {
+        wait_until("the request is answered", || {
             drain(app, rx);
             app.refresh_at(Instant::now(), crate::time::now());
             answer = app.take_answers().into_iter().find(|(client, _)| *client == CLIENT).map(|(_, text)| text);
             answer.is_some()
         });
         replied(&answer.expect("an answer"))
+    }
+
+    fn cramp_here(&mut self) {
+        self.remote.rig.app.machines.memory.read = || Ok(Memory { total: 16 * GB, available: GB });
+    }
+
+    fn save_flows(&mut self, flows: &[(&str, &str)]) {
+        let dir = paths::flows(self.remote.rig.app.config_file.path());
+        let quick = builtin::flows(&[Known::Claude], Some(Known::Claude)).remove(0);
+        for (name, memory) in flows {
+            let flow = crate::flows::Flow { name: (*name).into(), memory: Some((*memory).into()), ..quick.clone() };
+            store::save(&dir, &flow, None).expect("save the flow");
+        }
+    }
+
+    fn with_five(mut self) -> Self {
+        self.cramp_here();
+        self.save_flows(&[("Five", "5GB")]);
+        self
+    }
+
+    fn relayed(&self, command: &str) -> Vec<Value> {
+        self.remote.asked().into_iter().filter(|asked| asked["command"] == command).collect()
     }
 
     fn commands(&self) -> Vec<String> {
@@ -163,6 +231,160 @@ mod a_start {
     }
 }
 
+mod a_burst {
+    use super::*;
+
+    fn five(project: u64) -> Value {
+        json!({ "name": "Five", "prompt": "x", "project": project, "machine": "auto" })
+    }
+
+    #[test]
+    fn of_flow_runs_stops_at_what_the_machine_has_not_reserved() {
+        let mut auto = auto(fresh, vec![web_shop()]).with_five();
+        let project = auto.project();
+        let start = Instant::now();
+        let mut answers = Vec::new();
+
+        for at in 0..8 {
+            answers.push(auto.flow_run(&five(project), start + Duration::from_mins(2 * at)));
+        }
+
+        assert_eq!(answers.iter().filter(|answer| answer.is_ok()).count(), 3);
+        assert_eq!(auto.relayed("flow-run").len(), 3);
+        let refused = answers.iter().filter_map(|answer| answer.as_ref().err()).collect::<Vec<_>>();
+        assert_eq!(refused.len(), 5);
+        assert!(refused.iter().all(|(code, message)| {
+            code == "no-room" && message == "no machine has 5 GB free (best: this computer, 1 GB)"
+        }));
+    }
+
+    #[test]
+    fn counts_the_runs_a_machine_reports_unfinished() {
+        let mut auto = auto(promised, vec![web_shop()]).with_five();
+        let project = auto.project();
+
+        let (code, message) = auto.flow_run(&five(project), Instant::now()).expect_err("no room");
+
+        assert_eq!(code, "no-room");
+        assert_eq!(message, "no machine has 5 GB free (best: this computer, 1 GB)");
+        assert_eq!(auto.commands(), ["machines"]);
+    }
+}
+
+mod a_named_machine {
+    use super::*;
+
+    const WITHOUT_ROOM: &str = "vps has 1 GB free and the flow needs 5 GB (15 GB of its 16 GB reserved by \
+                                unfinished runs); --ignore-memory starts it anyway";
+
+    fn five() -> Value {
+        json!({ "name": "Five", "prompt": "x", "project": 1, "machine": "vps" })
+    }
+
+    fn run(auto: &mut Auto, args: &Value) -> std::result::Result<Value, (String, String)> {
+        auto.flow_run(args, Instant::now())
+    }
+
+    #[test]
+    fn without_room_refuses_with_what_the_flow_needs_and_what_is_left() {
+        let mut auto = auto(promised, vec![web_shop()]).with_five();
+
+        let (code, message) = run(&mut auto, &five()).expect_err("no room");
+
+        assert_eq!((code.as_str(), message.as_str()), ("no-room", WITHOUT_ROOM));
+        assert_eq!(auto.commands(), ["machines"]);
+    }
+
+    #[test]
+    fn with_room_starts_there_and_counts_it_for_the_next() {
+        let mut auto = auto(fresh, vec![web_shop()]).with_five();
+
+        for _ in 0..3 {
+            run(&mut auto, &five()).expect("started there");
+        }
+        let (code, message) = run(&mut auto, &five()).expect_err("no room");
+
+        assert_eq!(code, "no-room");
+        assert!(message.starts_with("vps has 0 KB free and the flow needs 5 GB"), "{message}");
+        assert_eq!(auto.commands(), ["machines", "flow-run", "flow-run", "flow-run"]);
+    }
+
+    #[test]
+    fn forced_starts_without_room_and_sends_no_such_field() {
+        let mut auto = auto(promised, vec![web_shop()]).with_five();
+        let forced = json!({ "name": "Five", "prompt": "x", "project": 1, "machine": "vps", "ignore_memory": true });
+
+        run(&mut auto, &forced).expect("started anyway");
+
+        let sent = auto.relayed("flow-run");
+        assert_eq!(sent.len(), 1);
+        assert!(sent[0]["args"].get("ignore_memory").is_none(), "{}", sent[0]);
+        assert_eq!(auto.commands(), ["flow-run"]);
+    }
+
+    #[test]
+    fn forced_runs_count_for_the_next_pick() {
+        let mut auto = auto(fresh, vec![web_shop()]).with_five();
+        let forced = json!({ "name": "Five", "prompt": "x", "project": 1, "machine": "vps", "ignore_memory": true });
+        run(&mut auto, &five()).expect("started there");
+        for _ in 0..2 {
+            run(&mut auto, &forced).expect("started anyway");
+        }
+
+        let (code, _) = run(&mut auto, &five()).expect_err("no room");
+
+        assert_eq!(code, "no-room");
+    }
+
+    #[test]
+    fn whose_memory_is_unknown_starts_with_a_warning() {
+        let mut auto = auto(older, vec![web_shop()]).with_five();
+
+        let answer = run(&mut auto, &five()).expect("started");
+
+        let warning = answer["warning"].as_str().unwrap_or_default();
+        assert!(warning.contains("room was not checked"), "{answer}");
+        assert_eq!(auto.commands(), ["machines", "flow-run"]);
+    }
+
+    #[test]
+    fn a_run_is_counted_once_when_a_later_reading_reports_it() {
+        let mut auto = auto(halfway, vec![web_shop()]).with_five();
+        run(&mut auto, &five()).expect("room for the first");
+        let held = &mut auto.remote.rig.app.machines.held_mut()[0];
+        let (_, read_at) = held.cache.memory.read.as_mut().expect("the reading");
+        *read_at -= Duration::from_secs(31);
+
+        run(&mut auto, &five()).expect("the reported run is not counted twice");
+        let (code, _) = run(&mut auto, &five()).expect_err("no room for a third");
+
+        assert_eq!(code, "no-room");
+        assert_eq!(auto.commands(), ["machines", "flow-run", "machines", "flow-run"]);
+    }
+
+    #[test]
+    fn a_bot_cannot_run_a_flow_on_a_machine_and_nothing_is_asked() {
+        let mut auto = auto(promised, vec![web_shop()]).with_five();
+        auto.remote.rig.app.clients.bots.marked(CLIENT, "prs");
+
+        let (_, message) = run(&mut auto, &five()).expect_err("kept here");
+
+        assert!(message.starts_with("a bot cannot run a flow"), "{message}");
+        assert_eq!(auto.commands(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn ignore_memory_does_not_go_with_auto() {
+        let mut auto = auto(fresh, vec![web_shop()]).with_five();
+        let args = json!({ "name": "Five", "prompt": "x", "machine": "auto", "ignore_memory": true });
+
+        let (code, _) = run(&mut auto, &args).expect_err("refused");
+
+        assert_eq!(code, "malformed");
+        assert_eq!(auto.commands(), Vec::<String>::new());
+    }
+}
+
 mod the_memory {
     use super::*;
 
@@ -206,6 +428,12 @@ mod the_queue {
             added["id"].as_u64().expect("an id")
         }
 
+        fn until_started(&mut self, id: u64) {
+            self.remote.rig.until("the entry starts", |app| {
+                app.panels.queued.queue().entry(id).is_some_and(|entry| matches!(entry.state, State::Started { .. }))
+            });
+        }
+
         fn drive(&mut self) {
             self.remote.rig.app.refresh_at(Instant::now(), crate::time::now());
             self.remote.rig.until("the memory is read", |app| !app.memory_asking());
@@ -224,9 +452,7 @@ mod the_queue {
         let id = auto.waits("8GB");
 
         auto.drive();
-        auto.remote.rig.until("it starts there", |app| {
-            app.panels.queued.queue().entry(id).is_some_and(|entry| matches!(entry.state, State::Started { .. }))
-        });
+        auto.until_started(id);
 
         let entry = auto.remote.rig.app.panels.queued.queue().entry(id).expect("the entry").clone();
         assert_eq!(entry.there.map(|there| there.machine).as_deref(), Some("vps"));
@@ -257,6 +483,70 @@ mod the_queue {
     }
 
     #[test]
+    fn an_entry_waits_while_the_machine_s_free_memory_is_promised_to_its_runs() {
+        let mut auto = auto(promised, vec![web_shop()]);
+        auto.cramp_here();
+        let id = auto.waits("5GB");
+
+        auto.drive();
+
+        let listed = auto.listed(id);
+        assert_eq!(listed["state"], json!("pending"));
+        assert_eq!(listed["waiting"]["why"], json!("needs 5 GB · best: this computer 1 GB"));
+        assert_eq!(auto.commands(), ["machines"]);
+    }
+
+    #[test]
+    fn a_started_entry_reserves_its_memory_for_the_next() {
+        let mut auto = auto(fresh, vec![web_shop()]);
+        auto.cramp_here();
+        let first = auto.waits("8GB");
+        let second = auto.waits("8GB");
+
+        auto.drive();
+        auto.until_started(first);
+
+        assert_eq!(auto.relayed("start").len(), 1);
+        assert_eq!(auto.listed(second)["waiting"]["why"], json!("needs 8 GB · best: vps 7 GB"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_started_entry_here_reserves_its_memory_for_the_next() {
+        let mut auto = auto(roomy, Vec::new());
+        auto.remote.rig.app.config.agent_commands.insert("claude".into(), "/bin/sh".into());
+        let first = auto.waits("4GB");
+        let second = auto.waits("4GB");
+
+        auto.drive();
+
+        assert_ne!(auto.listed(first)["state"], json!("pending"));
+        let why = auto.listed(second)["waiting"]["why"].as_str().unwrap_or_default().to_string();
+        assert!(why.starts_with("needs 4 GB · best: this computer 2 GB"), "{why}");
+        assert_eq!(auto.commands(), ["machines"]);
+    }
+
+    #[test]
+    fn a_started_flow_reserves_its_memory_for_the_next() {
+        let mut auto = auto(tight, vec![web_shop()]).with_five();
+        let mut ids = Vec::new();
+        for _ in 0..2 {
+            auto.remote.rig.app.set_queue_area(AREA);
+            let project = auto.project();
+            let entry = json!({ "when": "free", "project": project, "prompt": "x", "flow": "Five" });
+            let added = auto.asks("queue", &json!({ "action": "add", "entry": entry })).expect("added");
+            ids.push(added["id"].as_u64().expect("an id"));
+        }
+
+        auto.drive();
+        let first = ids[0];
+        auto.until_started(first);
+
+        assert_eq!(auto.relayed("flow-run").len(), 1);
+        assert_eq!(auto.listed(ids[1])["waiting"]["why"], json!("needs 5 GB · best: vps 3 GB"));
+    }
+
+    #[test]
     fn first_puts_an_entry_at_the_head_of_the_line() {
         let mut auto = auto(roomy, vec![web_shop()]);
         let one = auto.waits("16GB");
@@ -272,9 +562,7 @@ mod the_queue {
     fn started_there(auto: &mut Auto) -> u64 {
         let id = auto.waits("8GB");
         auto.drive();
-        auto.remote.rig.until("it starts there", |app| {
-            app.panels.queued.queue().entry(id).is_some_and(|entry| matches!(entry.state, State::Started { .. }))
-        });
+        auto.until_started(id);
         id
     }
 
@@ -351,16 +639,9 @@ mod the_queue {
 
 mod the_start_flow_dialog {
     use super::*;
-    use crate::agents::Known;
-    use crate::flows::{builtin, store};
 
     fn with_flows(auto: &mut Auto) {
-        let dir = paths::flows(auto.remote.rig.app.config_file.path());
-        let quick = builtin::flows(&[Known::Claude], Some(Known::Claude)).remove(0);
-        for (name, memory) in [("Small", "2GB"), ("Big", "12GB")] {
-            let flow = crate::flows::Flow { name: name.into(), memory: Some(memory.into()), ..quick.clone() };
-            store::save(&dir, &flow, None).expect("save the flow");
-        }
+        auto.save_flows(&[("Small", "2GB"), ("Big", "12GB")]);
     }
 
     fn open_on(auto: &mut Auto, name: &str) {

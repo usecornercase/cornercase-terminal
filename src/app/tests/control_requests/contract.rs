@@ -151,6 +151,10 @@ mod opting_in {
         r#"{"contract":1,"command":"notify","args":{"text":"hi","free_builds":false}}"#,
         "args.free_builds"
     )]
+    #[case::not_ignoring_memory_where_no_flow_runs(
+        r#"{"contract":1,"command":"notify","args":{"text":"hi","ignore_memory":false}}"#,
+        "args.ignore_memory"
+    )]
     #[case::no_pastes_where_nothing_is_sent(
         r#"{"contract":1,"command":"notify","args":{"text":"hi","after_paste":[]}}"#,
         "args.after_paste"
@@ -263,6 +267,9 @@ mod opting_in {
         r#"{"contract":1,"command":"flow-run","args":{"name":"Quick","prompt":"x","project":999,"close_when_merged":false,"free_builds":false}}"#
     )]
     #[case::not_now(r#"{"contract":1,"command":"flow-account","args":{"workspace":999,"accounts":{},"now":false}}"#)]
+    #[case::not_ignoring_memory(
+        r#"{"contract":1,"command":"flow-run","args":{"name":"Quick","prompt":"x","project":999,"ignore_memory":false}}"#
+    )]
     #[case::a_null_bot_in_the_envelope(
         r#"{"contract":1,"bot":null,"bot_run":null,"command":"notify","args":{"text":"hi"}}"#
     )]

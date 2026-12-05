@@ -364,7 +364,7 @@ mod this_computer {
     #[test]
     fn says_how_much_memory_is_free() {
         let mut s = with(&[]);
-        s.here_memory = Some(MemoryInfo { total: 16 * GB, available: 5 * GB, read_at: None });
+        s.here_memory = Some(MemoryInfo { total: 16 * GB, available: 5 * GB, ..Default::default() });
 
         let (_, _, note, _) = text(&s, &Row::Here);
 

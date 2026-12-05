@@ -19,7 +19,9 @@ fn new_workspace() -> Value {
 }
 
 fn flow_run() -> Value {
-    json!({ "name": "Pair", "prompt": "fix it", "project": PROJECT, "machine": "VPS", "focus": true })
+    json!({
+        "name": "Pair", "prompt": "fix it", "project": PROJECT, "machine": "VPS", "focus": true, "ignore_memory": true
+    })
 }
 
 fn on(name: &str, mut args: Value) -> Value {
@@ -83,6 +85,7 @@ mod a_start_on_a_machine {
         assert_eq!((asked["command"].as_str(), asked["boot"].as_str()), (Some(command), Some(BOOT)));
         let sent = &asked["args"];
         assert_eq!((sent.get("machine"), &sent["focus"], &sent["project"]), (None, &json!(false), &json!(PROJECT)));
+        assert_eq!(sent.get("ignore_memory"), None);
     }
 
     #[rstest]

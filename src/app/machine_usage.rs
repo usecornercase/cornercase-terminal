@@ -1,4 +1,4 @@
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -30,11 +30,13 @@ pub(super) struct Cached<T> {
     pub(super) read: Option<(T, SystemTime)>,
     pub(super) error: Option<String>,
     pub(super) asking: bool,
+    pub(super) asked_at: Option<Instant>,
+    pub(super) read_asked: Option<Instant>,
 }
 
 impl<T> Default for Cached<T> {
     fn default() -> Self {
-        Self { read: None, error: None, asking: false }
+        Self { read: None, error: None, asking: false, asked_at: None, read_asked: None }
     }
 }
 
@@ -174,6 +176,7 @@ impl App {
             return None;
         }
         cached.asking = true;
+        cached.asked_at = Some(Instant::now());
         let asking = Asking { machine: held.name.clone(), destination: held.destination.clone(), boot: None, timeout };
         let job = Job::new(Level::Info, "machines", T::WHAT).with("name", &asking.machine);
         self.spawn_ask(job, asking, T::command(), move |result, asking, job| {
@@ -191,9 +194,11 @@ impl App {
         let another = held.another_computer();
         let cached = T::cached(&mut held.cache);
         cached.asking = false;
+        let asked = cached.asked_at.take();
         match result {
             Ok(value) if another => {
                 cached.read = Some((value, SystemTime::now()));
+                cached.read_asked = asked;
                 cached.error = None;
             }
             Ok(_) => {}

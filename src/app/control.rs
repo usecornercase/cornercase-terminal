@@ -175,6 +175,14 @@ impl Requests {
         self.pending.push(Pending { client: Some(client), key, timeout, done, stage });
     }
 
+    pub(in crate::app) fn starting_flows(&self) -> impl Iterator<Item = &crate::flows::Flow> {
+        self.pending.iter().filter_map(|pending| match &pending.stage {
+            Stage::Run(_, starting) => Some(&starting.flow),
+            Stage::Issue(asking) => asking.flow(),
+            _ => None,
+        })
+    }
+
     fn warn_pending(&mut self, client: u64, warning: String) {
         if let Some(pending) = self.pending.iter_mut().rev().find(|p| p.client == Some(client)) {
             pending.done.warning.get_or_insert(warning);

@@ -739,6 +739,7 @@ mod close_when_merged;
 mod feed;
 mod flow_account;
 mod manage;
+mod memory;
 mod own_worktrees;
 mod parents;
 mod routine;

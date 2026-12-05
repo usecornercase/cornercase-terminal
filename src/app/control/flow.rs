@@ -22,7 +22,6 @@ use crate::flows::{self, Flow, builtin};
 use crate::git;
 use crate::git::worktree;
 use crate::log;
-use crate::machines::send::Send;
 use crate::os::fs::canonical;
 use crate::paths;
 use crate::project::Hierarchy;
@@ -164,7 +163,10 @@ impl App {
         if crate::machines::memory::is_auto(machine) {
             return self.auto_flow_run(asked, run);
         }
-        self.relay_request(asked.client, machine, Send::FlowRun(run))
+        if run.ignore_memory {
+            return self.forced_flow_run(asked, run);
+        }
+        self.named_flow_run(asked, run)
     }
 
     pub(in crate::app) fn run_flow(
