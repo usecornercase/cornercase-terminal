@@ -226,6 +226,10 @@ impl App {
 
     fn named_go(&mut self, asked: Asked, run: FlowRun) -> Handled {
         let name = run.machine.clone().unwrap_or_default();
+        if self.awaiting_snapshot(&name) {
+            let why = format!("{name} has not reported yet; try again");
+            return Err(Refusal::new(Code::Unavailable, why));
+        }
         let needs = self.named_needs(&name, &run);
         let Some(candidate) = self.named_candidate(&name, asked.now) else {
             return self.relay_reserving(asked.client, &name, Send::FlowRun(run), (needs, asked.now));

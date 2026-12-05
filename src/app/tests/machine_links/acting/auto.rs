@@ -93,13 +93,24 @@ impl Auto {
     }
 
     fn ask_at(&mut self, command: &str, args: &Value, now: Instant) -> std::result::Result<Value, (String, String)> {
+        self.ask_with(command, args, (now, true))
+    }
+
+    fn ask_with(
+        &mut self,
+        command: &str,
+        args: &Value,
+        (now, refresh): (Instant, bool),
+    ) -> std::result::Result<Value, (String, String)> {
         let text = json!({"contract": 1, "command": command, "args": args}).to_string();
         self.remote.rig.app.request(CLIENT, &text, Some(AREA), now);
         let mut answer = None;
         let (app, rx) = (&mut self.remote.rig.app, &self.remote.rig.rx);
         wait_until("the request is answered", || {
             drain(app, rx);
-            app.refresh_at(Instant::now(), crate::time::now());
+            if refresh {
+                app.refresh_at(Instant::now(), crate::time::now());
+            }
             answer = app.take_answers().into_iter().find(|(client, _)| *client == CLIENT).map(|(_, text)| text);
             answer.is_some()
         });
@@ -306,6 +317,24 @@ mod a_named_machine {
 
         assert_eq!(answered, code);
         assert_eq!(auto.commands(), ["machines"]);
+    }
+
+    #[test]
+    fn linked_before_its_first_snapshot_is_refused_and_starts_nothing_until_it_arrives() {
+        let mut auto = Auto { remote: unseen(Reply::Each(promised)), _dir: TempDir::new() }.with_five();
+
+        let answer = auto.ask_with("flow-run", &five(), (Instant::now(), false));
+
+        let (code, message) = answer.expect_err("not seen yet");
+        assert_eq!((code.as_str(), message.as_str()), ("unavailable", "vps has not reported yet; try again"));
+        assert_eq!(auto.relayed("flow-run"), Vec::<Value>::new());
+        let report = control::Report { boot: BOOT.into(), projects: vec![web_shop()], ..control::Report::default() };
+        serve(&mut auto.remote.theirs, 1, report);
+        auto.remote.rig.until("the snapshot arrives", |app| app.machines.held()[0].seen.is_some());
+        let _shop = shop_here(&mut auto.remote);
+        let (code, message) = run(&mut auto, &five()).expect_err("no room");
+        assert_eq!((code.as_str(), message.as_str()), ("no-room", WITHOUT_ROOM));
+        assert_eq!(auto.relayed("flow-run"), Vec::<Value>::new());
     }
 
     #[test]

@@ -107,10 +107,14 @@ impl App {
         self.candidate_of(held, left, now)
     }
 
+    pub(super) fn awaiting_snapshot(&self, name: &str) -> bool {
+        let held = self.machines_in_order().find(|held| held.name.eq_ignore_ascii_case(name));
+        held.is_some_and(|held| held.status.state == State::Linked && held.seen.is_none())
+    }
+
     pub(super) fn named_candidate(&self, name: &str, now: Instant) -> Option<Candidate> {
         let held = self.machines_in_order().find(|held| held.name.eq_ignore_ascii_case(name))?;
-        let ready = held.status.state == State::Linked && held.seen.is_some();
-        ready.then(|| self.candidate_of(held, None, now))
+        (held.status.state == State::Linked).then(|| self.candidate_of(held, None, now))
     }
 
     fn candidate_of(&self, held: &Held, left: Option<Left>, now: Instant) -> Candidate {
