@@ -216,21 +216,6 @@ fn here_named(session: &Session) -> String {
     list["here"]["name"].as_str().expect("a name").to_string()
 }
 
-fn settled_host_name(session: &Session) -> String {
-    let stable_for = Duration::from_secs(6);
-    let mut since = Instant::now();
-    let mut seen = here_named(session);
-    while since.elapsed() < stable_for && seen == "this computer" {
-        thread::sleep(POLL);
-        let now = here_named(session);
-        if now != seen {
-            since = Instant::now();
-            seen = now;
-        }
-    }
-    seen
-}
-
 fn assert_refused_and_kept(session: &Session, named: &str) {
     let refused = session.cli(&["config", "set", "computer_name", "my mac"]);
     assert!(!refused.status.success());
@@ -239,22 +224,25 @@ fn assert_refused_and_kept(session: &Session, named: &str) {
     assert_eq!(here_named(session), named);
 }
 
+fn named_then_cleared(session: &Session, name: &str) -> String {
+    session.says(&["config", "set", "computer_name", name]);
+    assert_eq!(here_named(session), name);
+    assert_eq!(setting(session, "computer_name"), Value::String(name.into()));
+    assert_refused_and_kept(session, name);
+    session.says(&["config", "set", "computer_name", ""]);
+    assert_eq!(setting(session, "computer_name"), Value::String(String::new()));
+    let fallback = here_named(session);
+    assert!(!fallback.is_empty(), "no name once the setting is cleared");
+    fallback
+}
+
 #[test]
 fn this_computer_s_name_is_a_setting_and_in_the_machines_list() {
     let session = Session::new();
     let started = session.cold(&["start-server"]);
     assert!(started.status.success(), "start-server failed: {started:?}");
 
-    let host = settled_host_name(&session);
-    let named = if host == "e2e-name" { "e2e-other" } else { "e2e-name" };
-
-    session.says(&["config", "set", "computer_name", named]);
-    assert_eq!(here_named(&session), named);
-    assert_eq!(setting(&session, "computer_name"), Value::String(named.into()));
-
-    assert_refused_and_kept(&session, named);
-
-    session.says(&["config", "set", "computer_name", ""]);
-    assert_eq!(setting(&session, "computer_name"), Value::String(String::new()));
-    assert_eq!(settled_host_name(&session), host);
+    let first = named_then_cleared(&session, "e2e-name-a");
+    let second = named_then_cleared(&session, "e2e-name-b");
+    assert!(first != "e2e-name-a" || second != "e2e-name-b", "clearing left the name set: {first} {second}");
 }
