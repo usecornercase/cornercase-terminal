@@ -71,6 +71,10 @@ impl ClosedAgents {
         self.of(workspace).is_some_and(|kept| kept.run.is_some())
     }
 
+    pub(in crate::app) fn all(&self) -> impl Iterator<Item = &Kept> {
+        self.kept.iter()
+    }
+
     pub(in crate::app) fn with_runs(&self) -> impl Iterator<Item = &Kept> {
         self.kept.iter().filter(|kept| kept.run.is_some())
     }

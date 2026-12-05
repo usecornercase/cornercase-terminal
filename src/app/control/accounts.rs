@@ -23,6 +23,8 @@ use crate::os::fs::canonical;
 use crate::project::{Hierarchy, WorkspaceAt};
 use crate::time::Stamp;
 
+mod in_use;
+
 type Key = (Known, String);
 
 #[derive(Debug, Default)]
@@ -482,6 +484,10 @@ impl App {
         let kind = provider(&remove.provider)?;
         self.account_exists(kind, &remove.name)?;
         self.readable_config()?;
+        if let Some(uses) = self.account_in_use(kind, &remove.name) {
+            log::info!("accounts", "account in use, not removed", provider = kind.name(), account = remove.name);
+            return Err(conflict(uses.message()));
+        }
         accounts::remove(&self.accounts.dir, kind, &remove.name).map_err(|e| e.to_string())?;
         log::info!("accounts", "account removed", provider = kind.name(), account = remove.name);
         self.relist_accounts();

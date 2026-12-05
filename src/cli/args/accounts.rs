@@ -36,7 +36,7 @@ pub(crate) enum AccountAction {
     Add(AccountAddArgs),
     #[command(about = "Open a tab that logs an account in again, or the agent's own login")]
     Login(AccountLoginArgs),
-    #[command(about = "Remove an account and its folder; an agent that used it goes back to its own login")]
+    #[command(about = "Remove an account and its folder, unless something uses it")]
     Remove(AccountRemoveArgs),
     #[command(about = "Give an account a name the window shows; its folder keeps its name")]
     Rename(AccountRenameArgs),

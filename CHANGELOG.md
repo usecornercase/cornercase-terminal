@@ -2,6 +2,12 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.19
+
+- **An account in use is no longer removed.** Settings › Accounts, `cornercase account remove` and the `account-remove` request now refuse an account that an open pane, a workspace's closed agents, a queued agent, a bot, a profile, the recap or the default uses, and name them (``the claude account `work` is in use, so nothing was removed: panes 3 (shop › main) and 7 (shop › fix-login) use it; it is the default``), with the command that frees each one for that agent. In Settings › Accounts the message is shorter and red, and the cursor stays on the account. Before, agents running on the account kept writing while its folder was deleted: the removal failed halfway and left the account without its memory, settings, plugins and history, still listed and marked `(in use)`. A profile or the default that names an account is no longer cleared silently by its removal: change it first. A queued start meant for another machine does not hold this computer's account of the same name.
+- Removing an account sets its folder aside first and then deletes it; if the deletion fails, the folder goes back where it was and the error says so (the files deleted before the failure are gone, and if even putting it back fails, the folder stays under its `~removing-` name and the error says where).
+- **For programs**: `account-remove` answers `conflict` for an account in use, with the message above.
+
 ## 0.14.18
 
 - **A merged flow run closes even when an agent is still at work.** A run started with `--close-when-merged` used to close its agents only once none of them had worked for 3 minutes. So an orchestrator still waiting on the checks of a pull request that had already merged kept its team open, and with `--free-builds` its build folders too, for as long as it waited. Now, 10 minutes after cornercase sees the merge (a pull request it saw open first), the team closes anyway, as `agents close --force` does, and typing in one of its agents starts those 10 minutes over. The toast and the `flow-merged` message say how many turns were cut (`5 agents closed, 1 turn cut`), and reopening the agents tells the orchestrator which. A shell you opened in the team's tabs, someone typing in one of its agents, or an agent of your own that is at work or cannot resume still keeps it open.

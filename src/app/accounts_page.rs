@@ -9,7 +9,7 @@ use super::overlay::{Overlay, REMOVE_SUBMIT};
 use super::toast::Toast;
 use crate::agents::Known;
 use crate::control::AccountRemove;
-use crate::settings::{Listed, Order, Page};
+use crate::settings::{Listed, Order, Page, Row};
 use crate::ui;
 
 pub(super) const CHECK_EVERY: Duration = Duration::from_secs(30);
@@ -91,16 +91,22 @@ impl App {
 
     pub(super) fn remove_account_view(kind: Known, name: &str) -> ui::Overlay {
         let message = format!(
-            "Remove the {} account {name}? Its folder, history and name are deleted, and new tabs that used it \
-             use the system login. A login kept in the system keychain stays: log out of {} in its tab first.",
-            kind.name(),
-            kind.title()
+            "Remove the {} account {name}? Its folder and name are deleted. It is refused while a pane, \
+             closed agents, a queued start, a bot, a profile, the recap or the default uses it. A keychain login \
+             stays: log out in its tab first.",
+            kind.name()
         );
         confirm_view("Remove account", message, REMOVE_SUBMIT, None)
     }
 
     pub(super) fn submit_remove_account(&mut self, kind: Known, name: &str) -> Overlay {
         let remove = AccountRemove { provider: kind.name().to_string(), name: name.to_string() };
+        if let Some(uses) = self.account_in_use(kind, name) {
+            let mut settings = self.settings_model(Page::Accounts);
+            settings.refuse(uses.notice());
+            settings.select_row(&Row::Account(kind, name.to_string()));
+            return Overlay::Settings(Box::new(settings));
+        }
         let notice = match self.account_remove_request(&remove) {
             Ok(_) => format!("the {} account {name} was removed", kind.name()),
             Err(refusal) => refusal.message,

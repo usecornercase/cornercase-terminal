@@ -459,6 +459,7 @@ pub(super) fn settings_view(settings: &Settings) -> ui::Settings {
     let edit = settings.edit_field().map(|(label, value)| ui::SettingsEdit { label, value });
     let pick = settings.pick.as_ref().map(|pick| pick_view(settings, pick));
     let error = settings.edit.as_ref().and_then(|e| e.error.clone());
+    let error = error.or_else(|| settings.refusal().map(str::to_string));
     let note = if settings.busy() { Some(ui::Note::Busy("checking…")) } else { error.map(ui::Note::Error) };
     ui::Settings {
         tabs,
