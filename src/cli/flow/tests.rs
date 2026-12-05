@@ -363,7 +363,7 @@ mod runs {
     #[case::on(
         true,
         true,
-        "the agents of workspace 7 close once its pull request merges and none of them works, or, for a pull request seen open, 10 minutes after the merge is seen, freeing their worktrees' build folders\n"
+        "the agents of workspace 7 close once its pull request merges and none of them works, or, for a pull request seen open, 10 minutes after the merge is seen (a shell in the team's tabs or someone typing can delay it), freeing their worktrees' build folders\n"
     )]
     #[case::again(
         true,
@@ -386,7 +386,7 @@ mod runs {
     #[case::on(
         true,
         true,
-        "the agents of workspace 7 close once its pull request merges and none of them works, or, for a pull request seen open, 10 minutes after the merge is seen, keeping their worktrees' build folders\n"
+        "the agents of workspace 7 close once its pull request merges and none of them works, or, for a pull request seen open, 10 minutes after the merge is seen (a shell in the team's tabs or someone typing can delay it), keeping their worktrees' build folders\n"
     )]
     #[case::on_again(true, false, "the agents of workspace 7 already close once its pull request merges\n")]
     #[case::off(false, true, "the agents of workspace 7 stay open after its pull request merges\n")]
