@@ -216,24 +216,40 @@ fn here_named(session: &Session) -> String {
     list["here"]["name"].as_str().expect("a name").to_string()
 }
 
+fn settled_host_name(session: &Session) -> String {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut name = here_named(session);
+    while name == "this computer" && Instant::now() < deadline {
+        thread::sleep(POLL);
+        name = here_named(session);
+    }
+    name
+}
+
+fn assert_refused_and_kept(session: &Session, named: &str) {
+    let refused = session.cli(&["config", "set", "computer_name", "my mac"]);
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("use letters, digits"), "{refused:?}");
+    assert_eq!(setting(session, "computer_name"), Value::String(named.into()));
+    assert_eq!(here_named(session), named);
+}
+
 #[test]
 fn this_computer_s_name_is_a_setting_and_in_the_machines_list() {
     let session = Session::new();
     let started = session.cold(&["start-server"]);
     assert!(started.status.success(), "start-server failed: {started:?}");
 
-    session.says(&["config", "set", "computer_name", "e2e-name"]);
-    assert_eq!(here_named(&session), "e2e-name");
-    assert_eq!(setting(&session, "computer_name"), Value::String("e2e-name".into()));
+    let host = settled_host_name(&session);
+    let named = if host == "e2e-name" { "e2e-other" } else { "e2e-name" };
 
-    let refused = session.cli(&["config", "set", "computer_name", "my mac"]);
-    assert!(!refused.status.success());
-    assert!(String::from_utf8_lossy(&refused.stderr).contains("use letters, digits"), "{refused:?}");
-    assert_eq!(setting(&session, "computer_name"), Value::String("e2e-name".into()));
-    assert_eq!(here_named(&session), "e2e-name");
+    session.says(&["config", "set", "computer_name", named]);
+    assert_eq!(here_named(&session), named);
+    assert_eq!(setting(&session, "computer_name"), Value::String(named.into()));
+
+    assert_refused_and_kept(&session, named);
 
     session.says(&["config", "set", "computer_name", ""]);
     assert_eq!(setting(&session, "computer_name"), Value::String(String::new()));
-    let host = here_named(&session);
-    assert!(!host.is_empty() && host != "e2e-name", "{host}");
+    assert_eq!(here_named(&session), host);
 }
