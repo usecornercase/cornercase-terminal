@@ -373,13 +373,13 @@ mod runs {
     fn the_toggle_says_it_frees_the_builds(#[case] on: bool, #[case] changed: bool, #[case] says: &str) {
         let set =
             CloseWhenMergedSet { run: 9, project: 2, workspace: 7, close_when_merged: on, free_builds: true, changed };
-        assert_eq!(closes_line(&set), says);
+        assert_eq!(closes_line(&set, true), says);
     }
 
     #[test]
     fn the_note_of_a_run_that_frees_its_builds_says_so() {
         let info = RunInfo { workspace: 8, close_when_merged: true, free_builds: true, ..RunInfo::default() };
-        assert!(closing_note(&info, false).contains("build folders are freed"));
+        assert!(closing_note(&info, false, true).contains("build folders are freed"));
     }
 
     #[rstest::rstest]
@@ -394,14 +394,26 @@ mod runs {
     fn the_toggle_says_what_it_did(#[case] on: bool, #[case] changed: bool, #[case] says: &str) {
         let set =
             CloseWhenMergedSet { run: 9, project: 2, workspace: 7, close_when_merged: on, free_builds: false, changed };
-        assert_eq!(closes_line(&set), says);
+        assert_eq!(closes_line(&set, true), says);
+    }
+
+    #[rstest::rstest]
+    #[case::bounded(true, true)]
+    #[case::older_server(false, false)]
+    fn only_a_server_that_closes_a_working_team_is_promised_the_ten_minutes(#[case] bounded: bool, #[case] says: bool) {
+        let set = CloseWhenMergedSet { workspace: 7, close_when_merged: true, changed: true, ..Default::default() };
+        let info = RunInfo { workspace: 8, close_when_merged: true, ..RunInfo::default() };
+        for text in [closes_line(&set, bounded), closing_note(&info, false, bounded)] {
+            assert_eq!(text.contains("10 minutes"), says, "{text}");
+            assert!(text.contains("close once its pull request merges and none of them works"), "{text}");
+        }
     }
 
     #[test]
     fn the_note_of_a_run_that_closes_when_merged_names_its_workspace() {
         let info = RunInfo { workspace: 8, close_when_merged: true, ..RunInfo::default() };
-        assert!(closing_note(&info, false).contains("`cornercase agents reopen --workspace 8`"));
-        let there = closing_note(&info, true);
+        assert!(closing_note(&info, false, true).contains("`cornercase agents reopen --workspace 8`"));
+        let there = closing_note(&info, true, true);
         assert!(!there.contains("agents reopen") && there.contains('▶'), "{there}");
     }
 

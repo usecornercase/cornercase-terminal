@@ -223,6 +223,10 @@ pub(crate) fn use_flow_close_when_merged() -> Result<()> {
     require("flow-close-when-merged", "cannot close a flow's agents once its pull request merges")
 }
 
+pub(crate) fn offers_flow_run_merged() -> bool {
+    require("flow-run-merged", "does not close a merged flow run's team that still works").is_ok()
+}
+
 pub(crate) fn use_flow_personas() -> Result<()> {
     require("flow-personas", "cannot give a flow's role a persona")
 }

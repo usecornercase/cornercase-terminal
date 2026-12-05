@@ -62,7 +62,7 @@ fn gives_issue_prompt(run: &args::FlowRunArgs) -> bool {
     run.issue.key.is_some() && (run.prompt.is_some() || run.prompt_file.is_some())
 }
 
-fn flow_run_features(run: &args::FlowRunArgs) -> Result<()> {
+fn flow_run_features(run: &args::FlowRunArgs) -> Result<bool> {
     super::issue_features(&run.issue)?;
     if gives_issue_prompt(run) {
         client::use_flow_issue_prompt()?;
@@ -76,7 +76,8 @@ fn flow_run_features(run: &args::FlowRunArgs) -> Result<()> {
     if run.free_builds {
         client::use_flow_free_builds()?;
     }
-    machine_room(run)
+    machine_room(run)?;
+    Ok(run.close_when_merged && client::offers_flow_run_merged())
 }
 
 pub(super) fn machine_room(run: &args::FlowRunArgs) -> Result<()> {
@@ -92,7 +93,7 @@ pub(super) fn machine_room(run: &args::FlowRunArgs) -> Result<()> {
 }
 
 fn flow_run(run: args::FlowRunArgs) -> Result<()> {
-    flow_run_features(&run)?;
+    let bounded = flow_run_features(&run)?;
     let (profile, accounts) = super::accounts::profile_arg(run.profile)?;
     let machine_boot = super::machine_boot(&run.on, &run.boot);
     let machine = super::machine(run.on)?;
@@ -129,7 +130,7 @@ fn flow_run(run: args::FlowRunArgs) -> Result<()> {
         note(&format!("{text}\n"));
     }
     if run.close_when_merged {
-        note(&format!("{}\n", closing_note(&run, on_machine)));
+        note(&format!("{}\n", closing_note(&run, on_machine, bounded)));
     }
     print_out(&started(&run))
 }
@@ -147,7 +148,13 @@ fn flow_export(export: args::FlowExportArgs) -> Result<()> {
     print_out(&exported.text)
 }
 
-const WHEN_MERGED: &str = "close once its pull request merges and none of them works, or, for a pull request seen open, 10 minutes after the merge is seen (a shell in the team's tabs or someone typing can delay it)";
+const WHEN_MERGED: &str = "close once its pull request merges and none of them works";
+
+const WHEN_MERGED_BOUND: &str = ", or, for a pull request seen open, 10 minutes after the merge is seen (a shell in the team's tabs or someone typing can delay it)";
+
+fn when_merged(bounded: bool) -> String {
+    if bounded { format!("{WHEN_MERGED}{WHEN_MERGED_BOUND}") } else { WHEN_MERGED.to_string() }
+}
 
 const MAX_DRAFT: usize = 4 * share::MAX_BYTES;
 
@@ -321,15 +328,16 @@ fn close_when_merged(args: &FlowCloseWhenMergedArgs) -> Result<()> {
     if args.free_builds {
         client::use_flow_free_builds()?;
     }
+    let bounded = !args.off && client::offers_flow_run_merged();
     let request = control::FlowCloseWhenMerged { workspace, off: args.off, free_builds: args.free_builds };
     let command = control::Command::FlowCloseWhenMerged(request);
-    answered("flow close-when-merged", command, args.print.json, closes_line)
+    answered("flow close-when-merged", command, args.print.json, |set| closes_line(set, bounded))
 }
 
-pub(super) fn closes_line(set: &CloseWhenMergedSet) -> String {
+pub(super) fn closes_line(set: &CloseWhenMergedSet, bounded: bool) -> String {
     let (id, already) = (set.workspace, if set.changed { "" } else { "already " });
     if set.close_when_merged {
-        let tail = if set.changed { WHEN_MERGED } else { "close once its pull request merges" };
+        let tail = if set.changed { when_merged(bounded) } else { "close once its pull request merges".to_string() };
         let free = match (set.free_builds, set.changed) {
             (true, _) => ", freeing their worktrees' build folders",
             (false, true) => ", keeping their worktrees' build folders",
@@ -577,14 +585,14 @@ pub(super) fn folder_note(run: &RunInfo) -> Option<String> {
     run.run_dir.as_ref().map(|dir| format!("the run keeps its files in {}", dir.display()))
 }
 
-pub(super) fn closing_note(run: &RunInfo, on_machine: bool) -> String {
+pub(super) fn closing_note(run: &RunInfo, on_machine: bool, bounded: bool) -> String {
     let back = if on_machine {
         "the workspace's ▶ brings them back".to_string()
     } else {
         client::hinted(format!("`cornercase agents reopen --workspace {}` brings them back", run.workspace))
     };
     let free = if run.free_builds { ", and their worktrees' build folders are freed then" } else { "" };
-    format!("its agents {WHEN_MERGED}{free}; {back}")
+    format!("its agents {}{free}; {back}", when_merged(bounded))
 }
 
 pub(super) fn started(run: &RunInfo) -> String {
