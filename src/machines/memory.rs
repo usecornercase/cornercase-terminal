@@ -9,6 +9,33 @@ use crate::os::memory::Memory;
 pub(crate) const AUTO: &str = "auto";
 pub(crate) const FRESH: Duration = Duration::from_mins(1);
 pub(crate) const RESERVED_FOR: Duration = Duration::from_mins(5);
+const RUN_KEPT: Duration = Duration::from_hours(1);
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Taken {
+    pub(crate) reserved: u64,
+    pub(crate) growing: u64,
+}
+
+impl Taken {
+    pub(crate) fn plus(self, bytes: u64) -> Self {
+        Self { reserved: self.reserved.saturating_add(bytes), growing: self.growing.saturating_add(bytes) }
+    }
+}
+
+pub(crate) fn room(memory: Memory, taken: Taken) -> u64 {
+    memory.available.saturating_sub(taken.growing).min(memory.total.saturating_sub(taken.reserved))
+}
+
+pub(crate) fn taken_by(runs: impl IntoIterator<Item = (u64, Option<Duration>)>) -> Taken {
+    runs.into_iter().fold(Taken::default(), |taken, (bytes, age)| {
+        let reserved = Taken { reserved: taken.reserved.saturating_add(bytes), ..taken };
+        match age {
+            Some(age) if age >= RESERVED_FOR => reserved,
+            _ => Taken { growing: reserved.growing.saturating_add(bytes), ..reserved },
+        }
+    })
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -17,11 +44,23 @@ pub(crate) struct MemoryInfo {
     pub(crate) available: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) read_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) reserved: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) growing: Option<u64>,
 }
 
 impl MemoryInfo {
     pub(crate) fn of(memory: Memory, read_at: Option<String>) -> Self {
-        Self { total: memory.total, available: memory.available, read_at }
+        Self { total: memory.total, available: memory.available, read_at, reserved: None, growing: None }
+    }
+
+    pub(crate) fn taken(&self) -> Taken {
+        Taken { reserved: self.reserved.unwrap_or(0), growing: self.growing.unwrap_or(0) }
+    }
+
+    pub(crate) fn reports(&self) -> bool {
+        self.reserved.is_some()
     }
 
     pub(crate) fn memory(&self) -> Option<Memory> {
@@ -60,12 +99,41 @@ pub(crate) struct Candidate {
     pub(crate) memory: Option<Memory>,
     pub(crate) age: Option<Duration>,
     pub(crate) left: Option<Left>,
-    pub(crate) reserved: u64,
+    pub(crate) taken: Taken,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Verdict {
+    Fits,
+    Short(String),
+    Unchecked,
 }
 
 impl Candidate {
-    pub(crate) fn here(memory: Option<Memory>, reserved: u64) -> Self {
-        Self { name: None, memory, age: Some(Duration::ZERO), left: None, reserved }
+    pub(crate) fn here(memory: Option<Memory>, taken: Taken) -> Self {
+        Self { name: None, memory, age: Some(Duration::ZERO), left: None, taken }
+    }
+
+    pub(crate) fn verdict(&self, needs: u64) -> Verdict {
+        match (self.reason(), self.memory) {
+            (None, Some(memory)) if room(memory, self.taken) < needs => Verdict::Short(self.short_of(memory, needs)),
+            (None, Some(_)) => Verdict::Fits,
+            _ => Verdict::Unchecked,
+        }
+    }
+
+    fn short_of(&self, memory: Memory, needs: u64) -> String {
+        let reserved = self.taken.reserved.min(memory.total);
+        let runs = match reserved {
+            0 => String::new(),
+            reserved => format!(" ({} of its {} reserved by unfinished runs)", shown(reserved), shown(memory.total)),
+        };
+        format!(
+            "{} has {} free and the flow needs {}{runs}; --ignore-memory starts it anyway",
+            self.label(),
+            shown(room(memory, self.taken)),
+            shown(needs),
+        )
     }
 
     fn label(&self) -> &str {
@@ -84,7 +152,7 @@ impl Candidate {
     }
 
     fn free(&self) -> Option<u64> {
-        self.memory.map(|memory| memory.available.saturating_sub(self.reserved))
+        self.memory.map(|memory| room(memory, self.taken))
     }
 }
 
@@ -160,27 +228,90 @@ fn beats(free: u64, here: bool, best: Option<&Best>) -> bool {
     best.is_none_or(|best| free > best.free || (free == best.free && here && best.name.is_some()))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Agent,
+    Run { key: u64 },
+}
+
+#[derive(Debug)]
+struct Held {
+    target: Option<String>,
+    bytes: u64,
+    at: Instant,
+    kind: Kind,
+    answered: Option<Instant>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Reading {
+    pub(crate) asked: Option<Instant>,
+    pub(crate) reports: bool,
+}
+
+impl Held {
+    fn counts(&self, now: Instant, reading: Option<Reading>) -> bool {
+        let recent = now.saturating_duration_since(self.at) < RESERVED_FOR;
+        match (self.kind, reading) {
+            (Kind::Run { .. }, Some(reading)) if reading.reports => !self.covered_by(reading.asked),
+            _ => recent,
+        }
+    }
+
+    fn covered_by(&self, asked: Option<Instant>) -> bool {
+        matches!((self.answered, asked), (Some(answered), Some(asked)) if asked > answered)
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Reservations {
-    held: Vec<(Option<String>, u64, Instant)>,
+    held: Vec<Held>,
 }
 
 impl Reservations {
-    pub(crate) fn reserve(&mut self, target: Option<&str>, bytes: u64, now: Instant) {
-        self.drop_old(now);
-        self.held.push((target.map(str::to_ascii_lowercase), bytes, now));
+    pub(crate) fn reserve_agent(&mut self, target: Option<&str>, bytes: u64, now: Instant) {
+        self.push(target, bytes, now, Kind::Agent);
     }
 
-    pub(crate) fn on(&self, target: Option<&str>, now: Instant) -> u64 {
+    pub(crate) fn reserve_run(&mut self, machine: &str, bytes: u64, key: u64, now: Instant) {
+        self.push(Some(machine), bytes, now, Kind::Run { key });
+    }
+
+    fn push(&mut self, target: Option<&str>, bytes: u64, now: Instant, kind: Kind) {
+        self.drop_old(now);
+        self.held.push(Held { target: target.map(str::to_ascii_lowercase), bytes, at: now, kind, answered: None });
+    }
+
+    pub(crate) fn answered(&mut self, key: u64, ok: bool, now: Instant) {
+        if !ok {
+            self.held.retain(|held| held.kind != Kind::Run { key });
+            return;
+        }
+        for held in self.held.iter_mut().filter(|held| held.kind == (Kind::Run { key })) {
+            held.answered = Some(now);
+        }
+    }
+
+    pub(crate) fn covered(&mut self, machine: &str, asked: Instant) {
+        let target = Some(machine.to_ascii_lowercase());
+        self.held.retain(|held| held.target != target || !held.covered_by(Some(asked)));
+    }
+
+    pub(crate) fn on(&self, target: Option<&str>, now: Instant, reading: Option<Reading>) -> u64 {
         let target = target.map(str::to_ascii_lowercase);
-        let live = |(on, _, at): &&(Option<String>, u64, Instant)| {
-            *on == target && now.saturating_duration_since(*at) < RESERVED_FOR
-        };
-        self.held.iter().filter(live).fold(0, |sum, (_, bytes, _)| sum.saturating_add(*bytes))
+        let live = |held: &&Held| held.target == target && held.counts(now, reading);
+        self.held.iter().filter(live).fold(0, |sum, held| sum.saturating_add(held.bytes))
     }
 
     fn drop_old(&mut self, now: Instant) {
-        self.held.retain(|(_, _, at)| now.saturating_duration_since(*at) < RESERVED_FOR);
+        let old = |held: &Held| {
+            let age = now.saturating_duration_since(held.at);
+            match held.kind {
+                Kind::Agent => age >= RESERVED_FOR,
+                Kind::Run { .. } => held.answered.is_some() && age >= RUN_KEPT,
+            }
+        };
+        self.held.retain(|held| !old(held));
     }
 }
 

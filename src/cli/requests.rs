@@ -172,6 +172,7 @@ fn outcome(result: Result<bool>, printed: Printed, name: &str) -> Answer {
         Err(Error::Exited(code)) => (code, None),
         Err(Error::WrongUsage(message)) => (2, Some(message)),
         Err(Error::StaleBoot(message)) => (4, Some(message)),
+        Err(Error::NoRoom(message)) => (8, Some(message)),
         Err(Error::OwnConnection) => (2, Some(own_connection(name))),
         Err(e) => (1, Some(e.to_string())),
     };

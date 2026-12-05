@@ -148,6 +148,7 @@ pub(crate) struct Run {
     pub(crate) stopped: Option<SystemTime>,
     pub(crate) exited: Vec<u64>,
     pub(crate) exits_told: Vec<String>,
+    pub(crate) since: Instant,
 }
 
 pub(crate) fn free_due(closed: Instant, now: Instant, gone: bool) -> bool {
@@ -178,6 +179,7 @@ impl Run {
             stopped: None,
             exited: Vec::new(),
             exits_told: Vec::new(),
+            since: Instant::now(),
         }
     }
 

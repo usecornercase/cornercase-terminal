@@ -72,11 +72,7 @@ pub(crate) fn check_boot() -> Result<()> {
 
 pub(crate) fn use_machine_boot() -> Result<()> {
     require("machine-boot", "would ignore --boot with --machine and act on whatever has that id on the machine now")?;
-    if shared::active() {
-        shared::set_contract();
-    } else {
-        let _ = STRUCTURED.set(control::contract::CONTRACT);
-    }
+    structured_errors();
     Ok(())
 }
 
@@ -349,12 +345,22 @@ pub(crate) fn use_queue_when_free() -> Result<()> {
 
 pub(crate) fn use_machine_auto() -> Result<()> {
     require("machine-auto", "cannot pick a machine by its free memory")?;
+    structured_errors();
+    Ok(())
+}
+
+pub(crate) fn use_machine_room() -> Result<()> {
+    require("machine-room", "cannot check a machine's free memory before starting a flow there")?;
+    structured_errors();
+    Ok(())
+}
+
+fn structured_errors() {
     if shared::active() {
         shared::set_contract();
     } else {
         let _ = STRUCTURED.set(control::contract::CONTRACT);
     }
-    Ok(())
 }
 
 pub(crate) fn use_open_into() -> Result<()> {

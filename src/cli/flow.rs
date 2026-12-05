@@ -76,6 +76,18 @@ fn flow_run_features(run: &args::FlowRunArgs) -> Result<()> {
     if run.free_builds {
         client::use_flow_free_builds()?;
     }
+    machine_room(run)
+}
+
+pub(super) fn machine_room(run: &args::FlowRunArgs) -> Result<()> {
+    let Some(machine) = run.on.machine.as_deref() else { return Ok(()) };
+    let auto = crate::machines::memory::is_auto(machine);
+    if auto && run.ignore_memory {
+        return Err(Error::WrongUsage("--ignore-memory goes with a machine's name: auto picks by free memory".into()));
+    }
+    if !auto && !run.ignore_memory {
+        client::use_machine_room()?;
+    }
     Ok(())
 }
 
@@ -102,12 +114,13 @@ fn flow_run(run: args::FlowRunArgs) -> Result<()> {
         free_builds: run.free_builds,
         fresh: super::fresh(&run.fresh)?,
         folded: super::folded(run.folded)?,
+        ignore_memory: run.ignore_memory,
     };
     let value = ask("flow run", control::Command::FlowRun(request))?;
     if run.create.print.json {
         return print_json(&value);
     }
-    super::picked(&value);
+    super::warn(&value);
     let run: RunInfo = answer(value)?;
     if let Some(text) = &run.note {
         note(&format!("{text}\n"));

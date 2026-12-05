@@ -373,6 +373,7 @@ pub(crate) struct FlowListArgs {
 }
 
 #[derive(Debug, Args)]
+#[expect(clippy::struct_excessive_bools, reason = "each flag is its own option of flow run")]
 pub(crate) struct FlowRunArgs {
     #[arg(value_name = "NAME", help = "The flow, as `cornercase flow list` names it")]
     pub(crate) name: String,
@@ -418,6 +419,12 @@ pub(crate) struct FlowRunArgs {
     pub(crate) free_builds: bool,
     #[arg(long, help = "Start the orchestrator collapsed in the agents section, its team hidden under its row")]
     pub(crate) folded: bool,
+    #[arg(
+        long,
+        requires = "machine",
+        help = "With --machine NAME, start the run even when that machine has less free memory than the flow needs"
+    )]
+    pub(crate) ignore_memory: bool,
     #[command(flatten)]
     pub(crate) fresh: FreshArg,
     #[command(flatten)]
