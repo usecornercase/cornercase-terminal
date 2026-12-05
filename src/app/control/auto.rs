@@ -7,7 +7,7 @@ use crate::app::machine_memory::REFRESH;
 use crate::control::contract::{Code, Refusal};
 use crate::control::{Done, FlowRun, Start};
 use crate::machines::memory::{Best, Picked, Verdict};
-use crate::machines::send::Send;
+use crate::machines::send::{Send, same_run};
 use crate::project::Hierarchy;
 
 const WAIT_AT_MOST: Duration = Duration::from_secs(8);
@@ -228,18 +228,27 @@ impl App {
         let name = run.machine.clone().unwrap_or_default();
         let needs = self.named_needs(&name, &run);
         let Some(candidate) = self.named_candidate(&name, asked.now) else {
-            return self.relay_request(asked.client, &name, Send::FlowRun(run));
+            return self.relay_reserving(asked.client, &name, Send::FlowRun(run), (needs, asked.now));
         };
         let send = Send::FlowRun(run);
         match candidate.verdict(needs) {
             Verdict::Fits => self.relay_reserving(asked.client, &name, send, (needs, asked.now)),
-            Verdict::Short(text) => Err(Refusal::new(Code::NoRoom, text)),
+            Verdict::Short(text) => {
+                self.same_boot(&name, &send)?;
+                Err(Refusal::new(Code::NoRoom, text))
+            }
             Verdict::Unchecked => {
                 let handled = self.relay_reserving(asked.client, &name, send, (needs, asked.now))?;
                 let warning = format!("{name}'s memory is unknown, so its room was not checked");
                 self.warn(asked.client, Ok(handled), Some(warning))
             }
         }
+    }
+
+    fn same_boot(&self, name: &str, send: &Send) -> Result<(), Refusal> {
+        let held = self.machines_in_order().find(|held| held.name.eq_ignore_ascii_case(name));
+        let boot = held.and_then(|held| held.seen.as_ref()).map(|seen| seen.boot.as_str());
+        same_run(name, send.machine_boot(), boot)
     }
 
     fn named_needs(&self, name: &str, run: &FlowRun) -> u64 {

@@ -295,6 +295,19 @@ mod a_named_machine {
         assert_eq!(auto.commands(), ["machines"]);
     }
 
+    #[rstest]
+    #[case::a_boot_that_restarted("vps-0", "stale-boot")]
+    #[case::the_boot_it_reported(BOOT, "no-room")]
+    fn without_room_still_checks_the_boot_first(#[case] boot: &str, #[case] code: &str) {
+        let mut auto = auto(promised, vec![web_shop()]).with_five();
+        let args = json!({ "name": "Five", "prompt": "x", "project": 1, "machine": "vps", "machine_boot": boot });
+
+        let (answered, _) = run(&mut auto, &args).expect_err("refused");
+
+        assert_eq!(answered, code);
+        assert_eq!(auto.commands(), ["machines"]);
+    }
+
     #[test]
     fn with_room_starts_there_and_counts_it_for_the_next() {
         let mut auto = auto(fresh, vec![web_shop()]).with_five();
