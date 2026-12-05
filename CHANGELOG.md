@@ -2,6 +2,10 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.18
+
+- **The files search says what it searches.** The lone icon at the right of the files panel's search bar is now a switch, ` text ` ` names `, with the search in use lit, also while you type. Click **names** to find a file by its name, and **text** to search inside the files again.
+
 ## 0.14.17
 
 - **Every agent says where it runs.** With machines in Settings › Machines, the agents section now tags this computer's agents too (`▭ mac`), the way a machine's agents show `☁ vps`, so a row never leaves you guessing where it runs. Name this computer on its row of Settings › Machines (`Enter`, letters, digits, `.`, `_` and `-`); without a name it uses its host name. With no machine shown, nothing changes.

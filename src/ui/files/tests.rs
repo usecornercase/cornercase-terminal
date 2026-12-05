@@ -6,14 +6,14 @@ use crate::changes::diff;
 use crate::files::find::Find;
 use crate::files::{self, Top, disk};
 
-const AREA: Rect = Rect { x: 0, y: 0, width: 48, height: 12 };
+pub(super) const AREA: Rect = Rect { x: 0, y: 0, width: 48, height: 12 };
 
 fn row(path: &str, depth: u16, dir: bool, open: bool, status: Option<Status>) -> TreeRow {
     let name = path.rsplit('/').next().unwrap_or(path).to_string();
     TreeRow { name, path: path.into(), depth, dir, open, status }
 }
 
-fn tree() -> View {
+pub(super) fn tree() -> View {
     let rows = vec![
         row("src", 0, true, true, Some(Status::Modified)),
         row("src/ui", 1, true, false, Some(Status::Added)),
@@ -80,7 +80,7 @@ fn opened(selection: Option<(u32, u32)>, unfolded: &[u32]) -> View {
     }
 }
 
-fn render(view: &View) -> String {
+pub(super) fn render(view: &View) -> String {
     let mut terminal = Terminal::new(TestBackend::new(AREA.width, AREA.height)).expect("terminal");
     terminal.draw(|f| draw(f, AREA, view, None)).expect("draw");
     let buffer = terminal.backend().buffer();
@@ -142,7 +142,7 @@ fn searched(mode: Mode, rows: Vec<Found>, selected: Option<usize>) -> View {
     }
 }
 
-fn names() -> View {
+pub(super) fn names() -> View {
     let rows = vec![
         Found::Name { path: "src/main.rs".into(), indices: vec![4, 5, 6, 7] },
         Found::Name { path: "docs/maintaining.md".into(), indices: vec![5, 6, 7, 8] },
@@ -150,7 +150,7 @@ fn names() -> View {
     searched(Mode::Name, rows, Some(0))
 }
 
-fn texts() -> View {
+pub(super) fn texts() -> View {
     let line = |path: &str, number, text: &str, at: usize| Found::Line {
         path: path.into(),
         number,
@@ -208,12 +208,13 @@ fn lights_the_letters_and_the_text_that_matched() {
 #[test]
 fn hits_the_bar_its_buttons_and_the_results() {
     let view = texts();
-    assert_eq!(hit(AREA, &view, mode_button(AREA).as_position()), Some(Hit::Mode));
+    assert_eq!(hit(AREA, &view, mode_button(AREA, Mode::Name).as_position()), Some(Hit::Mode(Mode::Name)));
+    assert_eq!(hit(AREA, &view, mode_button(AREA, Mode::Text).as_position()), Some(Hit::Mode(Mode::Text)));
     assert_eq!(hit(AREA, &view, Position::new(10, field(AREA).y)), Some(Hit::Field));
     assert_eq!(hit(AREA, &view, clear(AREA).as_position()), Some(Hit::Clear));
     assert_eq!(hit(AREA, &view, Position::new(10, parts(AREA).body.y + 4)), Some(Hit::Found(4)));
     assert_eq!(hit(AREA, &tree(), clear(AREA).as_position()), Some(Hit::Field), "nothing to clear");
-    assert_eq!(hit(AREA, &tree(), mode_button(AREA).as_position()), Some(Hit::Mode));
+    assert_eq!(hit(AREA, &tree(), mode_button(AREA, Mode::Name).as_position()), Some(Hit::Mode(Mode::Name)));
 }
 
 #[test]

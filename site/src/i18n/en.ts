@@ -275,7 +275,7 @@ export const demo = {
     removed: (branch: string) => `Workspace removed. Don’t worry, the branch ${branch} is still there.`,
     changes: 'Everything this workspace changed, right next to its agent. Hover a hunk to open it, copy it or send it back.',
     todo: 'Your TODO list, next to the shells it is about. Click a line to edit it, ○ to tick it off.',
-    files: 'Every file of the workspace in your terminal’s colours, with git’s marks in the tree and beside each line. Type to search the text, ▤ for names.',
+    files: 'Every file of the workspace in your terminal’s colours, with git’s marks in the tree and beside each line. Type to search the text, or click `names` to find a file by its name.',
     image: 'An image shows as itself, drawn by your terminal. Ask agent hands its path to the agent.',
     link: 'A path printed in a pane is a link: it opens here, at its line.',
     group: 'Name the group. Right-click a project or its ⋯ to move it in.',
