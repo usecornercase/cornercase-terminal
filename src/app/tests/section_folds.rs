@@ -331,6 +331,7 @@ fn a_folded_agents_title_counts_the_agents_of_folded_teams_too() {
         hidden: 2,
         attention: Some(Status::Waiting),
         machine: None,
+        here: None,
     };
     let view = ui::View {
         folded: state::Sections::of(&[Section::Agents]),

@@ -140,8 +140,12 @@ impl App {
     }
 
     pub(in crate::app) fn machine_list(&self) -> MachineList {
-        let here =
-            ThisComputer { icon: HERE_ICON.to_string(), version: version::CURRENT.into(), memory: self.here_memory() };
+        let here = ThisComputer {
+            icon: HERE_ICON.to_string(),
+            name: self.here_name(),
+            version: version::CURRENT.into(),
+            memory: self.here_memory(),
+        };
         MachineList { here, machines: self.machine_infos() }
     }
 

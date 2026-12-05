@@ -221,6 +221,7 @@ fn new_app_with_shell(shell: &str, config_path: impl AsRef<Path>) -> (App, Recei
         .set_updater(std::sync::Arc::new(|_| Err(Error::Ssh { host: "a machine".into(), reason: NO_SSH.into() })));
     app.machines.repos.set_resolver(std::sync::Arc::new(|_| None));
     app.machines.memory.read = || Ok(Memory { total: 16 * GB, available: 6 * GB });
+    app.machines.host_name = || None;
     (app, rx)
 }
 

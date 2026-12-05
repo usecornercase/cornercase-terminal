@@ -152,6 +152,11 @@ pub(crate) fn icon_named(text: &str) -> Option<char> {
         .map(|(glyph, _)| *glyph)
 }
 
+pub(crate) fn own_name(configured: &str, host: Option<String>) -> Option<String> {
+    let configured = configured.trim();
+    if configured.is_empty() { host } else { Some(configured.to_string()) }
+}
+
 pub(crate) fn valid_name(name: &str) -> Result<(), &'static str> {
     if name.is_empty() {
         return Err("the name is required");

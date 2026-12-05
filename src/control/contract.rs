@@ -133,6 +133,7 @@ pub(crate) const FEATURES: &[&str] = &[
     "start-folded",
     "flow-account",
     "machine-room",
+    "computer-name",
     "flow-run-merged",
 ];
 

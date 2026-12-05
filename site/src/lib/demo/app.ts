@@ -121,7 +121,8 @@ import { type Drag, type Frame, Painter, type Region } from './ui';
 const NO_PLUGINS = '`cornercase plugin install <owner/repo>` adds one, then enter turns it on here';
 const MACHINES_NEED = 'this needs cornercase on your computer: the demo has no other machines to reach';
 const MACHINES_HINT = 'enter edits a machine · × removes it, and its server keeps running there';
-const HERE_HINT = 'this computer runs the server you are using; it links to each machine below';
+const HERE_HINT = 'this computer runs the server you are using; enter names it, as the agents section tags its agents';
+const HERE_FIELD = 'name of this computer (empty is its host name)';
 const HERE_MEMORY = { total: 16 * 1024 ** 3, available: 6 * 1024 ** 3 };
 const REMOTE_NEEDS = 'this needs cornercase on your computer: the demo has neither Tailscale nor a chat app';
 const PHONE_APP_NEEDS = 'the demo cannot listen on your network: the phone app needs cornercase on your computer';
@@ -3591,7 +3592,7 @@ export class App {
       this.settingsRows(page).forEach((row, i) => {
         const label = row.label.trim();
         const title = row.section && this.sharedLabel(row.label) ? `${name} › ${row.section} › ${label}` : `${name} › ${label}`;
-        add({ page, i, row, title, value: row.value, note: row.note }, `${name} ${row.section}`, `${row.value} ${row.note}`);
+        add({ page, i, row, title, value: row.value, note: row.note }, `${name} ${row.section}`, `${row.value} ${row.note}${row.id === 'here' ? ' name host' : ''}`);
       });
     });
     return hits.sort((a, b) => a.tier - b.tier || a.page - b.page);
@@ -3727,7 +3728,7 @@ export class App {
     }
     if (page === PAGE.machines) {
       return [
-        { id: 'here', section: '', label: '  ▭ this computer', value: '', note: `the demo, in your browser · ${memoryShown(HERE_MEMORY.available)} free of ${memoryShown(HERE_MEMORY.total)}` },
+        { id: 'here', section: '', label: '  ▭ this computer', value: c.computerName, note: `the demo, in your browser · ${memoryShown(HERE_MEMORY.available)} free of ${memoryShown(HERE_MEMORY.total)}` },
         { id: 'addMachine', section: '', label: '+ add machine', value: '', note: 'another computer you reach with ssh' },
         { id: 'defaultMemory', section: 'Free memory', label: 'a start needs', value: c.defaultMemory, note: 'what auto and the queue count on, unless a flow says' },
       ];
@@ -3819,6 +3820,13 @@ export class App {
     this.settingsActivate();
   }
 
+  private refusedMachineName(name: string): string | undefined {
+    if (!/^[A-Za-z0-9._-]{1,20}$/.test(name)) return 'use letters, digits, `.`, `_` and `-`, at most 20 characters';
+    if (name.toLowerCase() === 'all') return '`all` is kept for every machine at once';
+    if (name.toLowerCase() === 'auto') return '`auto` is kept for the machine with the most free memory';
+    return undefined;
+  }
+
   private settingsActivate(): void {
     const o = this.overlay;
     if (o?.kind !== 'settings') return;
@@ -3828,6 +3836,7 @@ export class App {
     o.notice = undefined;
     if (row.id === 'folder') o.edit = { row: row.id, label: 'worktrees folder', input: c.worktreesDir, token: false };
     else if (row.id === 'fetch') o.edit = { row: row.id, label: 'fetch branches every (minutes, 0 turns it off)', input: String(c.fetchMinutes), token: false };
+    else if (row.id === 'here') o.edit = { row: row.id, label: HERE_FIELD, input: c.computerName, token: false };
     else if (row.id === 'defaultMemory') o.edit = { row: row.id, label: 'free memory a start needs when its flow does not say, such as 4GB or 512MB', input: c.defaultMemory, token: false };
     else if (row.id === 'fresh') {
       c.freshBranches = !c.freshBranches;
@@ -4092,6 +4101,15 @@ export class App {
         this.config.fetchMinutes = Number(v);
         o.edit = undefined;
         o.notice = this.config.fetchMinutes ? `branches are fetched every ${this.config.fetchMinutes} min` : 'branches are not fetched: commits to pull are not shown';
+      }
+    } else if (edit.row === 'here') {
+      const typed = edit.input.trim();
+      const refused = typed ? this.refusedMachineName(typed) : undefined;
+      if (refused) edit.error = refused;
+      else {
+        this.config.computerName = typed;
+        o.edit = undefined;
+        o.notice = typed ? `this computer is named ${typed}` : 'this computer is named by its host name';
       }
     } else if (edit.row === 'defaultMemory') {
       const typed = edit.input.trim();

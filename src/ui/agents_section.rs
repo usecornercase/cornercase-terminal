@@ -78,6 +78,7 @@ pub(crate) struct AgentEntry {
     pub(crate) hidden: usize,
     pub(crate) attention: Option<Status>,
     pub(crate) machine: Option<MachineTag>,
+    pub(crate) here: Option<MachineTag>,
 }
 
 pub(crate) struct AgentsView {
@@ -158,7 +159,7 @@ fn draw_second_line(f: &mut Frame, muted: Color, (row, buttons, indent): (Rect, 
 }
 
 fn row_tags(entry: &AgentEntry, muted: Color, spin: Option<u8>, room: usize) -> Tags {
-    let machine = entry.machine.as_ref().map(|machine| machine_span(machine, room, muted));
+    let machine = entry.machine.as_ref().or(entry.here.as_ref()).map(|tag| machine_span(tag, room, muted));
     let (attention, count) = fold_tags(entry, muted, spin);
     let mut kept = [attention, machine, count];
     for drop in (0..kept.len()).rev() {

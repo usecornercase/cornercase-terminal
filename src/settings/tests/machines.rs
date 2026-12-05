@@ -2,6 +2,7 @@ use rstest::rstest;
 
 use super::*;
 use crate::machines::{Info, Machine, machine};
+use crate::settings::search::Goal;
 use crate::version;
 
 fn info(machine: &Machine, state: State) -> Info {
@@ -66,11 +67,20 @@ mod rows {
     use super::*;
 
     #[test]
-    fn this_computer_shows_its_version_and_offers_nothing() {
+    fn this_computer_in_a_window_on_another_machine_says_enter_names_it() {
         let mut s = with(&[]);
+        s.on = Some("vps".into());
+        go_to(&mut s, &Row::Here);
+
+        assert!(s.hint().contains("enter names it"), "{}", s.hint());
+    }
+
+    #[test]
+    fn this_computer_shows_its_version_and_has_no_removal() {
+        let s = with(&[]);
 
         assert_eq!(text(&s, &Row::Here), ("  ▭ this computer".into(), String::new(), version::CURRENT.into(), None));
-        assert_eq!((s.activate(), s.notice.clone(), s.removal(0)), (Action::None, None, None));
+        assert_eq!(s.removal(0), None);
     }
 
     #[test]
@@ -376,5 +386,76 @@ mod this_computer {
         let (_, _, note, _) = text(&with(&[]), &Row::Here);
 
         assert_eq!(note, version::CURRENT);
+    }
+
+    fn editing(s: &mut Settings, input: &str) {
+        go_to(s, &Row::Here);
+        press(s, KeyCode::Enter);
+        s.edit.as_mut().expect("editing").input = input.into();
+    }
+
+    #[test]
+    fn shows_its_name_else_its_host_name() {
+        let mut s = with(&[]);
+        assert_eq!(text(&s, &Row::Here).1, "");
+
+        s.host_name = Some("mac-mini".into());
+        assert_eq!(text(&s, &Row::Here).1, "mac-mini");
+
+        s.config.computer_name = "mac".into();
+        assert_eq!(text(&s, &Row::Here).1, "mac");
+    }
+
+    #[rstest]
+    #[case::name("name")]
+    #[case::computer_name("computer name")]
+    #[case::host("host")]
+    fn search_finds_it_by_the_words_of_its_name(#[case] query: &str) {
+        let s = with(&[]);
+
+        assert!(s.search(query).iter().any(|hit| hit.goal == Goal::Row(Row::Here)), "{query}");
+    }
+
+    #[test]
+    fn enter_edits_its_name_and_saves_it() {
+        let mut s = with(&[]);
+        editing(&mut s, " mac ");
+
+        assert_eq!(saved(press(&mut s, KeyCode::Enter)).computer_name, "mac");
+        assert_eq!(s.notice.as_deref(), Some("this computer is named mac"));
+    }
+
+    #[test]
+    fn enter_starts_from_the_name_it_has() {
+        let mut s = with(&[]);
+        s.config.computer_name = "mac".into();
+        go_to(&mut s, &Row::Here);
+        press(&mut s, KeyCode::Enter);
+
+        assert_eq!(s.edit.as_ref().map(|edit| edit.input.as_str()), Some("mac"));
+    }
+
+    #[test]
+    fn an_empty_name_goes_back_to_the_host_name() {
+        let mut s = with(&[]);
+        s.config.computer_name = "mac".into();
+        editing(&mut s, "  ");
+
+        assert_eq!(saved(press(&mut s, KeyCode::Enter)).computer_name, "");
+        assert_eq!(s.notice.as_deref(), Some("this computer is named by its host name"));
+    }
+
+    #[rstest]
+    #[case::a_machine_has_it("vps", "another machine is already called `vps`")]
+    #[case::in_other_case("VPS", "another machine is already called `vps`")]
+    #[case::a_space("my mac", "use letters, digits, `.`, `_` and `-`, at most 20 characters")]
+    #[case::all("all", "`all` is kept for every machine at once")]
+    #[case::auto("auto", "`auto` is kept for the machine with the most free memory")]
+    fn refuses_a_name_a_machine_has_or_the_rules_refuse(#[case] typed: &str, #[case] why: &str) {
+        let mut s = with(&[(machine("vps", "vps.lan"), State::Linked)]);
+        editing(&mut s, typed);
+
+        assert_eq!(press(&mut s, KeyCode::Enter), Action::None);
+        assert_eq!(s.edit.as_ref().and_then(|edit| edit.error.as_deref()), Some(why));
     }
 }

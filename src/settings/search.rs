@@ -175,7 +175,8 @@ impl Settings {
             dangerous: text.dangerous,
             goal,
         };
-        Candidate::new(hit, &text.value, &text.note)
+        let words = if *row == Row::Here { format!("{} name host", text.note) } else { text.note.clone() };
+        Candidate::new(hit, &text.value, &words)
     }
 
     fn hidden_hit(&self, row: &Row, shown: &[Row]) -> Candidate {
