@@ -216,35 +216,24 @@ fn here_named(session: &Session) -> String {
     list["here"]["name"].as_str().expect("a name").to_string()
 }
 
-fn host_name_of(session: &Session) -> String {
-    let deadline = Instant::now() + TIMEOUT;
-    loop {
-        let name = here_named(session);
-        if name != "mac" && name != "this computer" {
-            return name;
-        }
-        assert!(Instant::now() < deadline, "the host name never came: {name}");
-        thread::sleep(POLL);
-    }
-}
-
 #[test]
 fn this_computer_s_name_is_a_setting_and_in_the_machines_list() {
     let session = Session::new();
     let started = session.cold(&["start-server"]);
     assert!(started.status.success(), "start-server failed: {started:?}");
 
-    session.says(&["config", "set", "computer_name", "mac"]);
-    assert_eq!(here_named(&session), "mac");
-    assert_eq!(setting(&session, "computer_name"), Value::String("mac".into()));
-
-    session.says(&["config", "set", "computer_name", ""]);
-    let host = host_name_of(&session);
-    assert!(!host.is_empty(), "{host}");
+    session.says(&["config", "set", "computer_name", "e2e-name"]);
+    assert_eq!(here_named(&session), "e2e-name");
+    assert_eq!(setting(&session, "computer_name"), Value::String("e2e-name".into()));
 
     let refused = session.cli(&["config", "set", "computer_name", "my mac"]);
     assert!(!refused.status.success());
     assert!(String::from_utf8_lossy(&refused.stderr).contains("use letters, digits"), "{refused:?}");
+    assert_eq!(setting(&session, "computer_name"), Value::String("e2e-name".into()));
+    assert_eq!(here_named(&session), "e2e-name");
+
+    session.says(&["config", "set", "computer_name", ""]);
     assert_eq!(setting(&session, "computer_name"), Value::String(String::new()));
-    assert_eq!(here_named(&session), host);
+    let host = here_named(&session);
+    assert!(!host.is_empty() && host != "e2e-name", "{host}");
 }

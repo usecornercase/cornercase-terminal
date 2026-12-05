@@ -19,5 +19,6 @@ fn the_known_name_is_the_one_read() {
     if !imp::SLOW {
         assert_eq!(first, imp::read());
     }
-    assert_eq!(known(), computer());
+    let read = computer();
+    assert_eq!(known(), read);
 }
