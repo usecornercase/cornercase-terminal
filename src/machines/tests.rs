@@ -3,6 +3,19 @@ use serde_json::json;
 
 use super::*;
 
+mod this_computer_s_name {
+    use super::*;
+
+    #[rstest]
+    #[case::configured_wins(" mac ", Some("mac-mini"), Some("mac"))]
+    #[case::host_name_otherwise("", Some("mac-mini"), Some("mac-mini"))]
+    #[case::blank_is_empty("  ", Some("mac-mini"), Some("mac-mini"))]
+    #[case::nothing_known("", None, None)]
+    fn is_its_setting_else_its_host_name(#[case] set: &str, #[case] host: Option<&str>, #[case] name: Option<&str>) {
+        assert_eq!(own_name(set, host.map(String::from)), name.map(String::from));
+    }
+}
+
 mod a_name {
     use super::*;
 

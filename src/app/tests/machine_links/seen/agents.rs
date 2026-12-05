@@ -85,6 +85,61 @@ fn actives(app: &App) -> Vec<bool> {
     app.agents_view().entries.into_iter().map(|entry| entry.active).collect()
 }
 
+fn tags(app: &App) -> Vec<(Option<String>, Option<String>)> {
+    let entries = app.agents_view().entries.into_iter();
+    entries.map(|e| (e.here.map(|tag| format!("{} {}", tag.icon, tag.name)), e.machine.map(|tag| tag.name))).collect()
+}
+
+mod this_computer {
+    use super::*;
+
+    #[test]
+    fn tags_its_agents_with_its_name_while_a_machine_is_shown() {
+        let mut seeing = seeing_agents(vec![pane(12, "gemini", None)], Vec::new());
+        agent(&mut seeing.rig.app, 0, 0);
+        seeing.rig.app.config.computer_name = " mac ".into();
+
+        let wanted = [(Some("▭ mac".to_string()), None), (None, Some("vps".to_string()))];
+        assert_eq!(tags(&seeing.rig.app), wanted);
+    }
+
+    #[test]
+    fn takes_the_host_name_when_it_has_none() {
+        let mut seeing = seeing_agents(Vec::new(), Vec::new());
+        agent(&mut seeing.rig.app, 0, 0);
+
+        seeing.rig.app.machines.host_name = || Some("mac-mini".into());
+        assert_eq!(seeing.rig.app.here_name(), "mac-mini");
+        assert_eq!(tags(&seeing.rig.app), [(Some("▭ mac-mini".to_string()), None)]);
+
+        seeing.rig.app.machines.host_name = || None;
+        assert_eq!(seeing.rig.app.here_name(), "this computer");
+    }
+
+    #[test]
+    fn a_configured_name_wins_over_the_host_name() {
+        let mut seeing = seeing_agents(Vec::new(), Vec::new());
+        seeing.rig.app.machines.host_name = || Some("mac-mini".into());
+        seeing.rig.app.config.computer_name = "mac".into();
+
+        assert_eq!(seeing.rig.app.here_name(), "mac");
+    }
+
+    #[rstest]
+    #[case::none(Vec::new())]
+    #[case::hidden(vec![Machine { shown: false, ..machine("vps", "vps.lan") }])]
+    fn tags_nothing_without_a_shown_machine(#[case] machines: Vec<Machine>) {
+        let (mut rig, _ends) = watched();
+        let dir = TempDir::new();
+        rig.app.open_project(dir.path().to_path_buf(), AREA).expect("open project");
+        agent(&mut rig.app, 0, 0);
+        rig.app.config.machines = machines;
+        rig.app.config.computer_name = "mac".into();
+
+        assert_eq!(tags(&rig.app), [(None, None)]);
+    }
+}
+
 mod listed {
     use super::*;
 

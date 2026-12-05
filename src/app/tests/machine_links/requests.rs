@@ -67,6 +67,16 @@ mod list {
     }
 
     #[test]
+    fn names_this_computer_by_its_setting() {
+        let mut rig = Rig::new(Vec::new(), There::Missing);
+        assert_eq!(rig.listed().here.name, "this computer");
+
+        rig.app.config.computer_name = "mac".into();
+
+        assert_eq!(rig.listed().here.name, "mac");
+    }
+
+    #[test]
     fn carries_each_link_s_state_and_why() {
         let mut rig = Rig::new(vec![machine("vps", "vps.lan")], There::Missing);
         rig.until("the link reports", |app| app.machines.held()[0].status.state == State::Unreachable);

@@ -9,7 +9,8 @@ use super::{Action, Row, Settings};
 const FOLDER_WIDTH: usize = 24;
 const HINT: &str = "enter edits a machine · × removes it, and its server keeps running there";
 const SHOWN_HINT: &str = "enter edits a machine · ✓ hides it here · × removes it; its server keeps running there";
-const HERE_HINT: &str = "this computer runs the server you are using; it links to each machine below";
+const HERE_HINT: &str =
+    "this computer runs the server you are using; enter names it, as the agents section tags its agents";
 const HIDDEN_HINT: &str =
     "hidden: nothing is linked and its server keeps running there; its toggle shows it here again";
 const UPDATE_NOTE: &str = "installs this version there with cornercase update; nothing restarts";
@@ -100,7 +101,8 @@ impl Settings {
         match row {
             Row::Here => {
                 let name = self.on.as_deref().unwrap_or(machines::HERE);
-                (format!("  {HERE_ICON} {name}"), String::new(), self.here_note(), false)
+                let own = machines::own_name(&self.config.computer_name, self.host_name.clone()).unwrap_or_default();
+                (format!("  {HERE_ICON} {name}"), own, self.here_note(), false)
             }
             Row::Machine(at) => self.machine_text(*at),
             Row::UpdateMachine(at) => {
@@ -174,6 +176,7 @@ impl Settings {
 
     pub(super) fn activate_machine(&mut self, row: &Row) -> Action {
         match row {
+            Row::Here => self.start_edit(row.clone(), self.config.computer_name.clone()),
             Row::DefaultMemory => self.start_edit(row.clone(), self.config.default_memory.clone()),
             Row::Machine(at) => Action::EditMachine(*at),
             Row::UpdateMachine(at) => Action::UpdateMachine(*at),
@@ -201,7 +204,7 @@ impl Settings {
             }
             Some(Row::Here) => match &self.on {
                 Some(on) => format!(
-                    "{on} runs the server this window is on: these are its machines; the machine button lists your computer's"
+                    "{on} runs the server this window is on, and enter names it: these are its machines; the machine button lists your computer's"
                 ),
                 None => HERE_HINT.into(),
             },

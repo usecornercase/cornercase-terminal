@@ -44,6 +44,7 @@ mod file {
 
     fn interface_keys() -> Config {
         Config {
+            computer_name: "mac".into(),
             icon_bar: true,
             icons: "on".into(),
             agents_section: true,

@@ -122,6 +122,7 @@ impl App {
         settings.accounts = self.accounts_listed();
         settings.machines = self.machine_infos();
         settings.on = self.window_on();
+        settings.host_name = (self.machines.host_name)();
         settings.shells = self.shells_here();
         settings.now = SystemTime::now();
         settings

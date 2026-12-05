@@ -66,6 +66,11 @@ mod describing {
     }
 
     #[test]
+    fn naming_this_computer_is_a_feature() {
+        assert!(FEATURES.contains(&"computer-name"));
+    }
+
+    #[test]
     fn reading_a_conversation_is_a_feature() {
         assert!(FEATURES.contains(&"read-messages"));
     }

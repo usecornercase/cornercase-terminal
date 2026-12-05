@@ -38,6 +38,7 @@ fn agent(project: &str) -> AgentEntry {
         hidden: 0,
         attention: None,
         machine: None,
+        here: None,
     }
 }
 

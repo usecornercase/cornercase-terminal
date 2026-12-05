@@ -76,6 +76,7 @@ pub(crate) struct MachineList {
 #[serde(default)]
 pub(crate) struct ThisComputer {
     pub(crate) icon: String,
+    pub(crate) name: String,
     pub(crate) version: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) memory: Option<MemoryInfo>,
