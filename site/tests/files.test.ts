@@ -328,3 +328,41 @@ test('finding a match on a later row shows that row', () => {
   assert.ok(viewer);
   app.destroy();
 });
+
+for (const columns of [140, 80]) {
+  test(`the switch says which search runs and names searches file names at ${columns} columns`, () => {
+    const app = demo(columns);
+    app.closeFile();
+    app.render();
+    const place = () => app.files.place(app.workspace()?.id ?? -1);
+    const segment = (needle: string) => {
+      let found = null;
+      for (let n = 0; app.textAt(needle, n); n++) found = app.textAt(needle, n);
+      assert.ok(found, needle);
+      return found;
+    };
+    const press = (needle: string) => {
+      const at = segment(needle);
+      app.pointerDown(at.x + 1, at.y, 0);
+      app.pointerUp();
+      app.render();
+    };
+    const lit = (needle: string) => {
+      const at = segment(needle);
+      return [0, 1, 2, 3].map((k) => app.render().grid.at(at.x + k, at.y)?.bg === 6);
+    };
+    assert.ok(app.textAt('text in the files'));
+    assert.deepEqual([lit(' text '), lit(' names ')], [[true, true, true, true], [false, false, false, false]]);
+    press(' names ');
+    for (const c of 'retadd') app.key({ key: c } as never);
+    app.render();
+    assert.equal(place().mode, 'name');
+    assert.ok(app.textAt('src/returns/address.rs'));
+    assert.deepEqual([lit(' text '), lit(' names ')], [[false, false, false, false], [true, true, true, true]]);
+    press(' text ');
+    assert.equal(place().mode, 'text');
+    assert.equal(place().query, 'retadd');
+    assert.deepEqual([lit(' text '), lit(' names ')], [[true, true, true, true], [false, false, false, false]]);
+    app.destroy();
+  });
+}

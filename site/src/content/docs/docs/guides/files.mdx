@@ -232,11 +232,11 @@ The bar at the top of the panel searches the whole workspace, skipping what git 
 
 By default it searches the **text** of the files: each line that holds what you typed, grouped by file, with what matched highlighted. Case is ignored unless you type an uppercase letter. Binary files are skipped, and the search stops at the first 1,000 matches. Opening a match opens the file at that line, selected, with the [find field](#find-in-the-file) already holding your search, so `↓` goes on to the next match in that file.
 
-Click **`▤`** at the right of the bar to search file **names** instead, and again to go back to the text. Type the letters of a path in order: `retadd` finds `src/returns/address.rs`. The best 200 files show, best first, with the letters that matched in cyan; between two equally good matches the shorter file name wins, so `workspace-session` puts `workspace-session.ts` before `workspace-session-handler.ts`.
+The switch at the right of the bar says which search runs, **text** or **names**, the one in use lit. Click **names** to search file **names** instead, and **text** to go back to the text. Type the letters of a path in order: `retadd` finds `src/returns/address.rs`. The best 200 files show, best first, with the letters that matched in cyan; between two equally good matches the shorter file name wins, so `workspace-session` puts `workspace-session.ts` before `workspace-session-handler.ts`.
 
 <Screen
   name="files-names"
-  alt="The search bar in file name mode, with the ▤ button lit and retadd typed: 1 file, src/returns/address.rs, with r, e, t, a, d, d highlighted"
+  alt="The search bar in file name mode, with names lit in the switch and retadd typed: 1 file, src/returns/address.rs, with r, e, t, a, d, d highlighted"
   crop={[95, 0, 45, 5]}
 />
 
