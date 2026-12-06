@@ -19,7 +19,7 @@ src/text.rs       truncation, displayed paths, folder names, breadcrumbs, one-li
 src/time.rs       timestamps, calendar dates and ages
 src/version.rs    the binary version, version comparison and build id
 
-src/accounts/     agents' login folders (links.rs: the settings they share) and a pane's Accounts from a profile, transfer.rs (adding a conversation's files to another account's folder)
+src/accounts/     agents' login folders (links.rs: the settings they share) and a pane's Accounts from a profile, transfer.rs (adding a conversation's files to another account's folder), remove.rs (setting an account's folder aside, deleting it, putting it back, #988); app/control/accounts/in_use.rs lists who uses an account, which `account-remove` refuses on
 src/agents.rs     launch catalogue, shared modes and arguments, which agent takes an issue, detection, trust prompt, AgentState for resuming a pane
                   agents/known.rs Known, the supported identities and exhaustive dispatch to each agent folder
                   agents/activity.rs shared activity and status, done-but-unseen, pending marks, notifications, rollups; agents/launch.rs starting an agent in a new tab (pure state machine)

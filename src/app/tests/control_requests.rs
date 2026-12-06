@@ -638,6 +638,7 @@ fn reacted(message: i64) -> impl Fn(&Order) -> bool {
 #[cfg(unix)]
 mod account_home;
 mod account_login;
+mod account_remove;
 mod accounts;
 mod agent_models;
 mod agents;

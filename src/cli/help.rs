@@ -899,8 +899,9 @@ instructions, skills); `account list` names the ones that stopped being links. `
 --login` opens a tab that logs the new account in; when a login expires (`account list --check`
 says signed out), `account login AGENT ACCOUNT`, or --system for the agent's own login, opens that
 tab again. Gemini CLI has no login command: start it in a tab of that account and sign in from its
-first screen. Removing an account deletes its folder, never the system's keychain, and an agent
-that used it goes back to its own login.
+first screen. Removing an account deletes its folder, never the system's keychain; it is refused
+while an open pane, a workspace's closed agents, a queue entry, a bot, a profile, the recap or the
+default uses it, and the refusal names them.
 
 account restart takes --boot BOOT, the `boot` of the `status --json` its pane ids come from: a
 server that restarted since refuses, nothing restarts, and it exits with 4.

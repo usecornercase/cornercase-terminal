@@ -42,6 +42,13 @@ impl Asking {
         self.source
     }
 
+    pub(super) fn accounts(&self) -> &Accounts {
+        match &self.then {
+            AfterIssue::Flow { starting, .. } => &starting.accounts,
+            AfterIssue::Start(_, accounts) => accounts,
+        }
+    }
+
     pub(super) fn flow(&self) -> Option<&crate::flows::Flow> {
         match &self.then {
             AfterIssue::Flow { starting, .. } => Some(&starting.flow),
