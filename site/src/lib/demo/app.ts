@@ -19,7 +19,7 @@ import { RecapPanel, type Choice as RecapChoice, type Place as RecapPlace } from
 import { type PanelHit, type PanelHistory, type PanelMember, type PanelStep, type PanelView, fileAge, scrolled as flowScrolled } from './flowpanel';
 import { ORCHESTRATOR, RUN_DIR, type Run, bringBack, exited, exitedPanes } from './flowrun';
 import { type FindState, findAll, firstFrom, nearest, start as hitStart } from './find';
-import { type FileAction, FilesPanel, size as fileSize, type FilesPlace, type PathLink, absolutePath, compare, coveredLines, fileLines, fileMax, foundRows, lineEdge, lineNear, linkAt, resolveLink, reveal, scrolledTop, selectable, selectedText, stretchNear, topSpot, typing, viewFile, wanted, workspaceFiles } from './files';
+import { type FileAction, FilesPanel, size as fileSize, type FilesMode, type FilesPlace, type PathLink, absolutePath, compare, coveredLines, fileLines, fileMax, foundRows, lineEdge, lineNear, linkAt, resolveLink, reveal, scrolledTop, selectable, selectedText, stretchNear, topSpot, typing, viewFile, wanted, workspaceFiles } from './files';
 import {
   type Border,
   GROUP_STYLES,
@@ -2401,10 +2401,14 @@ export class App {
     this.dirty();
   }
 
-  toggleFilesMode(): void {
+  setFilesMode(mode: FilesMode): void {
     const place = this.filesPlace();
     if (!place) return;
-    place.mode = place.mode === 'name' ? 'text' : 'name';
+    if (place.mode === mode) {
+      this.focusFilesBar();
+      return;
+    }
+    place.mode = mode;
     this.editFilesQuery(place.query);
   }
 

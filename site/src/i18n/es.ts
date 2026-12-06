@@ -277,7 +277,7 @@ export const demo: Demo = {
     removed: (branch) => `Espacio de trabajo eliminado. No te preocupes, la rama ${branch} sigue ahí.`,
     changes: 'Todo lo que cambió este espacio de trabajo, justo al lado de su agente. Pon el cursor sobre un hunk para abrirlo, copiarlo o devolverlo.',
     todo: 'Tu lista de TODO, junto a las shells de las que trata. Haz clic en una línea para editarla, en ○ para marcarla.',
-    files: 'Todos los archivos del espacio de trabajo con los colores de tu terminal, y las marcas de git en el árbol y junto a cada línea. Escribe para buscar en el texto, ▤ para buscar nombres.',
+    files: 'Todos los archivos del espacio de trabajo con los colores de tu terminal, y las marcas de git en el árbol y junto a cada línea. Escribe para buscar: el interruptor a la derecha de la barra dice si busca en el texto o en los nombres de archivo, y un clic en `names` encuentra un archivo por su nombre.',
     image: 'Una imagen se ve tal cual, dibujada por tu terminal. Ask agent le pasa su ruta al agente.',
     link: 'Una ruta impresa en un panel es un enlace: se abre aquí, en su línea.',
     group: 'Ponle nombre al grupo. Clic derecho en un proyecto o en su ⋯ para meterlo dentro.',

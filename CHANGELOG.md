@@ -2,6 +2,10 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.19
+
+- **The files search says what it searches.** The lone icon at the right of the files panel's search bar is now a switch, ` text ` ` names `, with the search in use lit, also while you type. Click **names** to find a file by its name, and **text** to search inside the files again.
+
 ## 0.14.18
 
 - **A merged flow run closes even when an agent is still at work.** A run started with `--close-when-merged` used to close its agents only once none of them had worked for 3 minutes. So an orchestrator still waiting on the checks of a pull request that had already merged kept its team open, and with `--free-builds` its build folders too, for as long as it waited. Now, 10 minutes after cornercase sees the merge (a pull request it saw open first), the team closes anyway, as `agents close --force` does, and typing in one of its agents starts those 10 minutes over. The toast and the `flow-merged` message say how many turns were cut (`5 agents closed, 1 turn cut`), and reopening the agents tells the orchestrator which. A shell you opened in the team's tabs, someone typing in one of its agents, or an agent of your own that is at work or cannot resume still keeps it open.

@@ -256,7 +256,7 @@ mod searching {
 
     fn indexed(panel: &mut Panel, mode: Mode, query: &str) {
         if mode == Mode::Name {
-            panel.toggle_mode(1);
+            panel.set_mode(1, Mode::Name);
         }
         panel.query_mut(1).text = query.into();
         let (generation, _) = panel.index_request(1, Path::new("/repo"), Instant::now()).expect("indexing");
@@ -281,13 +281,24 @@ mod searching {
     }
 
     #[test]
-    fn the_file_icon_switches_to_names_and_keeps_the_query() {
+    fn the_switch_sets_the_mode_and_keeps_the_query() {
         let mut panel = Panel::default();
         panel.query_mut(1).text = "main".into();
-        panel.toggle_mode(1);
+        panel.set_mode(1, Mode::Name);
         assert_eq!((panel.mode(1), panel.searched(1), panel.typing(1)), (Mode::Name, Some("main"), true));
-        panel.toggle_mode(1);
-        assert_eq!(panel.mode(1), Mode::Text);
+        panel.set_mode(1, Mode::Text);
+        assert_eq!((panel.mode(1), panel.searched(1)), (Mode::Text, Some("main")));
+    }
+
+    #[test]
+    fn the_switch_on_the_mode_in_use_only_takes_the_keys() {
+        let mut panel = Panel::default();
+        panel.set_mode(1, Mode::Name);
+        let query = panel.query_mut(1);
+        (query.text, query.selected, query.scroll, query.focused) = ("main".into(), 3, 2, false);
+        panel.set_mode(1, Mode::Name);
+        let query = panel.query(1).expect("a query");
+        assert_eq!((query.text.as_str(), query.selected, query.scroll, query.focused), ("main", 3, 2, true));
     }
 
     #[test]

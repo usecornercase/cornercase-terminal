@@ -404,7 +404,8 @@ impl App {
         }
         match panel::hit(panel_area, &view, pos) {
             Some(Hit::Close) => self.show_side(None),
-            Some(Hit::Mode) => self.files_state_mut().toggle_mode(workspace),
+            Some(Hit::Mode(mode)) if mode == self.files_state().mode(workspace) => self.focus_files_query(workspace),
+            Some(Hit::Mode(mode)) => self.files_state_mut().set_mode(workspace, mode),
             Some(Hit::Field) => self.focus_files_query(workspace),
             Some(Hit::Clear) => self.edit_query(workspace, String::clear),
             Some(Hit::Found(i)) => self.open_found(workspace, &view, i),

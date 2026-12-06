@@ -261,10 +261,13 @@ impl Panel {
         self.places.get(&workspace).map_or_else(Mode::default, |p| p.mode)
     }
 
-    pub(crate) fn toggle_mode(&mut self, workspace: u64) {
+    pub(crate) fn set_mode(&mut self, workspace: u64, mode: Mode) {
         let place = self.places.entry(workspace).or_default();
-        place.mode = if place.mode == Mode::Name { Mode::Text } else { Mode::Name };
-        place.query = Query { text: std::mem::take(&mut place.query.text), focused: true, ..Query::default() };
+        if place.mode != mode {
+            place.mode = mode;
+            place.query = Query { text: std::mem::take(&mut place.query.text), ..Query::default() };
+        }
+        place.query.focused = true;
     }
 
     pub(crate) fn search(&mut self, workspace: u64, mode: Mode) {

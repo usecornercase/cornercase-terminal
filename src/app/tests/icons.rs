@@ -8,7 +8,7 @@ use crate::graphics::Support;
 
 const FOLDER: &str = "\u{e5ff}";
 const FILE: &str = "\u{e66a}";
-const FILES_BUTTON: &str = "\u{ea7b}";
+const SEARCH_GLYPH: &str = "\u{ea6d}";
 
 fn with_tree(icons: &str, icon_bar: bool) -> (TempDir, App, Receiver<AppEvent>) {
     let repo = git_repo(&[("README.md", "# shop\n"), ("src/main.rs", "fn main() {}\n")]);
@@ -67,6 +67,8 @@ fn the_setting_decides(#[case] icons: &str, #[case] icon_bar: bool, #[case] nerd
 #[test]
 fn the_icon_bar_turns_the_panel_glyphs_on_under_auto() {
     let (_repo, mut app, _rx) = with_tree("auto", true);
-    let seen = drawn(&mut app, false);
-    assert_eq!((seen.contains(FILE), seen.contains(FILES_BUTTON)), (true, true));
+    let (buffer, _) = render_frame(&mut app, AREA, &sight(false));
+    let bar = ui::files::field(app.layout(AREA).shown(app.screen.nav).changes);
+    let glyph = buffer[(bar.x + 1, bar.y)].symbol().to_string();
+    assert_eq!((text(&buffer).contains(FILE), glyph.as_str()), (true, SEARCH_GLYPH));
 }
