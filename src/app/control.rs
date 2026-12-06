@@ -51,6 +51,7 @@ use ratatui::layout::Rect;
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::accounts::Accounts;
 use crate::agents;
 use crate::agents::launch::Launch;
 use crate::app::App;
@@ -179,6 +180,15 @@ impl Requests {
         self.pending.iter().filter_map(|pending| match &pending.stage {
             Stage::Run(_, starting) => Some(&starting.flow),
             Stage::Issue(asking) => asking.flow(),
+            _ => None,
+        })
+    }
+
+    pub(in crate::app) fn starting_accounts(&self) -> impl Iterator<Item = &Accounts> {
+        self.pending.iter().filter_map(|pending| match &pending.stage {
+            Stage::Run(_, starting) => Some(&starting.accounts),
+            Stage::Worktree(then) => Some(then.accounts()),
+            Stage::Issue(asking) => Some(asking.accounts()),
             _ => None,
         })
     }

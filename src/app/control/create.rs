@@ -65,6 +65,12 @@ pub(super) struct Then {
     started: Started,
 }
 
+impl Then {
+    pub(super) fn accounts(&self) -> &Accounts {
+        &self.accounts
+    }
+}
+
 const PLACED_UNWAITED: &str = "`placed` answers once the tab is open, so it takes no `wait` or `timeout`";
 
 const NO_AGENT: &str = "say which agent to start, such as `cornercase start claude`: settings → agents is on auto \

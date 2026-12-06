@@ -84,6 +84,7 @@ impl App {
             self.panes_on(kind, name),
             self.closed_on(kind, name),
             self.queued_on(kind, name),
+            self.starts_on(kind, name),
             self.bots_on(kind, name),
             self.profiles_on(kind, name),
             self.recap_on(kind, name),
@@ -151,7 +152,7 @@ impl App {
     }
 
     fn queued_on(&self, kind: Known, name: &str) -> Option<Use> {
-        let entries: Vec<(u64, &str)> = self
+        let entries: Vec<(u64, &str, bool)> = self
             .panels
             .queued
             .queue()
@@ -160,17 +161,26 @@ impl App {
             .filter(|entry| matches!(entry.state, State::Pending | State::Starting))
             .filter(|entry| entry.task.machine.as_deref().is_none_or(is_auto))
             .filter(|entry| entry.task.accounts.get(kind.name()).is_some_and(|used| used == name))
-            .map(|entry| (entry.id, entry.task.label.as_str()))
+            .map(|entry| (entry.id, entry.task.label.as_str(), entry.state == State::Starting))
             .collect();
         let items: Vec<Item> =
-            entries.iter().map(|(id, label)| item(format!("{id} ({label})"), id.to_string())).collect();
+            entries.iter().map(|(id, label, _)| item(format!("{id} ({label})"), id.to_string())).collect();
         let words = Words {
             one: ["queue entry ", " starts on it"],
             many: ["queue entries ", " start on it"],
             short: ["queue entry ", "queue entries "],
         };
-        let first = entries.first().map_or(0, |(id, _)| *id);
-        used(&items, &words, format!("remove the queue entries (`cornercase queue remove {first}`)"))
+        used(&items, &words, queue_fix(&entries))
+    }
+
+    fn starts_on(&self, kind: Known, name: &str) -> Option<Use> {
+        let held = self.clients.requests.starting_accounts().any(|accounts| accounts.name(kind) == Some(name));
+        held.then(|| Use {
+            clause: "an agent is still starting with it".to_string(),
+            short: "a start in progress".to_string(),
+            fix: "wait for the start to finish (a few seconds), then move its panes to another account or close them"
+                .to_string(),
+        })
     }
 
     fn bots_on(&self, kind: Known, name: &str) -> Option<Use> {
@@ -186,7 +196,8 @@ impl App {
         let words =
             Words { one: ["bot ", " answers on it"], many: ["bots ", " answer on it"], short: ["bot ", "bots "] };
         let first = bots.first().map_or("", |(id, _)| *id);
-        used(&items, &words, format!("give the bots another account (`cornercase bot edit {first} --account OTHER`)"))
+        let edit = format!("give the bots another account (`cornercase bot edit {first} --account OTHER`)");
+        used(&items, &words, format!("{edit}, and wait for the turns and routine runs already on it to end"))
     }
 
     fn profiles_on(&self, kind: Known, name: &str) -> Option<Use> {
@@ -224,10 +235,17 @@ impl App {
             .iter()
             .map(|choice| self.panels.recap.run(*choice))
             .any(|run| run.running && run.options.agent == kind.name() && run.options.account.as_deref() == Some(name));
+        let fix = match (configured, running) {
+            (true, true) => {
+                "pick another account for the recap in Settings › Recap and wait for the recap now running to end"
+            }
+            (true, false) => "pick another account for the recap in Settings › Recap",
+            _ => "wait for the recap now running to end",
+        };
         (configured || running).then(|| Use {
             clause: "the recap writes with it".to_string(),
             short: "the recap".to_string(),
-            fix: "pick another account for the recap in Settings › Recap".to_string(),
+            fix: fix.to_string(),
         })
     }
 
@@ -243,6 +261,21 @@ impl App {
             ),
         })
     }
+}
+
+fn queue_fix(entries: &[(u64, &str, bool)]) -> String {
+    let mut fixes = Vec::new();
+    if let Some((id, ..)) = entries.iter().find(|(.., starting)| !starting) {
+        fixes.push(format!("remove the queue entries (`cornercase queue remove {id}`)"));
+    }
+    if entries.iter().any(|(.., starting)| *starting) {
+        fixes.push(
+            "wait for the entries already starting to finish (`queue remove` refuses them), then move their panes to \
+             another account or close them"
+                .to_string(),
+        );
+    }
+    fixes.join("; ")
 }
 
 fn bot_on(live: &Live, name: &str) -> bool {

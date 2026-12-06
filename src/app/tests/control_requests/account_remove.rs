@@ -20,7 +20,10 @@ struct Removal {
 }
 
 fn removal() -> Removal {
-    let folder = TempDir::new();
+    removal_in(TempDir::new())
+}
+
+fn removal_in(folder: TempDir) -> Removal {
     let config = TempDir::new();
     let (app, rx) = app_in(folder.path(), config.path().join("config.json"));
     let mut s = Removal { app, rx, config, _folder: folder };
@@ -278,9 +281,42 @@ fn a_recap_running_on_it_holds_it_until_it_ends() {
     run.options.agent = "claude".into();
     run.options.account = Some("work".into());
     s.refused_untouched("the recap writes with it");
+    let message = s.remove().message;
+    assert!(message.ends_with("first wait for the recap now running to end."), "{message}");
 
     s.app.panels.recap.run_mut(crate::recap::Choice::Now).running = false;
 
     ok(&mut s.app, REMOVE, &json!({"provider": "claude", "name": "work"}));
     assert_eq!(s.listed(), ["home"]);
+}
+
+#[test]
+fn a_queue_entry_already_starting_is_told_to_wait_for_its_pane() {
+    let mut s = removal();
+    on_a_queue_entry(&mut s);
+    let id = s.app.panels.queued.queue().entries[0].id;
+    s.app.panels.queued.set_state(id, crate::queue::State::Starting);
+
+    let message = s.remove().message;
+
+    assert!(message.contains("wait for the entries already starting to finish"), "{message}");
+    assert!(!message.contains("queue remove ") || message.contains("(`queue remove` refuses them)"), "{message}");
+}
+
+#[test]
+fn an_agent_still_opening_its_worktree_holds_the_account_until_it_has_a_pane() {
+    let (repo, bin) = (git_repo(&[("README", "hi")]), TempDir::new());
+    let fake = bin.path().join("agent");
+    write_executable(&fake, "#!/bin/sh\nprintf 'ready> '\nread line\n");
+    let mut s = removal_in(repo);
+    let agent = fake.display().to_string();
+    s.app.change_config(|config| drop(config.agent_commands.insert("claude".into(), agent))).expect("a config change");
+    let args = json!({"agent": "claude", "prompt": "go", "worktree": "feat/x", "accounts": {"claude": "work"}});
+    request_json(&mut s.app, "start", &args);
+
+    s.refused_untouched("an agent is still starting with it");
+    let started = reply_later(&mut s.app, &s.rx).expect("the start");
+
+    assert!(started["pane"].is_u64(), "{started}");
+    s.refused_untouched("pane ");
 }

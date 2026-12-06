@@ -35,6 +35,11 @@ fn a_turn_still_running_on_the_account_keeps_it_after_the_bot_is_edited() {
 
     assert_eq!(refusal.code, "conflict");
     assert!(refusal.message.contains("bot `PRs` answers on it"), "{}", refusal.message);
+    assert!(
+        refusal.message.contains("wait for the turns and routine runs already on it to end"),
+        "{}",
+        refusal.message
+    );
     b.app.panels.bots.live[0].turn = None;
     ok(&mut b.app, "account-remove", &json!({"provider": "claude", "name": "work"}));
     assert!(!root.join("claude").join("work").exists());
