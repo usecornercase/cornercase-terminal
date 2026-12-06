@@ -2,11 +2,15 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
-## 0.14.19
+## 0.14.20
 
 - **An account in use is no longer removed.** Settings › Accounts, `cornercase account remove` and the `account-remove` request now refuse an account that an open pane, a workspace's closed agents, a queued agent, a bot, a profile, the recap or the default uses, and name them (``the claude account `work` is in use, so nothing was removed: panes 3 (shop › main) and 7 (shop › fix-login) use it; it is the default``), with the command that frees each one for that agent. In Settings › Accounts the message is shorter and red, and the cursor stays on the account. Before, agents running on the account kept writing while its folder was deleted: the removal failed halfway and left the account without its memory, settings, plugins and history, still listed and marked `(in use)`. A profile or the default that names an account is no longer cleared silently by its removal: change it first. A queued start meant for another machine does not hold this computer's account of the same name.
 - Removing an account sets its folder aside first and then deletes it; if the deletion fails, the folder goes back where it was and the error says so (the files deleted before the failure are gone, and if even putting it back fails, the folder stays under its `~removing-` name and the error says where).
 - **For programs**: `account-remove` answers `conflict` for an account in use, with the message above.
+
+## 0.14.19
+
+- **The files search says what it searches.** The lone icon at the right of the files panel's search bar is now a switch, ` text ` ` names `, with the search in use lit, also while you type. Click **names** to find a file by its name, and **text** to search inside the files again.
 
 ## 0.14.18
 

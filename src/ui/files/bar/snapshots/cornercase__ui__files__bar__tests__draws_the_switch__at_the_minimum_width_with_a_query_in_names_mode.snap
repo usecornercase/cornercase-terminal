@@ -1,0 +1,5 @@
+---
+source: src/ui/files/bar/tests.rs
+expression: at_minimum(&names())
+---
+  ⌕ main           ×  text  names
