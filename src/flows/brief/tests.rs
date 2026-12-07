@@ -5,8 +5,14 @@ use super::{
     where_it_stands, woken,
 };
 use crate::agents::Known;
+use crate::config::Config;
 use crate::flows::run::{Member, RoleWorktree};
 use crate::flows::{Back, End, Flow, ORCHESTRATOR, Role, builtin, role_branch};
+
+fn plain(members: &[Member]) -> Team<'_> {
+    static CONFIG: std::sync::LazyLock<Config> = std::sync::LazyLock::new(Config::default);
+    Team { members, trees: &[], config: &CONFIG }
+}
 
 fn members() -> Vec<Member> {
     [(ORCHESTRATOR, 12), ("coder", 14), ("reviewer", 15), ("security", 16), ("tester", 17)]
@@ -26,7 +32,7 @@ fn the_brief_holds_the_task_the_team_the_plan_and_the_end() {
     flow.roles[1].model = Some("gpt-5.5".into());
     flow.roles[1].effort = Some("high".into());
     flow.notes = "Do not change the public API.".into();
-    let text = brief(&flow, "Fix the login form\n", "fix-login", Team { members: &members(), trees: &[] }, None);
+    let text = brief(&flow, "Fix the login form\n", "fix-login", plain(&members()), None);
 
     assert_holds(
         &text,
@@ -65,7 +71,7 @@ fn the_brief_holds_the_task_the_team_the_plan_and_the_end() {
 #[test]
 fn the_brief_tells_how_to_watch_and_compact_the_team() {
     let flow = builtin::flows(&Known::ALL, Some(Known::Claude)).remove(0);
-    let text = brief(&flow, "x", "fix", Team { members: &members(), trees: &[] }, None);
+    let text = brief(&flow, "x", "fix", plain(&members()), None);
 
     assert_holds(
         &text,
@@ -85,7 +91,7 @@ fn the_brief_tells_how_to_watch_and_compact_the_team() {
 fn a_role_whose_agent_has_no_compact_command_gets_none() {
     let mut flow = builtin::flows(&Known::ALL, Some(Known::Claude)).remove(0);
     flow.roles[0].agent = "aider".into();
-    let text = brief(&flow, "x", "fix", Team { members: &members(), trees: &[] }, None);
+    let text = brief(&flow, "x", "fix", plain(&members()), None);
 
     let line = text.lines().find(|line| line.starts_with("- coder")).expect("the coder's line");
     assert!(!line.contains("compacts"), "{line}");
@@ -99,7 +105,7 @@ fn a_role_whose_agent_has_no_compact_command_gets_none() {
 fn each_agent_is_told_its_own_compact_command(#[case] agent: &str, #[case] said: &str) {
     let mut flow = builtin::flows(&Known::ALL, Some(Known::Claude)).remove(0);
     flow.roles[0].agent = agent.into();
-    let text = brief(&flow, "x", "fix", Team { members: &members(), trees: &[] }, None);
+    let text = brief(&flow, "x", "fix", plain(&members()), None);
 
     let line = text.lines().find(|line| line.starts_with("- coder")).expect("the coder's line");
     assert!(line.contains(said), "{line}");
@@ -108,7 +114,7 @@ fn each_agent_is_told_its_own_compact_command(#[case] agent: &str, #[case] said:
 #[test]
 fn an_answer_whose_record_cannot_be_found_is_read_from_the_screen() {
     let flow = builtin::flows(&Known::ALL, Some(Known::Claude)).remove(0);
-    let text = brief(&flow, "Fix the login form", "fix-login", Team { members: &members(), trees: &[] }, None);
+    let text = brief(&flow, "Fix the login form", "fix-login", plain(&members()), None);
     assert!(
         text.contains(
             "If it fails for an agent (its record cannot be found), read its screen with `cornercase read --pane N \
@@ -123,7 +129,7 @@ fn a_flow_that_leaves_the_commits_says_not_to_push() {
     let mut flow = builtin::flows(&[Known::Codex], None).remove(2);
     flow.end = End::Commits;
     flow.stages[1].back = Some(Back { to: 1, when: "findings".into(), at_most: 1 });
-    let text = brief(&flow, "x", "quick", Team { members: &members(), trees: &[] }, None);
+    let text = brief(&flow, "x", "quick", plain(&members()), None);
 
     assert!(
         text.contains(
@@ -138,7 +144,7 @@ fn a_flow_that_leaves_the_commits_says_not_to_push() {
 #[test]
 fn a_loop_runs_its_stage_and_every_stage_after_it_again() {
     let flow = builtin::flows(&Known::ALL, Some(Known::Claude)).remove(0);
-    let text = brief(&flow, "x", "b", Team { members: &members(), trees: &[] }, None);
+    let text = brief(&flow, "x", "b", plain(&members()), None);
 
     assert!(
         text.contains(
@@ -155,7 +161,7 @@ fn a_loop_runs_its_stage_and_every_stage_after_it_again() {
 fn a_last_stage_without_a_loop_does_not_hold_the_final_action_for_a_clean_answer() {
     let mut flow = builtin::flows(&Known::ALL, Some(Known::Claude)).remove(0);
     flow.stages[2].back = None;
-    let text = brief(&flow, "x", "b", Team { members: &members(), trees: &[] }, None);
+    let text = brief(&flow, "x", "b", plain(&members()), None);
 
     assert!(text.contains("and each of them that has a loop answered clean or reached its limit"), "{text}");
     assert!(!text.contains("its last answer is clean"), "{text}");
@@ -166,10 +172,10 @@ fn the_final_action_waits_for_every_stage_after_the_last_change() {
     let mut flow = builtin::flows(&Known::ALL, Some(Known::Claude)).remove(0);
     let when = "At the end, once every stage after the last change has run on it, and each of them that has a loop \
                 answered clean or reached its limit (then list what is left): ";
-    let pull = brief(&flow, "x", "b", Team { members: &members(), trees: &[] }, None);
+    let pull = brief(&flow, "x", "b", plain(&members()), None);
     assert!(pull.contains(&format!("{when}push branch b")), "{pull}");
     flow.end = End::Commits;
-    let commits = brief(&flow, "x", "b", Team { members: &members(), trees: &[] }, None);
+    let commits = brief(&flow, "x", "b", plain(&members()), None);
     assert!(commits.contains(&format!("{when}leave the commits on branch b")), "{commits}");
 }
 
@@ -177,7 +183,7 @@ fn the_final_action_waits_for_every_stage_after_the_last_change() {
 fn three_roles_in_parallel_are_any_of_them() {
     let mut flow = builtin::flows(&Known::ALL, Some(Known::Claude)).remove(0);
     flow.stages[1].roles.push("tester".into());
-    let text = brief(&flow, "x", "b", Team { members: &members(), trees: &[] }, None);
+    let text = brief(&flow, "x", "b", plain(&members()), None);
 
     assert!(text.contains("2. reviewer, security and tester, in parallel. If any of them reports findings"));
     assert!(text.contains("go on even if any of them reports findings again"), "{text}");
@@ -187,17 +193,17 @@ fn three_roles_in_parallel_are_any_of_them() {
 fn a_member_is_told_whether_it_may_edit() {
     let coder = Role { name: "coder".into(), edits: true, prompt: "Write code.".into(), ..Role::default() };
     assert_eq!(
-        member(&coder, None, None),
+        member(&Config::default(), &coder, None, None),
         "Write code.\n\nYou are `coder` in this team, and you may edit files and commit in this worktree. Wait for \
          the orchestrator's first message before doing anything."
     );
     let empty = Role { name: "reviewer".into(), ..Role::default() };
     assert_eq!(
-        member(&empty, None, None),
+        member(&Config::default(), &empty, None, None),
         "You are `reviewer` in this team: do not edit the worktree's files and do not commit. Wait for the orchestrator's first \
          message before doing anything."
     );
-    assert!(!member(&coder, None, None).contains("task.md"));
+    assert!(!member(&Config::default(), &coder, None, None).contains("task.md"));
 }
 
 fn arena_trees() -> (Flow, Vec<RoleWorktree>) {
@@ -226,7 +232,8 @@ fn arena_members() -> Vec<Member> {
 #[test]
 fn the_team_line_of_a_role_with_its_own_worktree_names_its_folder_and_branch() {
     let (flow, trees) = arena_trees();
-    let text = brief(&flow, "x", "fix", Team { members: &arena_members(), trees: &trees }, None);
+    let text =
+        brief(&flow, "x", "fix", Team { members: &arena_members(), trees: &trees, config: &Config::default() }, None);
 
     assert!(
         text.contains(
@@ -245,13 +252,14 @@ fn the_team_line_of_a_role_with_its_own_worktree_names_its_folder_and_branch() {
 #[test]
 fn the_worktrees_section_tells_how_to_read_and_integrate_candidates() {
     let (flow, trees) = arena_trees();
-    let text = brief(&flow, "x", "fix", Team { members: &arena_members(), trees: &trees }, None);
+    let text =
+        brief(&flow, "x", "fix", Team { members: &arena_members(), trees: &trees, config: &Config::default() }, None);
 
     assert!(text.contains("## Worktrees"), "{text}");
     assert!(text.contains("`git log fix..B`, `git diff fix...B` and `git show B:path`"), "{text}");
     assert!(text.contains("ask a role that edits this worktree to `git merge B`"), "{text}");
     assert!(text.contains("Never check out a role's branch here"), "{text}");
-    let plain = brief(&sample_flow(), "x", "fix", Team { members: &members(), trees: &[] }, None);
+    let plain = brief(&sample_flow(), "x", "fix", plain(&members()), None);
     assert!(!plain.contains("## Worktrees"), "{plain}");
 }
 
@@ -262,7 +270,7 @@ fn sample_flow() -> Flow {
 #[test]
 fn a_member_with_its_own_worktree_is_told_its_branch() {
     let coder = Role { name: "coder A".into(), edits: true, ..Role::default() };
-    let told = member(&coder, Some("fix--coder-a"), None);
+    let told = member(&Config::default(), &coder, Some("fix--coder-a"), None);
     assert!(
         told.starts_with(
             "You are `coder A` in this team, and you may edit files and commit in this worktree, which is yours alone, on branch fix--coder-a: commit your work there"
@@ -271,7 +279,7 @@ fn a_member_with_its_own_worktree_is_told_its_branch() {
     );
     let reader = Role { name: "judge".into(), ..Role::default() };
     assert!(
-        member(&reader, Some("b"), None)
+        member(&Config::default(), &reader, Some("b"), None)
             .contains("do not edit the worktree's files and do not commit. This worktree is yours alone, on branch b.")
     );
 }
@@ -279,7 +287,7 @@ fn a_member_with_its_own_worktree_is_told_its_branch() {
 #[test]
 fn a_built_in_member_is_told_to_wait_once_and_last() {
     let flow = builtin::flows(&Known::ALL, Some(Known::Claude)).remove(0);
-    let text = member(&flow.roles[1], None, None);
+    let text = member(&Config::default(), &flow.roles[1], None, None);
 
     assert_eq!(text.matches("Wait for the orchestrator's first message").count(), 1, "{text}");
     assert!(
@@ -297,7 +305,7 @@ fn folder() -> &'static Path {
 #[test]
 fn the_brief_names_the_run_folder_and_says_where_it_writes() {
     let flow = builtin::flows(&Known::ALL, Some(Known::Claude)).remove(0);
-    let text = brief(&flow, "x", "b", Team { members: &members(), trees: &[] }, Some(folder()));
+    let text = brief(&flow, "x", "b", plain(&members()), Some(folder()));
 
     assert!(
         text.contains(&format!("## Files\n\nThe run has a folder for its files, {DIR} (also `$CORNERCASE_RUN_DIR`"))
@@ -327,7 +335,7 @@ fn the_brief_names_the_run_folder_and_says_where_it_writes() {
 #[test]
 fn without_a_folder_the_brief_has_no_files_section() {
     let flow = builtin::flows(&Known::ALL, Some(Known::Claude)).remove(0);
-    let text = brief(&flow, "x", "b", Team { members: &members(), trees: &[] }, None);
+    let text = brief(&flow, "x", "b", plain(&members()), None);
 
     assert!(!text.contains("## Files"), "{text}");
     assert!(!text.contains("task.md"), "{text}");
@@ -339,7 +347,7 @@ fn without_a_folder_the_brief_has_no_files_section() {
 #[test]
 fn a_member_with_a_folder_writes_a_file_per_answer_and_still_waits_last() {
     let coder = Role { name: "coder".into(), edits: true, prompt: "Write code.".into(), ..Role::default() };
-    let text = member(&coder, None, Some(folder()));
+    let text = member(&Config::default(), &coder, None, Some(folder()));
     let task = folder().join("task.md").display().to_string();
     assert_eq!(
         text,
@@ -355,7 +363,7 @@ fn a_member_with_a_folder_writes_a_file_per_answer_and_still_waits_last() {
         )
     );
     let reviewer = Role { name: "second reviewer".into(), ..Role::default() };
-    let text = member(&reviewer, None, Some(folder()));
+    let text = member(&Config::default(), &reviewer, None, Some(folder()));
     assert!(text.contains("do not edit the worktree's files and do not commit. The run's folder is"), "{text}");
     assert!(text.contains("`second-reviewer-1.md`, then `second-reviewer-2.md`"), "{text}");
     assert_eq!(text.matches("Wait for the orchestrator's first message").count(), 1, "{text}");
@@ -467,7 +475,7 @@ fn several_finished_roles_share_one_message() {
 #[test]
 fn the_plan_names_the_small_changes_that_run_every_later_stage_again() {
     let flow = builtin::flows(&Known::ALL, Some(Known::Claude)).remove(0);
-    let text = brief(&flow, "x", "fix", Team { members: &members(), trees: &[] }, None);
+    let text = brief(&flow, "x", "fix", plain(&members()), None);
 
     assert_holds(
         &text,
@@ -478,7 +486,7 @@ fn the_plan_names_the_small_changes_that_run_every_later_stage_again() {
 #[test]
 fn the_rules_say_what_to_do_with_a_failed_agent_and_a_skipped_stage() {
     let flow = builtin::flows(&Known::ALL, Some(Known::Claude)).remove(0);
-    let text = brief(&flow, "x", "fix", Team { members: &members(), trees: &[] }, None);
+    let text = brief(&flow, "x", "fix", plain(&members()), None);
 
     assert_holds(
         &text,
@@ -608,7 +616,7 @@ mod with_a_persona {
 
     #[test]
     fn a_member_reads_it_from_the_run_folder_before_its_first_work_and_still_waits_last() {
-        let text = member(&reviewer(), None, Some(folder()));
+        let text = member(&Config::default(), &reviewer(), None, Some(folder()));
 
         insta::assert_snapshot!(shown(&text));
         assert_eq!(text.matches("Wait for the orchestrator's first message").count(), 1, "{text}");
@@ -617,9 +625,9 @@ mod with_a_persona {
 
     #[test]
     fn a_member_without_a_folder_or_a_persona_is_told_nothing_of_it() {
-        assert!(!member(&reviewer(), None, None).contains("persona"));
+        assert!(!member(&Config::default(), &reviewer(), None, None).contains("persona"));
         let plain = Role { persona: None, ..reviewer() };
-        assert!(!member(&plain, None, Some(folder())).contains("persona"));
+        assert!(!member(&Config::default(), &plain, None, Some(folder())).contains("persona"));
     }
 
     #[test]
@@ -627,7 +635,8 @@ mod with_a_persona {
         let mut flow = builtin::flows(&Known::ALL, Some(Known::Claude)).remove(0);
         flow.roles[1].persona = Some("engineering-code-reviewer".into());
         flow.orchestrator.persona = Some("specialized-agents-orchestrator".into());
-        let team = Team { members: &members(), trees: &[] };
+        let members = members();
+        let team = plain(&members);
 
         let text = brief(&flow, "Fix the login form", "fix-login", team, Some(folder()));
 
@@ -648,14 +657,15 @@ mod with_a_persona {
         let mut flow = builtin::flows(&Known::ALL, Some(Known::Claude)).remove(0);
         flow.orchestrator.agent = "codex".into();
         flow.orchestrator.persona = Some("specialized-agents-orchestrator".into());
-        let team = Team { members: &members(), trees: &[] };
+        let members = members();
+        let team = plain(&members);
 
         let text = brief(&flow, "Fix the login form", "fix-login", team, Some(folder()));
 
         assert!(text.contains("Before your first step, read the persona `"), "{text}");
         assert!(text.contains("read it again if your context is compacted"), "{text}");
         let claude = Role { agent: "claude".into(), ..reviewer() };
-        let told = member(&claude, None, Some(folder()));
+        let told = member(&Config::default(), &claude, None, Some(folder()));
         assert!(told.contains("Your system prompt holds the persona `"), "{told}");
         assert!(!told.contains("compacted"), "{told}");
     }

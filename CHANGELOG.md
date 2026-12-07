@@ -6,7 +6,7 @@ Every pull request that changes the app adds a section here for its new version.
 
 - **A Claude Code role in a flow keeps its persona after a compaction.** Claude Code now starts with the persona as part of its system prompt (`--append-system-prompt-file`, on the run's copy), so it stays when its context is compacted, and also when the role resumes after a restart, a reopen or an account change. Its prompt no longer asks it to read the file and read it again after a compaction.
 - The other agents (Codex, Gemini CLI, opencode, Grok Build, Cursor CLI, GitHub Copilot CLI and Vibe CLI) have no flag that adds a file to their system prompt, so they keep reading the persona from the run's folder as before.
-- A Claude Code role whose own arguments already pass `--append-system-prompt-file` keeps its file and reads the persona from the run's folder instead, since Claude Code takes only one such file.
+- A Claude Code role whose arguments (its own, or the ones you set for every Claude Code launch) already pass `--append-system-prompt-file` keeps that file and reads the persona from the run's folder instead, since Claude Code takes only one such file.
 
 ## 0.14.20
 

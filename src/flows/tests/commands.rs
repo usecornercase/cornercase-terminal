@@ -147,7 +147,7 @@ fn a_persona_is_the_system_prompt_only_where_the_agent_takes_one_from_a_file(
         assert!(given.is_none_or(|rest| rest.contains("engineering-code-reviewer.md")), "{line}");
         assert_eq!(line.contains("system-prompt"), native, "{line}");
     }
-    assert_eq!(role.persona_flag().is_some(), native);
+    assert_eq!(role.persona_flag(&Config::default()).is_some(), native);
     let without = Role { persona: None, ..role };
     assert!(!command(&Config::default(), &without, Some(dir)).expect("a known agent").contains("system-prompt"));
 }
@@ -161,7 +161,19 @@ fn a_role_that_appends_its_own_file_reads_the_persona_instead(#[case] own: &[&st
     let line = command(&Config::default(), &role, Some(std::path::Path::new("r"))).expect("a known agent");
     assert_eq!(line.matches("--append-system-prompt-file").count(), 1, "{line}");
     assert!(line.contains("mine.md") && !line.contains("reviewer.md"), "{line}");
-    assert_eq!(role.persona_flag(), None);
+    assert_eq!(role.persona_flag(&Config::default()), None);
+}
+
+#[test]
+fn an_agent_that_appends_its_own_file_for_every_launch_reads_the_persona_instead() {
+    let mut config = Config::default();
+    config.agent_args.insert("claude".into(), vec!["--append-system-prompt-file".into(), "mine.md".into()]);
+    let role = Role { agent: "claude".into(), persona: Some("reviewer".into()), ..Role::default() };
+    let dir = std::path::Path::new("r");
+    let line = command(&config, &role, Some(dir)).expect("a known agent");
+    assert_eq!(line.matches("--append-system-prompt-file").count(), 1, "{line}");
+    assert!(!line.contains("reviewer.md"), "{line}");
+    assert!(crate::flows::brief::member(&config, &role, None, Some(dir)).contains("read it again"));
 }
 
 #[test]
