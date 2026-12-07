@@ -2,6 +2,15 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.21
+
+- **Personas go with your flows to your machines.** `flow sync` (and **sync** / **sync all** in Settings → Flows) now sends the personas a flow follows along with it, so the flow no longer lands on the machine unable to run. A persona the machine lacks is imported there first; one it already has with the same text is left alone; and one it has under the same id with a different text is **never replaced**: the result names it, and the flow follows the machine's copy until you replace it there with `persona import --replace`.
+- `flow run --machine` does the same for the flow it starts there: the personas that flow follows and the machine lacks are sent first, and the command says what it sent or kept.
+- A machine on a cornercase without personas still gets your flows, as before, and the result says the personas were not sent.
+- **Search the persona catalogue.** On the Personas page's import, type to filter the list by name, description, id or division; Esc clears the filter. Checking a division while filtered checks only the personas shown.
+- **Division icons and colours.** The catalogue shows each division in the colour its `divisions.json` gives, and, when the window draws Nerd Font icons, with its icon (agency-agents' divisions all have one).
+- **For programs**: the `flow-sync` answer and a relayed `flow-run` answer carry `personas` (`sent`, `same`, `differ`, `failed`, `error`) when a flow follows some, and `persona import --catalogue --json` gives each division its `color`.
+
 ## 0.14.20
 
 - **An account in use is no longer removed.** Settings › Accounts, `cornercase account remove` and the `account-remove` request now refuse an account that an open pane, a workspace's closed agents, a queued agent, a bot, a profile, the recap or the default uses, and name them (``the claude account `work` is in use, so nothing was removed: panes 3 (shop › main) and 7 (shop › fix-login) use it; it is the default``), with the command that frees each one for that agent. In Settings › Accounts the message is shorter and red, and the cursor stays on the account. Before, agents running on the account kept writing while its folder was deleted: the removal failed halfway and left the account without its memory, settings, plugins and history, still listed and marked `(in use)`. A profile or the default that names an account is no longer cleared silently by its removal: change it first. A queued start meant for another machine does not hold this computer's account of the same name.
