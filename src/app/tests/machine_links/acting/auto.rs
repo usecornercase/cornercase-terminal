@@ -348,7 +348,10 @@ mod a_named_machine {
 
         assert_eq!(code, "no-room");
         assert!(message.starts_with("vps has 0 KB free and the flow needs 5 GB"), "{message}");
-        assert_eq!(auto.commands(), ["machines", "flow-run", "flow-run", "flow-run"]);
+        assert_eq!(
+            auto.commands(),
+            ["machines", "flow-list", "flow-run", "flow-list", "flow-run", "flow-list", "flow-run"]
+        );
     }
 
     #[test]
@@ -361,7 +364,7 @@ mod a_named_machine {
         let sent = auto.relayed("flow-run");
         assert_eq!(sent.len(), 1);
         assert!(sent[0]["args"].get("ignore_memory").is_none(), "{}", sent[0]);
-        assert_eq!(auto.commands(), ["flow-run"]);
+        assert_eq!(auto.commands(), ["flow-list", "flow-run"]);
     }
 
     #[test]
@@ -386,7 +389,7 @@ mod a_named_machine {
 
         let warning = answer["warning"].as_str().unwrap_or_default();
         assert!(warning.contains("room was not checked"), "{answer}");
-        assert_eq!(auto.commands(), ["machines", "flow-run"]);
+        assert_eq!(auto.commands(), ["machines", "flow-list", "flow-run"]);
     }
 
     #[test]
@@ -401,7 +404,7 @@ mod a_named_machine {
         let (code, _) = run(&mut auto, &five()).expect_err("no room for a third");
 
         assert_eq!(code, "no-room");
-        assert_eq!(auto.commands(), ["machines", "flow-run", "machines", "flow-run"]);
+        assert_eq!(auto.commands(), ["machines", "flow-list", "flow-run", "machines", "flow-list", "flow-run"]);
     }
 
     #[test]
