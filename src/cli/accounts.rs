@@ -147,11 +147,8 @@ fn confirmed_removal(remove: &AccountRemoveArgs, path: &str) -> Result<bool> {
     if !io::stdin().is_terminal() {
         return Err(Error::Control("no terminal to ask in; pass --yes to remove it".into()));
     }
-    let question = format!(
-        "Remove the {} account {} and delete {path}, with its login? Profiles that use it go back to the system's \
-         login. [y/N] ",
-        remove.provider, remove.name
-    );
+    let question =
+        format!("Remove the {} account {} and delete {path}, with its login? [y/N] ", remove.provider, remove.name);
     Ok(confirm(&question))
 }
 

@@ -23,6 +23,7 @@ fn agent(status: Status, agent: &str, project: &str, workspace: Option<&str>, de
         hidden: 0,
         attention: None,
         machine: None,
+        here: None,
     }
 }
 
@@ -758,6 +759,54 @@ fn a_machine_row_has_no_close_button_in_compact_mode() {
     let v = View { nav: Some(Nav::Agents), ..shown(Sidebar::ProjectsOnTop, machine_rows()) };
     let t = render_sized(&v, SMALL.width, SMALL.height);
     assert_eq!(close_symbol(&t, agent_close(row, a.pitch)).0, " ");
+}
+
+fn mac() -> MachineTag {
+    MachineTag { icon: "▭".into(), name: "mac".into(), dim: false, seen: None }
+}
+
+fn here(entry: AgentEntry) -> AgentEntry {
+    AgentEntry { here: Some(mac()), ..entry }
+}
+
+#[test]
+fn renders_this_computer_s_agents_beside_a_machine_s() {
+    let mut rows = machine_family(&vps(false, None));
+    rows[0] = here(rows[0].clone());
+    let v = spinning(roomy(Widths::default().projects, rows));
+    insta::assert_snapshot!(render_sized(&v, W, ROOMY).backend());
+}
+
+#[rstest]
+#[case::whole(40, "◐ web-shop › fix/empty-address  ▭ mac")]
+#[case::workspace_dropped(22, "◐ web-shop    ▭ mac")]
+#[case::label_cut(14, "◐ web… ▭ m…")]
+fn this_computer_s_tag_drops_like_a_machine_s(#[case] width: u16, #[case] expected: &str) {
+    let entry = agent(Status::Working, "claude", "web-shop", Some("fix/empty-address"), Details::default());
+    assert_eq!(first_line(width, &here(entry)), expected);
+}
+
+#[test]
+fn this_computer_s_collapsed_row_drops_its_count_before_its_tag() {
+    let parent = agent(Status::Idle, "claude", "web-shop", Some("fix/empty-address"), Details::default());
+    let entry = here(folding(parent, true, 4, Some(Status::Waiting)));
+    assert_eq!(first_line(36, &entry), "▸○ web-shop › fix/empt… ! +4 ▭ mac");
+    assert_eq!(first_line(17, &entry), "▸○ web… ! ▭ mac");
+    assert_eq!(first_line(12, &entry), "▸○ web-… !");
+}
+
+#[test]
+fn this_computer_s_tag_keeps_the_close_button_and_the_colours() {
+    let a = with_agents(Sidebar::ProjectsOnTop);
+    let row = agent_row(a.agents_list, a.pitch, 3, 0, 0);
+    let close = agent_close(row, a.pitch);
+    let rows: Vec<AgentEntry> = entries().into_iter().map(here).collect();
+    let on = View { hover: Some(Position::new(row.x + 4, row.y)), ..shown(Sidebar::ProjectsOnTop, rows) };
+    let t = render_sized(&on, W, TALL.height);
+    assert_eq!(close_symbol(&t, close).0, "×");
+    assert!(row_text(&t, row).contains("▭ mac"), "{}", row_text(&t, row));
+    let dimmed = (0..row.width).any(|x| t.backend().buffer()[(row.x + x, row.y)].modifier.contains(Modifier::DIM));
+    assert!(!dimmed);
 }
 
 #[rstest]

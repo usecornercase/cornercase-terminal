@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use super::*;
+use crate::accounts;
 use crate::agents::Known;
 use crate::control::AccountsInfo;
 
@@ -175,37 +176,17 @@ fn logging_in_again_types_the_agent_s_login_with_that_account_or_its_own() {
 }
 
 #[test]
-fn removing_an_account_takes_it_out_of_every_profile() {
+fn removing_an_account_a_profile_names_is_refused() {
     let mut s = setup();
     s.add("claude", "work");
-    s.add("codex", "work");
-    s.profile("Work", &json!({"claude": "work", "codex": "work"}));
+    s.profile("Work", &json!({"claude": "work"}));
 
-    let left = s.info("account-remove", &json!({"provider": "claude", "name": "work"}));
+    let refusal = refused(&mut s.app, "account-remove", &json!({"provider": "claude", "name": "work"}));
 
-    assert!(!s.root().join("claude").join("work").exists());
-    assert_eq!(names(&left, "claude"), Vec::<String>::new());
-    assert_eq!(chosen(&left, "Work"), BTreeMap::from([("codex".into(), "work".into())]));
-    assert_eq!(s.saved()["profiles"]["Work"], json!({"codex": "work"}));
-    assert_eq!(refused(&mut s.app, "account-remove", &json!({"provider": "claude", "name": "work"})).code, "not-found");
-}
-
-#[test]
-fn removing_an_account_forgets_its_label_and_its_selection() {
-    let mut s = setup();
-    s.add("claude", "work");
-    s.add("claude", "home");
-    s.app
-        .change_config(|config| {
-            config.active_accounts.insert("claude".into(), "work".into());
-            config.account_names.insert("claude".into(), BTreeMap::from([("work".into(), "Work".into())]));
-        })
-        .expect("a config change");
-
-    s.info("account-remove", &json!({"provider": "claude", "name": "work"}));
-
-    assert!(s.app.config.active_accounts.is_empty() && s.app.config.account_names.is_empty());
-    assert_eq!((s.saved().get("active_accounts"), s.saved().get("account_names")), (None, None));
+    assert_eq!(refusal.code, "conflict");
+    assert!(refusal.message.contains("the profile `Work` names it"), "{}", refusal.message);
+    assert!(s.root().join("claude").join("work").is_dir());
+    assert_eq!(s.saved()["profiles"]["Work"], json!({"claude": "work"}));
 }
 
 #[test]
@@ -274,7 +255,7 @@ fn a_split_after_its_account_was_removed_starts_on_the_system_login() {
     let tab: Done = serde_json::from_value(ok(&mut s.app, "new-tab", &json!({}))).expect("done");
     let first = tab.ids.pane.expect("a pane");
     assert_eq!(pane(&s.app, first).accounts().name(Known::Claude), Some("work"));
-    s.info("account-remove", &json!({"provider": "claude", "name": "work"}));
+    accounts::remove(&s.root(), Known::Claude, "work").expect("a folder gone by hand");
 
     let split: Done = serde_json::from_value(ok(&mut s.app, "split", &json!({"pane": first}))).expect("done");
 
@@ -795,7 +776,7 @@ mod a_pane_that_starts_agents {
     #[test]
     fn whose_account_was_removed_starts_them_on_the_system_login() {
         let mut c = from("personal");
-        c.s.info("account-remove", &json!({"provider": "claude", "name": "personal"}));
+        accounts::remove(&c.s.root(), Known::Claude, "personal").expect("a folder gone by hand");
 
         let made = c.made(&c.mine(), "new-tab", &json!({}));
 

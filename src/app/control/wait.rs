@@ -326,7 +326,7 @@ impl App {
             Stage::Removing { .. } => return "git is still removing the worktree".into(),
             Stage::Check => return "git is still checking the worktree".into(),
             Stage::Issue(asking) => return format!("{} is still looking the issue up", asking.source().name()),
-            Stage::Held(_) => return held::waiting(pane, self.blocked(pane, Instant::now())),
+            Stage::Held(send) => return held::waiting(pane, self.stopped(pane, send, Instant::now())),
             Stage::Launch { .. } => return format!("pane {pane} is still starting"),
             Stage::Setup(workspace) => {
                 return format!("workspace {workspace} is still running its setup in pane {pane}");

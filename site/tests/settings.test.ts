@@ -179,7 +179,7 @@ test('connecting Asana names only the demo workspace, whatever ID is saved', () 
   assert.deepEqual(connect('1300'), ['1300', 'name or ID']);
 });
 
-test('the Accounts tab and the account switches need a real cornercase, and nothing else shows them', () => {
+test('the Accounts tab lists the demo accounts, and changing them or the account switches needs a real cornercase', () => {
   const app = new App(); app.virtual = true; app.resize(140, 40); world(app, { scripted: true });
   app.openSettings();
   inputKey(app, key('ArrowRight'));
@@ -188,15 +188,16 @@ test('the Accounts tab and the account switches need a real cornercase, and noth
   app.render();
   assert.ok(app.textAt('Accounts'));
   const rows = app.settingsRows(2);
-  const agents = ['Claude Code', 'Codex', 'Gemini CLI'];
-  assert.deepEqual(rows.map((row) => row.section), agents.flatMap((agent) => [agent, agent, agent]));
-  assert.deepEqual(rows.map((row) => row.label.trim()), agents.flatMap(() => ['● System', 'rename…', '+ add account']));
+  const claude = ['● System', 'rename…', 'home', 'rename…', 'work', 'rename…', '+ add account'];
+  const other = ['● System', 'rename…', '+ add account'];
+  assert.deepEqual(rows.map((row) => row.section), [...claude.map(() => 'Claude Code'), ...other.map(() => 'Codex'), ...other.map(() => 'Gemini CLI')]);
+  assert.deepEqual(rows.map((row) => row.label.trim()), [...claude, ...other, ...other]);
   assert.ok(!rows.some((row) => row.section === 'Profiles' || row.label.includes('profile')));
   for (let i = 0; i < rows.length; i++) {
     if (app.overlay?.kind === 'settings') app.overlay.notice = undefined;
     app.settingsClick(i);
     app.render();
-    assert.ok(app.textAt('the demo has no agent accounts'));
+    assert.ok(app.textAt('the demo cannot add, rename or log in to accounts'));
   }
   const ui = app.settingsRows(5).map((row) => row.id);
   const at = ui.indexOf('memory');
@@ -206,7 +207,7 @@ test('the Accounts tab and the account switches need a real cornercase, and noth
     if (app.overlay?.kind === 'settings') app.overlay.notice = undefined;
     app.settingsClick(app.settingsRows(5).findIndex((row) => row.id === id));
     app.render();
-    assert.ok(app.textAt('the demo has no agent accounts'));
+    assert.ok(app.textAt('the demo cannot add, rename or log in to accounts'));
   }
   app.closeOverlay();
   app.render();

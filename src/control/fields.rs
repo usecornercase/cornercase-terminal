@@ -4,6 +4,7 @@ use super::{
     Close, Command, Mark, NewTab, NewWorkspace, Open, ProfileDelete, ProfileNew, ProfileUse, SendText, Split, Start,
     Wait,
 };
+use crate::state::Section;
 
 impl Command {
     pub(crate) fn fields(&self) -> Vec<(&'static str, String)> {
@@ -40,6 +41,8 @@ impl Command {
             Self::LastMessage(last) => {
                 fields.maybe("pane", last.pane).maybe("tab", last.tab);
             }
+            Self::PendingQuestion(pending) => pending.fields(fields),
+            Self::ReadMessages(read) => read.fields(fields),
             Self::Wait(wait) => wait.fields(fields, false),
             Self::WaitSeveral(wait) => wait.fields(fields, true),
             Self::Mark(mark) => mark.fields(fields),
@@ -74,7 +77,7 @@ impl Command {
             Self::Move(moving) => moving.fields(fields),
             Self::MovePane(moving) => moving.fields(fields),
             Self::Collapse(fold) | Self::Expand(fold) => {
-                fields.add("item", fold.item);
+                fields.maybe("item", fold.item).maybe("section", fold.section.map(Section::name));
             }
             Self::GroupNew(new) => {
                 fields.add("name", &new.name);
@@ -180,6 +183,7 @@ impl Command {
             Self::FlowRestore(restore) => restore.fields(fields),
             Self::FlowDefault(default) => default.fields(fields),
             Self::FlowCloseWhenMerged(req) => req.fields(fields),
+            Self::FlowAccount(req) => req.fields(fields),
             Self::FlowOrder(order) => order.fields(fields),
             Self::FlowMessages(messages) => messages.fields(fields),
             Self::FlowFiles(files) => files.fields(fields),
@@ -316,7 +320,7 @@ impl Start {
         fields.maybe("timeout", self.timeout).add("focus", self.focus);
         fields.maybe("profile", self.profile.as_ref()).maybe("accounts", chosen(&self.accounts));
         fields.maybe("machine", self.machine.as_ref()).maybe("placed", self.placed.then_some(true));
-        fields.maybe("fresh", self.fresh);
+        fields.maybe("fresh", self.fresh).maybe("folded", self.folded.then_some(true));
     }
 }
 
@@ -326,6 +330,7 @@ impl SendText {
         fields.add("bytes", self.text.as_ref().map_or(0, String::len)).add("enter", self.enter);
         fields.add("wait", self.wait).maybe("until", self.wait.then(|| self.until.name()));
         fields.maybe("timeout", self.timeout).add("force", self.force);
+        fields.maybe("after_paste", (!self.after_paste.is_empty()).then(|| listed(&self.after_paste)));
     }
 }
 
@@ -342,7 +347,7 @@ impl Wait {
 
 impl Mark {
     fn fields(&self, fields: &mut Fields) {
-        fields.maybe("pane", self.pane).maybe("tab", self.tab).add("reviewed", self.reviewed);
+        fields.maybe("pane", self.pane).maybe("tab", self.tab).add("reviewed", self.reviewed).add("seen", self.seen);
     }
 }
 

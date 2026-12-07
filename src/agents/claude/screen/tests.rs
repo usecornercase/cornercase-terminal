@@ -168,10 +168,10 @@ mod draft {
 
     use crate::agents::Known;
 
-    const RULE: &str = "────────────────────────────────────────";
+    pub(super) const RULE: &str = "────────────────────────────────────────";
     const DIM: char = '~';
 
-    fn lines(rows: &[&str]) -> Vec<(String, String)> {
+    pub(super) fn lines(rows: &[&str]) -> Vec<(String, String)> {
         let lit = |row: &str| row.chars().map(|c| if c == DIM { ' ' } else { c }).collect::<String>();
         let text = |row: &str| row.replace(DIM, "x");
         rows.iter().map(|row| (text(row), lit(row))).collect()
@@ -191,5 +191,53 @@ mod draft {
     #[test]
     fn is_not_read_for_other_agents() {
         assert_eq!(Known::Codex.draft(|| lines(&[RULE, "› fix it"])), None);
+    }
+}
+
+mod pasted {
+    use rstest::rstest;
+
+    use super::draft::{RULE, lines};
+    use crate::agents::Known;
+
+    const TYPED: &str = "/tmp/a/notes.txt ";
+    const KEYS: usize = TYPED.len();
+
+    #[rstest]
+    #[case::an_attachment(&[RULE, "❯\u{a0}[Image #1]", RULE], (1, 0), 1, Some(1))]
+    #[case::an_attachment_and_a_blank(&[RULE, "❯\u{a0}[Image #5] ", RULE], (1, 1), 1, Some(2))]
+    #[case::the_second_attachment(&[RULE, "❯\u{a0}[Image #5] [Image #6]", RULE], (1, 0), 2, Some(1))]
+    #[case::an_attachment_split(&[RULE, "❯\u{a0}[Image #8] [Image", "  #12]", RULE], (2, 0), 2, Some(1))]
+    #[case::after_text(&[RULE, "❯\u{a0}hello[Image #7]", RULE], (1, 0), 1, Some(1))]
+    #[case::a_bracket_that_is_no_attachment(&[RULE, "❯\u{a0}[Image #] [Image #3]", RULE], (1, 0), 1, Some(1))]
+    #[case::an_earlier_attachment_alone(&[RULE, "❯\u{a0}[Image #1]", RULE], (1, 0), 2, None)]
+    #[case::more_attachments_than_pastes(&[RULE, "❯\u{a0}[Image #1] [Image #2]", RULE], (1, 0), 1, None)]
+    #[case::a_path_before_an_attachment(&[RULE, "❯\u{a0}/tmp/a/notes.txt [Image #2]", RULE], (1, 0), 2, None)]
+    #[case::the_path_as_typed(&[RULE, "❯\u{a0}/tmp/a/notes.txt", RULE], (1, 1), 1, Some(KEYS))]
+    #[case::the_path_after_an_attachment(&[RULE, "❯\u{a0}[Image #1] /tmp/a/notes.txt", RULE], (1, 1), 2, Some(KEYS))]
+    #[case::the_path_on_two_rows(&[RULE, "❯\u{a0}/tmp/a/no", "  tes.txt", RULE], (2, 1), 1, Some(KEYS))]
+    #[case::a_dim_suggestion(&[RULE, "❯\u{a0}~~~~~~~~~~", RULE], (1, 2), 1, None)]
+    #[case::other_text(&[RULE, "❯\u{a0}hello", RULE], (1, 0), 1, None)]
+    #[case::a_number_alone(&[RULE, "❯\u{a0}[12]", RULE], (1, 0), 1, None)]
+    #[case::a_bracket_alone_for_no_paste(&[RULE, "❯\u{a0}[Image #]", RULE], (1, 0), 0, None)]
+    #[case::a_number_alone_for_no_paste(&[RULE, "❯\u{a0}[12]", RULE], (1, 0), 0, None)]
+    #[case::empty_rows_below(&[RULE, "❯\u{a0}[Image #1]", "   ", RULE], (1, 0), 1, Some(1))]
+    #[case::one_word_below(&[RULE, "❯\u{a0}[Image #1]", "more", RULE], (1, 0), 1, None)]
+    #[case::two_blanks(&[RULE, "❯\u{a0}[Image #1]", "", RULE], (2, 2), 1, None)]
+    #[case::text_on_a_later_row(&[RULE, "❯\u{a0}[Image #1]", "  more", RULE], (1, 0), 1, None)]
+    #[case::the_cursor_under_the_box(&[RULE, "❯\u{a0}[Image #1]", RULE, ""], (3, 0), 1, None)]
+    #[case::no_box(&["  Shell details", "  x to stop"], (1, 0), 1, None)]
+    fn is_the_backspaces_that_erase_the_paste_at_the_end_of_the_box(
+        #[case] rows: &[&str],
+        #[case] at: (usize, usize),
+        #[case] files: usize,
+        #[case] expected: Option<usize>,
+    ) {
+        assert_eq!(Known::Claude.pasted(&lines(rows), at, TYPED, files), expected);
+    }
+
+    #[test]
+    fn is_not_read_for_other_agents() {
+        assert_eq!(Known::Codex.pasted(&lines(&[RULE, "❯\u{a0}[Image #1]", RULE]), (1, 0), TYPED, 1), None);
     }
 }

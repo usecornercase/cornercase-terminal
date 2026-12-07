@@ -51,6 +51,13 @@ struct Writer {
     queued: Arc<AtomicUsize>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Erase {
+    Unread,
+    NotShown,
+    Keys(usize),
+}
+
 pub(crate) struct Term {
     pub(crate) id: u64,
     pub(crate) emulator: Emulator,
@@ -326,7 +333,27 @@ impl Term {
         let args = pid.map(process::args).unwrap_or_default();
         let name = agents::detect(config, &args);
         self.agent_pid = pid.filter(|_| name.is_some());
+        self.bind_waiting_fold();
         (pid, args, name)
+    }
+
+    fn bind_waiting_fold(&mut self) {
+        if self.fold == Some(By::Start) && self.agent_pid.is_some() {
+            self.fold = self.running().by();
+        }
+    }
+
+    pub(crate) fn settle_waiting_fold(&mut self, config: &Config) {
+        if self.fold == Some(By::Start) {
+            let _ = self.see_agent(config);
+            self.unstarted();
+        }
+    }
+
+    fn unstarted(&mut self) {
+        if self.fold == Some(By::Start) {
+            self.fold = None;
+        }
     }
 
     pub(crate) fn shell_pid(&self) -> Option<i32> {
@@ -377,8 +404,43 @@ impl Term {
         self.typing.paste(text, pid, Instant::now());
     }
 
+    pub(crate) fn typed_file(&mut self, id: u64) {
+        let pid = self.foreground_pid();
+        self.typing.file(id, pid, Instant::now());
+    }
+
     pub(crate) fn draft(&self, now: Instant) -> bool {
         self.typing.drafting() && self.typing.draft(self.foreground_pid(), now)
+    }
+
+    pub(crate) fn draft_of(&self, files: &[u64], now: Instant) -> bool {
+        self.draft(now) && self.typing.only_files(files)
+    }
+
+    pub(crate) fn pasted_files(&self, now: Instant) -> Option<&[u64]> {
+        self.draft(now).then(|| self.typing.files())
+    }
+
+    pub(crate) fn wrote_after_pastes(&mut self) {
+        self.typing.follow();
+    }
+
+    pub(crate) fn followed(&self, id: u64) -> bool {
+        self.typing.followed(id)
+    }
+
+    pub(crate) fn took_back(&mut self, id: u64) {
+        self.typing.unfile(id);
+    }
+
+    pub(crate) fn pasted_keys(&mut self, typed: &str, files: usize) -> Erase {
+        let Some((agent, screen)) = self.seen_agent_screen() else { return Erase::Unread };
+        if agent.input_box(|| screen).is_none() {
+            return Erase::Unread;
+        }
+        let Ok(snapshot) = self.emulator.active_snapshot() else { return Erase::NotShown };
+        let keys = snapshot.end_of_input().and_then(|at| agent.pasted(&snapshot.lit_lines(), at, typed, files));
+        keys.map_or(Erase::NotShown, Erase::Keys)
     }
 
     pub(crate) fn entered(&mut self, now: Instant) {
@@ -399,10 +461,8 @@ impl Term {
             return;
         }
         let pid = self.foreground_pid();
-        let empty = self.seen_draft() == Some(false);
-        if empty || !self.typing.draft(pid, now) {
-            self.typing.clear();
-        }
+        let filled = self.seen_draft();
+        self.typing.settle(filled, pid, now);
     }
 
     pub(crate) fn dialog(&self) -> bool {

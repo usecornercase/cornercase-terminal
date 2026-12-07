@@ -25,6 +25,7 @@ const columns: [string, [string, string, string?][]][] = [
       [t.nav.why, anchor('why')],
       [t.nav.flows, anchor('flows')],
       [t.nav.more, anchor('more')],
+      [t.nav.phone, anchor('phone')],
       [t.nav.speed, anchor('speed')],
       [t.nav.install, anchor('install')],
     ],
@@ -100,6 +101,7 @@ const columns: [string, [string, string, string?][]][] = [
       <span>© 2026 {t.footer.authors} · <a href={`${repo}/blob/main/LICENSE-MIT`}>MIT</a> {t.footer.or} <a href={`${repo}/blob/main/LICENSE-APACHE`}>Apache-2.0</a></span>
       <span>{t.footer.built}</span>
     </div>
+    {!standalone && <p class="marks">{t.footer.marks}</p>}
   </div>
 </footer>
 
@@ -189,7 +191,8 @@ const columns: [string, [string, string, string?][]][] = [
   }
 
   :global(.motion) .grid,
-  :global(.motion) .legal {
+  :global(.motion) .legal,
+  :global(.motion) .marks {
     position: relative;
   }
 
@@ -268,6 +271,14 @@ const columns: [string, [string, string, string?][]][] = [
     padding-top: 22px;
     border-top: 1px solid var(--line);
     font-size: 13.5px;
+    color: var(--text-3);
+  }
+
+  .marks {
+    max-width: 96ch;
+    margin: 14px 0 0;
+    font-size: 12.5px;
+    line-height: 1.5;
     color: var(--text-3);
   }
 

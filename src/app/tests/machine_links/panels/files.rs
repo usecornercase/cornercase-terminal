@@ -398,7 +398,7 @@ mod the_remote_search {
     fn asks_for_names_in_the_names_mode() {
         let (mut panels, _tree) = Panels::tree();
 
-        type_in_field(&mut panels, panel::mode_button, "main");
+        type_in_field(&mut panels, |area| panel::mode_button(area, crate::files::Mode::Name), "main");
         let mut stream = panels.opened();
 
         assert_eq!(request(&mut stream)["args"]["mode"], "names");
@@ -431,7 +431,7 @@ mod the_remote_search {
     #[test]
     fn opens_a_name_found_as_the_machine_wrote_it() {
         let (mut panels, _tree) = Panels::tree();
-        type_in_field(&mut panels, panel::mode_button, "main");
+        type_in_field(&mut panels, |area| panel::mode_button(area, crate::files::Mode::Name), "main");
         let mut search = panels.opened();
         request(&mut search);
         let path = "src/ma\u{200b}in.rs";
@@ -479,11 +479,13 @@ mod a_fallen_machine {
         assert!(matches!(view(&panels.rig.app).screen, Screen::Tree(_)));
     }
 
-    #[test]
-    fn takes_no_search() {
+    #[rstest::rstest]
+    #[case::the_field(panel::field)]
+    #[case::the_lit_segment(|area| panel::mode_button(area, crate::files::Mode::Text))]
+    fn takes_no_search(#[case] place: fn(Rect) -> Rect) {
         let mut panels = fallen();
 
-        let pos = panel::field(panel_area(&panels.rig.app)).as_position();
+        let pos = place(panel_area(&panels.rig.app)).as_position();
         click(&mut panels.rig.app, pos);
         panels.sync();
         let refused = toast(&panels.rig.app).map(str::to_owned);

@@ -11,9 +11,11 @@ use crate::os::fs::{DirBuilderExt, canonicalize, set_mode};
 pub(crate) mod links;
 pub(crate) mod login;
 mod pick;
+mod remove;
 pub(crate) mod transfer;
 
 pub(crate) use pick::AgentAccounts;
+pub(crate) use remove::remove;
 
 pub(crate) const NAME_MAX: usize = 32;
 
@@ -106,15 +108,6 @@ pub(crate) fn lock_taken(root: &Path, kind: Known, name: &str) -> Option<String>
     fs::symlink_metadata(path(root, kind, &lock)).is_ok().then(|| {
         format!("`{lock}` is already in the {} accounts folder, where the agent keeps the lock of `{name}`: pick another name", kind.name())
     })
-}
-
-pub(crate) fn remove(root: &Path, kind: Known, name: &str) -> Result<(), Error> {
-    check(kind, name, valid)?;
-    let dir = path(root, kind, name);
-    match fs::symlink_metadata(&dir) {
-        Ok(meta) if meta.is_dir() => fs::remove_dir_all(&dir).map_err(|e| failed("remove", &dir, &e)),
-        Ok(_) | Err(_) => Err(Error::Account(format!("there is no {} account `{name}`", kind.name()))),
-    }
 }
 
 fn check(kind: Known, name: &str, fits: fn(&str) -> bool) -> Result<crate::agents::AccountHome, Error> {

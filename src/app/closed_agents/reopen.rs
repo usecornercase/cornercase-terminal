@@ -45,9 +45,9 @@ struct Spawned {
     parents: Parents,
 }
 
-pub(super) struct Place {
-    pub(super) trees: Vec<RoleWorktree>,
-    pub(super) path: PathBuf,
+pub(in crate::app) struct Place {
+    pub(in crate::app) trees: Vec<RoleWorktree>,
+    pub(in crate::app) path: PathBuf,
 }
 
 struct Tabs<'a> {
@@ -355,7 +355,7 @@ impl App {
         self.launch_fresh_orchestrator(run, term.id, place, &brief::where_it_stands(&run.members, dir, closed));
     }
 
-    pub(super) fn launch_fresh_orchestrator(&mut self, run: &Run, pane: u64, place: &Place, stands: &str) {
+    pub(in crate::app) fn launch_fresh_orchestrator(&mut self, run: &Run, pane: u64, place: &Place, stands: &str) {
         let dir = run.dir.as_deref();
         let branch = crate::git::branch(&place.path).unwrap_or_default();
         let everyone = brief::Team { members: &run.members, trees: &place.trees };
@@ -367,7 +367,7 @@ impl App {
         self.agents.launches.add(launch);
     }
 
-    pub(super) fn member_launch(
+    pub(in crate::app) fn member_launch(
         &self,
         pane: u64,
         role: &Role,

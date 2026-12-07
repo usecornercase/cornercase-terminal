@@ -19,6 +19,7 @@ pub(crate) struct FlowList {
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[expect(clippy::struct_excessive_bools, reason = "each flag is its own option of flow run")]
 pub(crate) struct FlowRun {
     pub(crate) name: String,
     pub(crate) prompt: String,
@@ -40,6 +41,10 @@ pub(crate) struct FlowRun {
     pub(crate) free_builds: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) fresh: Option<bool>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) folded: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) ignore_memory: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,6 +81,8 @@ pub(crate) struct FlowSpec {
     pub(crate) name: String,
     pub(crate) description: String,
     pub(crate) notes: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) memory: Option<String>,
     pub(crate) end: End,
     pub(crate) orchestrator: RoleSpec,
     pub(crate) roles: Vec<RoleSpec>,
@@ -144,6 +151,7 @@ impl From<&Flow> for FlowSpec {
             name: flow.name.clone(),
             description: flow.description.clone(),
             notes: flow.notes.clone(),
+            memory: flow.memory.clone(),
             end: flow.end,
             orchestrator: (&flow.orchestrator).into(),
             roles: flow.roles.iter().map(Into::into).collect(),
@@ -183,6 +191,7 @@ impl FlowSpec {
             changed: None,
             description: self.description,
             notes: self.notes,
+            memory: self.memory,
             end: self.end,
             orchestrator,
             roles: self.roles.into_iter().map(RoleSpec::into_role).collect(),
@@ -454,6 +463,39 @@ pub(crate) struct CloseWhenMergedSet {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+pub(crate) struct FlowAccount {
+    pub(crate) run: Option<u64>,
+    pub(crate) workspace: Option<u64>,
+    pub(crate) accounts: BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) now: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct FlowAccountSet {
+    pub(crate) run: u64,
+    pub(crate) project: u64,
+    pub(crate) workspace: u64,
+    pub(crate) accounts: BTreeMap<String, String>,
+    pub(crate) state: String,
+    pub(crate) changed: bool,
+    pub(crate) restarted: Vec<u64>,
+    pub(crate) skipped: Vec<super::SkippedPane>,
+    pub(crate) cut: Vec<String>,
+    pub(crate) fresh: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct AccountChange {
+    pub(crate) accounts: BTreeMap<String, String>,
+    pub(crate) state: String,
+    pub(crate) since: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub(crate) struct FlowOrder {
     pub(crate) names: Vec<String>,
     pub(crate) project: Option<u64>,
@@ -547,12 +589,21 @@ impl FlowRun {
         fields.maybe("profile", self.profile.as_ref()).maybe("accounts", super::chosen(&self.accounts));
         fields.maybe("machine", self.machine.as_ref()).add("close_when_merged", self.close_when_merged);
         fields.add("free_builds", self.free_builds).maybe("fresh", self.fresh);
+        fields.maybe("folded", self.folded.then_some(true)).maybe("ignore_memory", self.ignore_memory.then_some(true));
     }
 }
 
 impl FlowCloseWhenMerged {
     pub(super) fn fields(&self, fields: &mut Fields) {
         fields.maybe("workspace", self.workspace).add("off", self.off).add("free_builds", self.free_builds);
+    }
+}
+
+impl FlowAccount {
+    pub(super) fn fields(&self, fields: &mut Fields) {
+        let agents: Vec<&str> = self.accounts.keys().map(String::as_str).collect();
+        fields.maybe("run", self.run).maybe("workspace", self.workspace);
+        fields.add("agents", agents.join(",")).add("now", self.now);
     }
 }
 
@@ -603,6 +654,7 @@ pub(crate) struct FlowRuns {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
+#[expect(clippy::struct_excessive_bools, reason = "independent facts each run reports")]
 pub(crate) struct RunState {
     pub(crate) run: u64,
     pub(crate) project: u64,
@@ -628,6 +680,10 @@ pub(crate) struct RunState {
     pub(crate) close_when_merged: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) free_builds: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) merged: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) account_change: Option<AccountChange>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -644,6 +700,8 @@ pub(crate) struct RoleState {
     pub(crate) awaited: Option<String>,
     pub(crate) worktree: Option<PathBuf>,
     pub(crate) branch: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) account: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

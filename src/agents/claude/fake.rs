@@ -85,11 +85,16 @@ while printf '\033[H\033[2J%s\n────────────\n❯ ' "$sai
     esac
     state idle; continue ;;
   esac
-  n=$((n + 1))
-  printf '{"type":"user","uuid":"p%s","origin":{"kind":"human"},"timestamp":"%s.999Z"}\n' "$n" "$(date -u +%Y-%m-%dT%H:%M:%S)" >> "$t/s$$.jsonl"
+  n=$((n + 1)); u=''
+  if [ -e "$d/thread" ]; then
+    j=$(printf '%s' "$line" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e "s/$(printf '\t')/\\\\t/g")
+    u=',"message":{"role":"user","content":"'"$j"'"}'
+  fi
+  printf '{"type":"user","uuid":"p%s","origin":{"kind":"human"}%s,"timestamp":"%s.999Z"}\n' "$n" "$u" "$(date -u +%Y-%m-%dT%H:%M:%S)" >> "$t/s$$.jsonl"
   state busy
   finished
   printf '{"type":"assistant","timestamp":"%s.999Z","message":{"id":"m%s","model":"synthetic","usage":{"input_tokens":20,"output_tokens":50,"cache_read_input_tokens":200,"cache_creation_input_tokens":10}}}\n' "$(date -u +%Y-%m-%dT%H:%M:%S)" "$n" >> "$t/s$$.jsonl"
+  [ -e "$d/thread" ] && printf '{"type":"assistant","isSidechain":false,"timestamp":"%s.999Z","message":{"id":"r%s","model":"claude-opus-5-5","role":"assistant","content":[{"type":"text","text":"done: %s"}]}}\n' "$(date -u +%Y-%m-%dT%H:%M:%S)" "$n" "$j" >> "$t/s$$.jsonl"
   case "$line" in
     *api-error*) printf '{"type":"assistant","timestamp":"%s.999Z","isApiErrorMessage":true,"error":"authentication_failed","apiErrorStatus":403,"message":{"id":"e%s","model":"<synthetic>","role":"assistant","stop_reason":"stop_sequence","content":[{"type":"text","text":"Please run /login · API Error: 403 Attention Required! | Cloudflare"}],"usage":{"input_tokens":0,"output_tokens":0}}}\n' "$(date -u +%Y-%m-%dT%H:%M:%S)" "$n" >> "$t/s$$.jsonl"
       said="Please run /login · API Error: 403"; state waiting; continue ;;
@@ -98,6 +103,9 @@ while printf '\033[H\033[2J%s\n────────────\n❯ ' "$sai
         printf '\033[H\033[2JQuestion %s of 2\n❯ 1. Yes\n  2. No\n' $q
         a=$(dd bs=1 count=1 2>/dev/null); case "$a" in [12]) q=$((q + 1)) ;; esac
       done; stty icanon echo ;;
+    *choose*) printf '{"type":"assistant","isSidechain":false,"timestamp":"2026-10-08T12:00:00.000Z","message":{"id":"q%s","model":"claude-opus-5-5","role":"assistant","content":[{"type":"tool_use","id":"t%s","name":"AskUserQuestion","input":{"questions":[{"question":"Which database should the service use?","header":"Database","multiSelect":false,"options":[{"label":"Postgres","description":"What the other services use"},{"label":"SQLite","description":"One file, no server"}]}]}}]}}\n' "$n" "$n" >> "$t/s$$.jsonl"
+      state waiting; read answer
+      printf '{"type":"user","isSidechain":false,"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t%s","content":"Your questions have been answered"}]}}\n' "$n" >> "$t/s$$.jsonl" ;;
     *ask*) state waiting; read answer ;;
     *subagent*) a="$t/s$$/subagents"; mkdir -p "$a"
       printf '{"agentType":"general-purpose","requestShape":"background"}' > "$a/agent-a1.meta.json"
@@ -113,6 +121,33 @@ while printf '\033[H\033[2J%s\n────────────\n❯ ' "$sai
 done
 printf '\033[?2004l'
 rm -f "$s"
+"#;
+
+    pub(crate) const ATTACHING: &str = r#"#!/bin/sh
+d="$1"; s="$d/sessions/$$.json"
+printf '{"pid":%s,"sessionId":"s%s","cwd":"%s","status":"idle"}' $$ $$ "$PWD" > "$s"
+trap 'exit 1' TERM HUP INT
+trap 'printf "\033[?2004l"; rm -f "$s"' EXIT
+stty raw -echo
+e=$(printf '\033'); del=$(printf '\177'); b=''; n=0; in=''
+draw() { printf '\033[H\033[2J\r\n────────────\r\n❯\302\240%s' "$b"; }
+printf '\033[?2004h'; draw
+while c=$(dd bs=1 count=1 2>/dev/null; printf x); c=${c%x}; [ -n "$c" ]; do
+  if [ "$c" = "$e" ]; then
+    q=$(dd bs=1 count=5 2>/dev/null)
+    case "$q" in
+      "[200~") in=1 ;;
+      "[201~") in=''; n=$((n + 1)); [ -n "$b" ] && b="$b "; b="$b[Image #$n]" ;;
+    esac
+  elif [ -n "$in" ]; then
+    :
+  elif [ "$c" = "$del" ]; then
+    case "$b" in *"]") b=${b%"[Image #"*"]"} ;; *) b=${b%?} ;; esac
+  else
+    b="$b$c"
+  fi
+  draw
+done
 "#;
 
     pub(crate) const PROBE: &str = r#"#!/bin/sh

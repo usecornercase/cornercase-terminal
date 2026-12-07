@@ -3,6 +3,19 @@ use serde_json::json;
 
 use super::*;
 
+mod this_computer_s_name {
+    use super::*;
+
+    #[rstest]
+    #[case::configured_wins(" mac ", Some("mac-mini"), Some("mac"))]
+    #[case::host_name_otherwise("", Some("mac-mini"), Some("mac-mini"))]
+    #[case::blank_is_empty("  ", Some("mac-mini"), Some("mac-mini"))]
+    #[case::nothing_known("", None, None)]
+    fn is_its_setting_else_its_host_name(#[case] set: &str, #[case] host: Option<&str>, #[case] name: Option<&str>) {
+        assert_eq!(own_name(set, host.map(String::from)), name.map(String::from));
+    }
+}
+
 mod a_name {
     use super::*;
 
@@ -31,6 +44,13 @@ mod a_name {
     #[case::mixed("All")]
     fn all_is_kept_for_every_machine(#[case] name: &str) {
         assert_eq!(valid_name(name), Err("`all` is kept for every machine at once"));
+    }
+
+    #[rstest]
+    #[case::lower("auto")]
+    #[case::upper("AUTO")]
+    fn auto_is_kept_for_picking_by_memory(#[case] name: &str) {
+        assert_eq!(valid_name(name), Err("`auto` is kept for the machine with the most free memory"));
     }
 
     #[rstest]
@@ -270,6 +290,18 @@ mod a_status {
     #[test]
     fn linked_shows_the_cornercase_there() {
         assert_eq!(note(&linked("0.12.225", "0.12.225")), "linked · 0.12.225");
+    }
+
+    #[test]
+    fn linked_says_its_free_memory_once_read() {
+        let gb = text::GB;
+        let memory = memory::MemoryInfo { total: 32 * gb, available: gb * 92 / 10, ..Default::default() };
+        let info = Info {
+            memory: Some(memory),
+            ..Info::of(&machine("vps", "vps.lan"), Some(&linked("0.13.0", "0.13.0")), None, None)
+        };
+
+        assert_eq!(info.note(at(NOW)), "linked · 0.13.0 · 9.2 GB free of 32 GB");
     }
 
     #[test]

@@ -6,6 +6,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use super::machines::{MachineSeen, ShownRemote};
 use super::{ConfigInfo, Ids, Layout, MachineTunnelInfo, ThemeInfo, TunnelInfo, ViewInfo};
+use crate::state::Section;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -36,6 +37,8 @@ pub struct Report {
     pub(crate) tunnels: Vec<TunnelInfo>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) machine_tunnels: Vec<MachineTunnelInfo>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) collapsed_sections: Vec<Section>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -142,6 +145,7 @@ impl Report {
             pid: pane.pid,
             memory: pane.memory,
             compacted: pane.compacted,
+            since: pane.since.clone(),
         }
     }
 }
@@ -188,10 +192,11 @@ pub struct PaneRow {
     pub(crate) pid: Option<i32>,
     pub(crate) memory: Option<u64>,
     pub(crate) compacted: bool,
+    pub(crate) since: Option<String>,
 }
 
 impl PaneRow {
-    pub const COLUMNS: [&str; 32] = [
+    pub const COLUMNS: [&str; 33] = [
         "pane",
         "tab",
         "workspace",
@@ -224,6 +229,7 @@ impl PaneRow {
         "pid",
         "memory",
         "compacted",
+        "since",
     ];
 }
 
@@ -459,4 +465,6 @@ pub struct PaneInfo {
     pub(crate) compacted: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) bot: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) since: Option<String>,
 }

@@ -153,6 +153,7 @@ impl App {
         let (members, orchestrators) = (self.run_panes(false), self.run_panes(true));
         let mut round = Round {
             now,
+            clock,
             read,
             config: &self.config,
             dirs: (self.agents.claude_dir.as_deref(), self.accounts.dir(), self.agents.vibe_dir.as_deref()),
@@ -191,6 +192,7 @@ impl App {
         self.agents.stats.prune(clock);
         self.learn_conversations();
         self.watch_queue_results();
+        self.watch_last_messages();
     }
 
     fn send_notices(&mut self, notices: Vec<(NoticeKey, Vec<u64>)>) {
@@ -274,10 +276,19 @@ impl App {
     }
 
     pub(super) fn mark(&mut self, marked: Marked, pending: bool) -> usize {
+        self.each_marked(marked, |agent| agent.mark(pending))
+    }
+
+    pub(super) fn see_marked(&mut self, marked: Marked) -> usize {
+        self.each_marked(marked, activity::Pane::see)
+    }
+
+    fn each_marked(&mut self, marked: Marked, change: impl Fn(&mut activity::Pane)) -> usize {
         let panes: Vec<u64> = self.marked_panes(marked).iter().map(|term| term.id).collect();
         for &pane in &panes {
             if let Some(term) = self.projects.pane_by_mut(pane) {
-                term.agent.mark(pending);
+                change(&mut term.agent);
+                term.agent.stamp(SystemTime::now());
             }
         }
         panes.len()
@@ -353,6 +364,7 @@ impl App {
 
 struct Round<'a> {
     now: Instant,
+    clock: SystemTime,
     read: bool,
     config: &'a Config,
     dirs: (Option<&'a Path>, &'a Path, Option<&'a Path>),
@@ -387,6 +399,7 @@ impl Round<'_> {
             } else if seen {
                 term.agent.see();
             }
+            term.agent.stamp(self.clock);
             if measure && let Some(pid) = term.shell_pid() {
                 term.memory.update(pid, self.now);
             }

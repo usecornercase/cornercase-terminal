@@ -11,7 +11,7 @@ use super::args::terminal::{
 };
 use super::{line, note, print_json, print_out, read_capped};
 use crate::client::{self, answer, ask};
-use crate::control::terminal::{End, InputEvent, Linked, Pasted, Scrolled, Selection, Sent, Why};
+use crate::control::terminal::{End, InputEvent, Linked, Pasted, Scrolled, Selection, Sent, Stays, Unpasted, Why};
 use crate::control::{self, Done};
 use crate::error::{Error, Result};
 use crate::files::pasted::MAX_BYTES;
@@ -167,15 +167,54 @@ fn pasted_bytes(file: &Path) -> Result<Vec<u8>> {
 }
 
 pub(super) fn paste_file(args: &PasteFileArgs) -> Result<()> {
+    if args.undo {
+        return undo_paste(args);
+    }
     let file = args.file.clone().unwrap_or_else(|| "-".into());
     let bytes = pasted_bytes(&file)?;
     let name = args.name.clone().unwrap_or_else(|| default_name(&file));
-    let request = control::PasteFile { pane: Some(args.pane), name, data: STANDARD.encode(&bytes) };
+    let request =
+        control::PasteFile { pane: Some(args.pane), name, data: STANDARD.encode(&bytes), ..Default::default() };
     let value = ask("paste-file", control::Command::PasteFile(request))?;
     if args.print.json {
         return print_json(&value);
     }
     print_out(&format!("{}\n", answer::<Pasted>(value)?.path))
+}
+
+fn undo_paste(args: &PasteFileArgs) -> Result<()> {
+    client::use_paste_undo()?;
+    let path = args.file.as_deref().map(|path| path.to_string_lossy().into_owned()).unwrap_or_default();
+    let request = control::PasteFile { pane: Some(args.pane), undo: Some(path), ..Default::default() };
+    let value = ask("paste-file", control::Command::PasteFile(request))?;
+    if args.print.json {
+        return print_json(&value);
+    }
+    let unpasted = answer::<Unpasted>(value)?;
+    if unpasted.removed {
+        return Ok(());
+    }
+    Err(Error::Control(format!("not removed: {}", kept(unpasted.why, args.pane))))
+}
+
+fn kept(why: Option<Stays>, pane: u64) -> String {
+    match why {
+        Some(Stays::Unknown) => format!(
+            "no file with that path was pasted into pane {pane} since the server started, or it was already taken back"
+        ),
+        Some(Stays::NotDraft) => {
+            format!("the pasted path is no longer pane {pane}'s draft: it was sent or cleared, or a minute passed")
+        }
+        Some(Stays::Typed) => format!("something was typed, sent or pressed in pane {pane} after it"),
+        Some(Stays::NotLast) => "another file was pasted after it: take that one back first".to_string(),
+        Some(Stays::NotAlone) => {
+            "other pasted files are in the input, and cornercase cannot read this program's input \
+                                  to erase only one"
+                .to_string()
+        }
+        Some(Stays::NotShown) => "the agent's input does not end with the file, or it shows a dialog".to_string(),
+        Some(Stays::Other) | None => "the server did not say why".to_string(),
+    }
 }
 
 #[cfg(test)]

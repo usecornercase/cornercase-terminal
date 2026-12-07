@@ -12,6 +12,7 @@ export const page = {
     why: 'Why cornercase',
     flows: 'Flows',
     more: 'Everything else',
+    phone: 'Phone app',
     plugins: 'Plugins',
     docs: 'Docs',
     github: 'cornercase on GitHub',
@@ -213,6 +214,21 @@ export const page = {
       },
     ] as { name: string; items: [string, string][] }[],
   },
+  phone: {
+    title: 'Your agents follow you to your phone.',
+    lead: 'Cornercase remote is the phone app for cornercase. Your agents keep running on your computer, and the app reaches them over your Wi-Fi or Tailscale.',
+    points: [
+      ['See who needs you', 'Every agent of your projects on one board, with its status. The ones waiting for you come first.'],
+      ['Answer the one that asks', 'Read its conversation and reply. When it asks a question, its options are buttons.'],
+      ['Start another', 'Give an agent a prompt or an issue, in an open workspace or in a new worktree.'],
+    ] as [string, string][],
+    label: "The app's board on a phone: a demo machine's agents under Waiting, Done and Working, each with its workspace and how long it has been there.",
+    badge: 'Download on the App Store',
+    soon: ['Coming soon on', 'Google Play'] as [string, string],
+    note: 'Free and open source. No account, no sign-in.',
+    site: 'More about the app →',
+    pair: 'Pair it with your computer →',
+  },
   footer: {
     cta: ['Give every case', 'its own ', 'corner', '.'],
     first: 'First steps',
@@ -231,6 +247,7 @@ export const page = {
     authors: 'The cornercase authors',
     or: 'or',
     built: 'Built with Rust, ratatui and libghostty-vt',
+    marks: 'Apple, the Apple logo and App Store are trademarks of Apple Inc., registered in the U.S. and other countries. Google Play is a trademark of Google LLC.',
   },
 };
 
@@ -258,7 +275,7 @@ export const demo = {
     removed: (branch: string) => `Workspace removed. Don’t worry, the branch ${branch} is still there.`,
     changes: 'Everything this workspace changed, right next to its agent. Hover a hunk to open it, copy it or send it back.',
     todo: 'Your TODO list, next to the shells it is about. Click a line to edit it, ○ to tick it off.',
-    files: 'Every file of the workspace in your terminal’s colours, with git’s marks in the tree and beside each line. Type to search the text, ▤ for names.',
+    files: 'Every file of the workspace in your terminal’s colours, with git’s marks in the tree and beside each line. Type to search: the switch at the right of the bar says whether it looks in the text or in file names, and a click on `names` finds a file by its name.',
     image: 'An image shows as itself, drawn by your terminal. Ask agent hands its path to the agent.',
     link: 'A path printed in a pane is a link: it opens here, at its line.',
     group: 'Name the group. Right-click a project or its ⋯ to move it in.',

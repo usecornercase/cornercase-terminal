@@ -19,6 +19,7 @@ fn issue(source: &str, key: &str, title: &str) -> IssueInfo {
         author: "bo".into(),
         updated_at: "2026-09-19T12:00:00Z".into(),
         branch: "issue-7-fix-the-login".into(),
+        project: None,
     }
 }
 
@@ -91,15 +92,24 @@ fn sources() -> Sources {
 fn lists() -> Lists {
     Lists {
         project: 1,
-        issues: vec![issue("github", "#7", "Fix the login")],
+        issues: vec![IssueInfo { project: Some(3), ..issue("github", "#7", "Fix the login") }],
         sources: vec![
-            ListedInfo { source: "github".into(), count: 1, cached: false, account: None, error: None },
+            ListedInfo {
+                source: "github".into(),
+                count: 1,
+                project: Some(3),
+                next: Some("100".into()),
+                search: Some(Searched::Tracker),
+                ..ListedInfo::default()
+            },
             ListedInfo {
                 source: "linear".into(),
                 count: 0,
                 cached: true,
                 account: Some("@ana in acme".into()),
                 error: Some("Linear answered 429".into()),
+                search: Some(Searched::Local),
+                ..ListedInfo::default()
             },
         ],
     }
@@ -202,6 +212,33 @@ fn the_requests_read_from_their_documented_json() {
 }
 
 #[test]
+fn the_new_list_fields_are_left_out_when_empty_and_read_back() {
+    let plain = serde_json::to_value(IssueList::default()).expect("json");
+    assert_eq!(
+        plain,
+        json!({"project": null, "source": null, "closed": false, "people": ["anyone", "anyone"], "cached": false})
+    );
+    let paged = IssueList {
+        query: Some("login".into()),
+        after: Some("100".into()),
+        all_projects: true,
+        ..IssueList::default()
+    };
+    let value = serde_json::to_value(&paged).expect("json");
+    assert_eq!(
+        (&value["query"], &value["after"], &value["all_projects"]),
+        (&json!("login"), &json!("100"), &json!(true))
+    );
+    assert_eq!(serde_json::from_value::<IssueList>(value).expect("list"), paged);
+}
+
+#[test]
+fn an_unknown_search_word_reads_as_other() {
+    let read: ListedInfo = serde_json::from_value(json!({"source": "plane", "search": "semantic"})).expect("listed");
+    assert_eq!(read.search, Some(Searched::Other));
+}
+
+#[test]
 fn one_person_is_not_a_pair() {
     assert!(serde_json::from_value::<IssueList>(json!({"people": ["me"]})).is_err());
 }
@@ -232,4 +269,11 @@ fn the_logged_fields_name_kinds_and_sizes_never_texts() {
     read.fields(&mut fields);
     assert!(fields.0.contains(&("bytes", "8".to_string())));
     assert!(!format!("{:?}", fields.0).contains("ENG-4242"));
+    let searched =
+        IssueList { query: Some("secret words".into()), after: Some("cursor-9".into()), ..IssueList::default() };
+    let mut fields = Fields::default();
+    searched.fields(&mut fields);
+    let logged = format!("{:?}", fields.0);
+    assert!(fields.0.contains(&("query_bytes", "12".to_string())) && fields.0.contains(&("after", "true".to_string())));
+    assert!(!logged.contains("secret") && !logged.contains("cursor-9"), "{logged}");
 }

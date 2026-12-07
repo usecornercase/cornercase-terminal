@@ -1,3 +1,4 @@
+mod account;
 mod feed;
 mod manage;
 mod merged;
@@ -21,7 +22,6 @@ use crate::flows::{self, Flow, builtin};
 use crate::git;
 use crate::git::worktree;
 use crate::log;
-use crate::machines::send::Send;
 use crate::os::fs::canonical;
 use crate::paths;
 use crate::project::Hierarchy;
@@ -124,7 +124,7 @@ impl App {
             ));
         }
         if let Some(machine) = run.machine.clone() {
-            return self.relay_request(client, &machine, Send::FlowRun(run));
+            return self.flow_run_there(asked, &machine, run);
         }
         let area = sized(area)?;
         if run.issue.is_some() {
@@ -144,19 +144,29 @@ impl App {
         if run.workspace_name.is_some() {
             return Err(super::malformed("--workspace-name needs --issue"));
         }
-        let (close_when_merged, free_builds, fresh) = (run.close_when_merged, run.free_builds, run.fresh);
         let starting = Starting {
             focus,
             view,
             note,
             parent,
-            close_when_merged,
-            free_builds,
-            fresh,
+            close_when_merged: run.close_when_merged,
+            free_builds: run.free_builds,
+            fresh: run.fresh,
+            folded: run.folded,
             bot: asker.bot,
             ..Starting::new(flow, task, branch, accounts)
         };
         self.run_flow(Some(client), self.projects[p].id, starting, area)
+    }
+
+    fn flow_run_there(&mut self, asked: Asked, machine: &str, run: control::FlowRun) -> Handled {
+        if crate::machines::memory::is_auto(machine) {
+            return self.auto_flow_run(asked, run);
+        }
+        if run.ignore_memory {
+            return self.forced_flow_run(asked, run);
+        }
+        self.named_flow_run(asked, run)
     }
 
     pub(in crate::app) fn run_flow(

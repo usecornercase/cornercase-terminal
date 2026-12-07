@@ -123,11 +123,13 @@ mod input;
 mod interaction;
 mod issues_dialog;
 mod jobs;
+mod last_messages;
 mod launches;
 mod layout;
 mod links;
 mod machine_form;
 mod machine_links;
+mod machine_memory;
 mod machine_usage;
 mod machines;
 mod menus;
@@ -156,6 +158,7 @@ mod queue_list_dialog;
 mod queue_panel;
 mod queue_result_dialog;
 mod queue_results;
+mod queue_there;
 mod recap_panel;
 mod refresh;
 mod remote_access;
@@ -437,6 +440,7 @@ impl App {
             self.clients.events.bell_wake(now),
             self.surface_wake(now),
             self.panels.queued.wake(clock),
+            self.auto_wake(now),
             self.popup_wake(now),
             self.card_wake(now),
             self.typed_wake(now),
@@ -485,6 +489,7 @@ impl App {
         self.follow_bot_agents(now);
         self.drive_bot_reports(now);
         self.drive_restarts(now);
+        self.drive_team_accounts(now);
         self.keep_awake(now);
         self.offer_star(now, clock);
         self.offer_tour(now);
@@ -576,11 +581,13 @@ impl App {
             todo: self.screen.side == Some(Side::Todo),
             files: self.screen.side == Some(Side::Files),
             flow: self.screen.side == Some(Side::Flow),
+            collapsed_sections: self.screen.sections.listed(),
         }
     }
 
     pub(crate) fn restore(&mut self, saved: &State, area: Rect) -> bool {
         self.screen.widths = saved.widths.unwrap_or_default();
+        self.screen.sections = state::Sections::of(&saved.collapsed_sections);
         if let Some(changes) = saved.changes {
             self.panels.changes.set_mode(changes.mode);
             self.panels.changes.set_scope(changes.scope.unwrap_or_default());
@@ -672,7 +679,9 @@ impl App {
             AppEvent::AgentModels { request, kind, result } => self.agent_models_read(request, kind, result),
             AppEvent::FlowFetched(source, result) => self.flow_fetched(&source, result),
             AppEvent::PersonasFetched(source, result) => self.personas_fetched(&source, result),
-            AppEvent::LastMessage { request, result } => self.message_read(request, result),
+            AppEvent::LastMessage { .. } | AppEvent::LastMessageSeen { .. } => self.last_message_read(ev),
+            AppEvent::Awaited { request, result } => self.awaited_read(request, result),
+            AppEvent::Thread { request, result } => self.thread_read(request, result),
             AppEvent::Ports(event) => self.ports_answered(event),
             AppEvent::Processes(event) => self.processes_answered(event, area),
             AppEvent::Encoded { key, result } => self.encoded(key, result),
@@ -687,11 +696,19 @@ impl App {
             AppEvent::Bot(event) => self.bot_event(*event),
             AppEvent::Plugin(event) => self.plugin_answered(event),
             AppEvent::Login(kind, name, login) => self.login_checked(kind, name, login),
-            AppEvent::Restarted(restarted) => self.restarted(*restarted),
+            AppEvent::Restarted(_) | AppEvent::TeamRestarted(_) => self.restart_event(ev),
             AppEvent::Machine(event) => self.machine_event(event),
             AppEvent::Cloned { request, result } => self.clone_answered(request, result, area),
         }
         Ok(())
+    }
+
+    fn last_message_read(&mut self, ev: AppEvent) {
+        match ev {
+            AppEvent::LastMessage { request, result } => self.message_read(request, result),
+            AppEvent::LastMessageSeen { pane, agent, read, said } => self.last_message_seen((pane, agent), read, said),
+            _ => {}
+        }
     }
 
     fn terminal_event(&mut self, ev: AppEvent) {

@@ -37,8 +37,33 @@ fn every_request_reads_from_its_documented_json() {
     );
     assert_eq!(
         request("close-agent", &json!({"pane": 4, "check": true, "delete_branch": true})).command,
-        Command::CloseAgent(CloseAgent { pane: 4, check: true, delete_branch: true, force: false, unlock: false })
+        Command::CloseAgent(CloseAgent { pane: 4, check: true, delete_branch: true, ..CloseAgent::default() })
     );
+}
+
+fn bounded_keep() -> CloseAgent {
+    CloseAgent { pane: 4, keep: true, tabs: Some(vec![9, 11]), stops: Some(vec![4, 5]), ..CloseAgent::default() }
+}
+
+#[test]
+fn a_kept_and_bounded_close_agent_is_written_as_its_fixture() {
+    let written = serde_json::to_string_pretty(&Command::CloseAgent(bounded_keep())).expect("json");
+
+    assert_eq!(written, fixture!("control/close-agent/request.json").trim_end());
+}
+
+#[test]
+fn the_kept_and_bounded_close_agent_fixture_reads_back() {
+    let read: Request = serde_json::from_str(fixture!("control/close-agent/request.json")).expect("a request");
+
+    assert_eq!(read.command, Command::CloseAgent(bounded_keep()));
+}
+
+#[test]
+fn an_older_agent_closing_reads_with_no_closed_agents() {
+    let read: AgentClosing = serde_json::from_value(json!({"pane": 4, "closed": true})).expect("an answer");
+
+    assert_eq!(read.closed_agents, 0);
 }
 
 #[test]
@@ -81,6 +106,7 @@ fn the_strict_check_knows_every_field_of_a_request() {
         ("move", json!({"item": {"tab": 9}, "before": 1, "into": 2, "ungroup": true})),
         ("move-pane", json!({"pane": 4, "target": 7, "place": "swap"})),
         ("collapse", json!({"item": {"group": 3}})),
+        ("expand", json!({"section": "agents"})),
         ("group-new", json!({"name": "work"})),
         ("group-style", json!({"group": 3, "icon": "★", "colour": 99})),
         ("group-delete", json!({"group": 3, "close_projects": true})),
@@ -178,6 +204,7 @@ fn agent_closing() -> AgentClosing {
         run: Some(2),
         closed: true,
         warning: Some("could not delete the branch wt-reviewer: not fully merged".into()),
+        closed_agents: 2,
     }
 }
 

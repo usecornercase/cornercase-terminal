@@ -293,11 +293,12 @@ fn a_worktree_is_checked_and_removed_with_the_boot_of_this_run() {
 #[test]
 fn every_form_of_mark_move_pane_account_restart_and_context_refuses_an_earlier_boot_and_changes_nothing() {
     let Panes { session, agent, agent_tab, shell, split } = a_machine_with_an_agent_and_a_split_tab();
-    let forms: [&[&str]; 13] = [
+    let forms: [&[&str]; 14] = [
         &["mark"],
         &["mark", "--pane", &agent],
         &["mark", "--tab", &agent_tab],
         &["mark", "--pane", &agent, "--reviewed"],
+        &["mark", "--pane", &agent, "--seen"],
         &["move-pane", "--pane", &split, "--target", &shell, "--place", "left"],
         &["move-pane", "--pane", &split, "--target", &shell, "--place", "swap", "--json"],
         &["account", "restart", "claude", "work"],
@@ -414,7 +415,7 @@ fn nothing_stale_arrived(typed: &Typed) {
 fn every_form_of_send_input_and_paste_file_refuses_an_earlier_boot_and_types_nothing() {
     let typed = a_machine_with_a_shell_to_type_into();
     let Typed { session, pane, tab, file } = &typed;
-    let forms: [&[&str]; 7] = [
+    let forms: [&[&str]; 8] = [
         &["send", "--pane", pane, "stale-send"],
         &["send", "--tab", tab, "--enter", "stale-enter"],
         &["send", "--pane", pane, "--enter", "--wait", "--timeout", "5", "stale-wait"],
@@ -422,6 +423,7 @@ fn every_form_of_send_input_and_paste_file_refuses_an_earlier_boot_and_types_not
         &["input", "--pane", pane, r#"{"text": "stale-typed"}"#, r#"{"key": {"code": "enter"}}"#],
         &["paste-file", "--pane", pane, file],
         &["paste-file", "--pane", pane, file, "--name", "x.txt", "--json"],
+        &["paste-file", "--undo", "--pane", pane, file],
     ];
 
     refuses_every_form_and_changes_nothing(session, &forms);
@@ -644,6 +646,7 @@ mod a_server_that_knows_no_boot {
     #[case::events_without_the_feature(WITHOUT_THE_FEATURE, &["events", "--boot", "1-1"])]
     #[case::changes_shared_without_a_contract(WITHOUT_A_CONTRACT, &["changes", "shared", "--workspace", "7", "--boot", "1-1"])]
     #[case::flow_run_without_the_feature(WITHOUT_THE_FEATURE, &["flow", "run", "Quick", "--prompt", "x", "--boot", "1-1"])]
+    #[case::paste_undo_without_the_feature(WITHOUT_THE_FEATURE, &["paste-file", "--undo", "--pane", "7", "FILE", "--boot", "1-1"])]
     fn an_operation_it_runs_gets_only_the_contract(#[case] answer: &'static str, #[case] args: &[&str]) {
         let frames = refused_both_ways(args, |session| answering(session, answer));
 

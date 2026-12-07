@@ -410,6 +410,9 @@ fn run_split(split: &args::SplitArgs) -> Result<()> {
 }
 
 fn run_send(send: args::SendArgs) -> Result<()> {
+    if !send.after_paste.is_empty() {
+        client::use_paste_then_send()?;
+    }
     let text = send.text.map(|text| if text == "-" { stdin() } else { Ok(text) }).transpose()?;
     let Target { pane, tab, .. } = send.target;
     let request = control::SendText {
@@ -421,6 +424,7 @@ fn run_send(send: args::SendArgs) -> Result<()> {
         until: send.until.map_or(Until::Stops, Until::from),
         timeout: send.timeout,
         force: send.force,
+        after_paste: send.after_paste,
     };
     let value = ask("send", control::Command::Send(request))?;
     if !send.print.json {
@@ -430,8 +434,15 @@ fn run_send(send: args::SendArgs) -> Result<()> {
 }
 
 fn warn(value: &Value) {
+    picked(value);
     if let Some(warning) = value.get("warning").and_then(Value::as_str) {
         note(&format!("warning: {warning}\n"));
+    }
+}
+
+pub(super) fn picked(value: &Value) {
+    if let Some(auto) = value.get("auto").and_then(Value::as_str) {
+        note(&format!("{auto}\n"));
     }
 }
 
@@ -442,7 +453,10 @@ fn run_keys(keys: args::KeysArgs) -> Result<()> {
 
 fn run_mark(mark: &args::MarkArgs) -> Result<()> {
     let Target { pane, tab, .. } = mark.target;
-    let request = control::Mark { pane, tab, reviewed: mark.reviewed };
+    if mark.seen {
+        client::use_mark_seen()?;
+    }
+    let request = control::Mark { pane, tab, reviewed: mark.reviewed, seen: mark.seen };
     warn(&ask("mark", control::Command::Mark(request))?);
     Ok(())
 }
@@ -576,11 +590,9 @@ fn event_line(value: &Value) -> String {
             let state = |state: &Option<String>| state.clone().unwrap_or_else(|| "none".into());
             format!("{subject}  {agent}  {} → {}", state(from), state(to))
         }
+        (Some(subject), What::LastMessage { agent }) => format!("{subject}  {agent}  last message changed"),
         (Some(subject), What::Exited { program }) => format!("{subject}  {program}  exited"),
-        (Some(subject), What::Clipboard { text }) => {
-            let bytes = text.len();
-            format!("{subject}  clipboard  {bytes} byte{}", if bytes == 1 { "" } else { "s" })
-        }
+        (Some(subject), What::Clipboard { text }) => clipboard_line(&subject, text.len()),
         (Some(subject), What::Bell { count }) if *count > 1 => format!("{subject}  bell  {count} times"),
         (Some(subject), What::Bell { .. }) => format!("{subject}  bell"),
         (Some(subject), What::Notice { token, message, .. }) => format!("{subject}  notice  {message}  {token}"),
@@ -602,6 +614,10 @@ fn event_line(value: &Value) -> String {
         )),
         (None, _) => value.to_string(),
     }
+}
+
+fn clipboard_line(subject: &str, bytes: usize) -> String {
+    format!("{subject}  clipboard  {bytes} byte{}", if bytes == 1 { "" } else { "s" })
 }
 
 fn recap_line(range: &str, (state, agent): (&str, &str), error: Option<&str>) -> String {
@@ -657,9 +673,24 @@ fn issue_features(issue: &args::issue::IssueArg) -> Result<()> {
     Ok(())
 }
 
+fn adds_to_issue_prompt(start: &StartArgs) -> bool {
+    start.issue.key.is_some() && (start.prompt.is_some() || start.prompt_file.is_some())
+}
+
+fn start_features(start: &StartArgs) -> Result<()> {
+    issue_features(&start.issue)?;
+    if adds_to_issue_prompt(start) {
+        client::use_start_issue_prompt()?;
+    }
+    Ok(())
+}
+
 fn machine(on: args::machine::MachineArg) -> Result<Option<String>> {
     if on.machine.is_some() {
         client::use_machine_start()?;
+    }
+    if on.machine.as_deref().is_some_and(crate::machines::memory::is_auto) {
+        client::use_machine_auto()?;
     }
     Ok(on.machine)
 }
@@ -671,6 +702,13 @@ pub(super) fn machine_boot(on: &args::machine::MachineArg, boot: &args::BootArg)
 fn placed(asked: bool) -> Result<bool> {
     if asked {
         client::use_placed_start()?;
+    }
+    Ok(asked)
+}
+
+fn folded(asked: bool) -> Result<bool> {
+    if asked {
+        client::use_start_folded()?;
     }
     Ok(asked)
 }
@@ -693,10 +731,10 @@ fn unwaited(start: &StartArgs) -> Result<()> {
 
 fn run_start(start: StartArgs) -> Result<()> {
     unwaited(&start)?;
+    start_features(&start)?;
     let prompt = read_prompt(start.prompt, start.prompt_file)?;
     let chosen = start.model.is_some() || start.mode.is_some() || start.effort.is_some();
     let name = if chosen { "start-with" } else { "start" };
-    issue_features(&start.issue)?;
     let (profile, accounts) = accounts::profile_arg(start.profile)?;
     let machine_boot = machine_boot(&start.on, &start.boot);
     let request = control::Start {
@@ -722,6 +760,7 @@ fn run_start(start: StartArgs) -> Result<()> {
         machine_boot,
         placed: placed(start.placed)?,
         fresh: fresh(&start.fresh)?,
+        folded: folded(start.folded)?,
     };
     let command = if name == "start" { control::Command::Start(request) } else { control::Command::StartWith(request) };
     let value = ask(name, command)?;

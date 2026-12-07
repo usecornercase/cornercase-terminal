@@ -134,6 +134,7 @@ impl App {
             started: Instant::now(),
             steps: 0,
             briefed: Briefed::of(&input.bot),
+            account: input.bot.account.clone(),
         });
         self.spawn_bot_job(input, id, running);
     }

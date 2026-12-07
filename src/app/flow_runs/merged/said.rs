@@ -69,6 +69,16 @@ fn freed_parts(place: &str, freed: &BuildsFreed) -> Vec<String> {
     parts
 }
 
+pub(super) fn cut_said(cut: usize, and: Option<&str>) -> Option<String> {
+    let cut = match cut {
+        0 => None,
+        1 => Some("1 turn cut".to_string()),
+        n => Some(format!("{n} turns cut")),
+    };
+    let parts: Vec<String> = cut.into_iter().chain(and.map(str::to_string)).collect();
+    (!parts.is_empty()).then(|| parts.join(", "))
+}
+
 pub(super) fn builds_said(trees: &[TreeFreed]) -> (String, bool) {
     let total: u64 = trees.iter().map(TreeFreed::bytes).sum();
     let mut parts = Vec::new();

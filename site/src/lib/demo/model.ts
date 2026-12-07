@@ -24,6 +24,7 @@ export interface Pane {
   notified?: boolean;
   parent?: number | null;
   collapsed?: boolean;
+  account?: string;
 }
 
 export interface TreeSpot {
@@ -192,7 +193,10 @@ export type MenuAction =
   | { kind: 'worktrees'; project: number }
   | { kind: 'ports'; workspace: number }
   | { kind: 'help'; item: HelpItem }
-  | { kind: 'more'; item: MoreItem };
+  | { kind: 'more'; item: MoreItem }
+  | { kind: 'flowAccount'; workspace: number; agent: string; index: number }
+  | { kind: 'flowAccountNote'; workspace: number; agent: string }
+  | { kind: 'manageAccounts' };
 
 export type HelpItem = 'tour' | 'catalogue' | 'docs' | 'keys' | 'bug';
 
@@ -284,6 +288,8 @@ export interface Config {
   worktreesDir: string;
   freshBranches: boolean;
   fetchMinutes: number;
+  defaultMemory: string;
+  computerName: string;
   agent: string;
   submit: boolean;
   trust: boolean;
@@ -324,6 +330,8 @@ export const defaultConfig = (): Config => ({
   worktreesDir: '~/.cornercase/worktrees',
   freshBranches: false,
   fetchMinutes: 5,
+  defaultMemory: '4GB',
+  computerName: '',
   agent: 'claude',
   submit: false,
   trust: false,

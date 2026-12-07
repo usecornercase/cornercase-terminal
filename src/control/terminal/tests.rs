@@ -204,11 +204,42 @@ fn a_paste_file_request_logs_its_size_but_never_its_name_or_bytes() {
 }
 
 #[test]
-fn a_pasted_answer_holds_the_pane_the_path_and_the_size() {
-    let pasted = Pasted { pane: 12, path: "/s/pasted/a/shot.png".into(), bytes: 5 };
+fn an_undo_is_logged_as_a_mark_but_never_its_path() {
+    let args = json!({"pane": 12, "undo": "/s/pasted/a/secret-plan.png"});
+    let parsed: Request = serde_json::from_value(json!({"command": "paste-file", "args": args})).expect("a request");
+
+    let fields = parsed.command.fields();
+
+    assert!(fields.contains(&("undo", "true".to_string())), "{fields:?}");
+    assert!(!fields.iter().any(|(_, value)| value.contains("secret-plan")), "{fields:?}");
+}
+
+#[rstest]
+#[case::removed(None, json!(null))]
+#[case::kept(Some(Stays::NotLast), json!("not-last"))]
+fn an_unpasted_answer_always_says_why(#[case] why: Option<Stays>, #[case] said: Value) {
+    let unpasted = Unpasted { pane: 12, path: "/s/a.png".into(), removed: why.is_none(), why };
+
+    assert_eq!(
+        serde_json::to_value(&unpasted).expect("json"),
+        json!({"pane": 12, "path": "/s/a.png", "removed": why.is_none(), "why": said})
+    );
+}
+
+#[test]
+fn an_unknown_why_from_a_newer_server_is_read_as_other() {
+    let read: Unpasted =
+        serde_json::from_value(json!({"pane": 1, "path": "p", "removed": false, "why": "later"})).expect("an answer");
+
+    assert_eq!(read.why, Some(Stays::Other));
+}
+
+#[test]
+fn a_pasted_answer_holds_the_pane_the_path_the_size_and_the_paste() {
+    let pasted = Pasted { pane: 12, path: "/s/pasted/a/shot.png".into(), bytes: 5, paste: 7 };
 
     assert_eq!(
         serde_json::to_value(&pasted).expect("json"),
-        json!({"pane": 12, "path": "/s/pasted/a/shot.png", "bytes": 5})
+        json!({"pane": 12, "path": "/s/pasted/a/shot.png", "bytes": 5, "paste": 7})
     );
 }

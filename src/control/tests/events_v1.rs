@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use rstest::rstest;
@@ -87,6 +88,7 @@ fn pane_samples() -> Vec<Sample> {
         sample!("control/events/v1/dropped.json", event(What::Dropped { count: 12 }, Ids::default())),
         sample!("control/events/v1/clipboard.json", event(What::Clipboard { text: "hello\nworld".into() }, pane())),
         sample!("control/events/v1/bell.json", event(What::Bell { count: 3 }, pane())),
+        sample!("control/events/v1/last-message.json", event(What::LastMessage { agent: "claude".into() }, pane())),
     ]
 }
 
@@ -262,6 +264,18 @@ fn messages() -> Vec<Sample> {
             event(what("flow-merged", failed, vec![4, 5], true), workspace)
         ),
         sample!("control/events/v1/message-flow-exited.json", event(exited(), workspace)),
+        sample!(
+            "control/events/v1/message-queue-waiting.json",
+            event(
+                what(
+                    "queue-waiting",
+                    "queued agent 7 waits for room: 1st in line, needs 6 GB · best: torre 4.1 GB",
+                    vec![],
+                    false
+                ),
+                Ids::default()
+            )
+        ),
     ]
 }
 
@@ -375,6 +389,17 @@ fn a_message_reaches_readers_of_notices_and_the_pane_readers_it_names(
     let event = a_message(named);
 
     assert!(event.notice());
+    assert!(!event.host());
+    assert_eq!(event.about(&reader), about);
+}
+
+#[rstest]
+#[case::its_pane(vec![4], true)]
+#[case::another_pane(vec![5], false)]
+fn a_last_message_is_about_its_pane_and_needs_no_opt_in(#[case] reader: Vec<u64>, #[case] about: bool) {
+    let event = event(What::LastMessage { agent: "claude".into() }, pane());
+
+    assert!(!event.notice());
     assert!(!event.host());
     assert_eq!(event.about(&reader), about);
 }

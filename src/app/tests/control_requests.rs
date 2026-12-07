@@ -47,9 +47,9 @@ fn ask(app: &mut App, caller: Option<u64>, command: Command) {
 }
 
 #[derive(Debug)]
-struct Refused {
-    code: String,
-    message: String,
+pub(super) struct Refused {
+    pub(super) code: String,
+    pub(super) message: String,
 }
 
 fn call(app: &mut App, command: &str, args: &Value) -> std::result::Result<Value, Refused> {
@@ -167,7 +167,7 @@ fn ok(app: &mut App, command: &str, args: &Value) -> Value {
     call(app, command, args).unwrap_or_else(|e| panic!("{command} refused: {} {}", e.code, e.message))
 }
 
-fn refused(app: &mut App, command: &str, args: &Value) -> Refused {
+pub(super) fn refused(app: &mut App, command: &str, args: &Value) -> Refused {
     match call(app, command, args) {
         Ok(value) => panic!("{command} was taken: {value}"),
         Err(refused) => refused,
@@ -271,8 +271,12 @@ struct Agent {
 #[cfg(unix)]
 impl Agent {
     fn new() -> Self {
+        Self::running(FakeClaude::CONTROL)
+    }
+
+    fn running(script: &str) -> Self {
         let (config, project) = (TempDir::new(), TempDir::new());
-        let fake = FakeClaude::running(FakeClaude::CONTROL);
+        let fake = FakeClaude::running(script);
         let settings = Config {
             agent_commands: [("claude".to_string(), fake.script().display().to_string())].into(),
             agent_args: [("claude".to_string(), vec![fake.dir().display().to_string()])].into(),
@@ -320,6 +324,13 @@ impl Agent {
     fn answered(&mut self, what: &str) -> Response {
         answered(&mut self.app, &self.rx, what)
     }
+}
+
+#[cfg(unix)]
+fn turn(agent: &mut Agent, id: u64) {
+    agent.refreshing("the agent works", |a| pane(a, id).agent.status() == Some(activity::Status::Working));
+    agent.finish();
+    agent.refreshing("the turn is over", |a| pane(a, id).agent.status() != Some(activity::Status::Working));
 }
 
 #[cfg(unix)]
@@ -627,6 +638,7 @@ fn reacted(message: i64) -> impl Fn(&Order) -> bool {
 #[cfg(unix)]
 mod account_home;
 mod account_login;
+mod account_remove;
 mod accounts;
 mod agent_models;
 mod agents;
@@ -661,6 +673,7 @@ mod flow_sharing;
 mod flow_sync;
 #[cfg(unix)]
 mod flows;
+mod folded;
 mod following_the_app;
 mod fresh_branches;
 mod gemini;
@@ -670,6 +683,7 @@ mod held;
 mod holding;
 mod issues;
 mod journal;
+mod last_message_events;
 mod merge_check;
 mod merged_builds;
 mod messages;
@@ -681,6 +695,8 @@ mod pane_moves;
 mod parents;
 #[cfg(unix)]
 mod pasting;
+#[cfg(unix)]
+mod pending;
 mod personas;
 #[cfg(unix)]
 mod placed;
@@ -696,6 +712,7 @@ mod recap;
 mod repos;
 mod run_setup;
 mod searching;
+mod section_folds;
 mod setup;
 mod start_server;
 mod stats_cached;
@@ -704,6 +721,7 @@ mod surfaces;
 mod talking;
 mod telegram;
 mod theme;
+mod thread;
 mod todo_sending;
 mod todos;
 mod tours;

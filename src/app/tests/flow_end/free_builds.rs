@@ -5,7 +5,7 @@ use super::close_when_merged::{opted, pull, workspace_id};
 use super::*;
 use crate::app::tests::control_requests::build_folders::with_builds;
 use crate::app::tests::pull_requests::{gh_answering, repo_on};
-use crate::flows::run::{FREE_SETTLE, MERGED_GRACE, RoleWorktree};
+use crate::flows::run::{FREE_SETTLE, MERGED_GIVE_UP, MERGED_GRACE, RoleWorktree};
 use crate::test_util::Running;
 
 struct Team {
@@ -116,6 +116,31 @@ fn a_merged_run_that_frees_its_builds_frees_its_worktree_and_its_roles_and_says_
     assert!(kind == "flow-merged" && words.ends_with("of builds freed") && !failed, "{told:?}");
     assert_eq!(said, format!("{words} · ▶ on the workspace reopens them"));
     assert!(!team.repo.app.freeing_path(&team.own) && !team.repo.app.freeing_path(&team.role));
+}
+
+#[test]
+fn a_forced_close_says_the_cut_turn_while_freeing_and_once_freed() {
+    let mut team = team(true);
+    pull(&mut team.repo, "\"OPEN\"");
+    team.repo.app.close_merged_runs(Instant::now());
+    pull(&mut team.repo, "\"MERGED\"");
+    let t0 = Instant::now();
+    orchestrator(&mut team.repo.app).agent.update(Some(Activity::Working), true, t0);
+    team.repo.app.clients.events.subscribe(1, Vec::new(), false, true);
+    let _ = team.repo.app.take_events();
+    team.repo.app.close_merged_runs(t0);
+    team.repo.app.close_merged_runs(t0 + MERGED_GRACE);
+    assert_eq!(team.repo.app.runs.all().len(), 1);
+    team.repo.app.close_merged_runs(t0 + MERGED_GIVE_UP);
+
+    let said = team.repo.app.messages.toast.as_ref().expect("a toast").message.clone();
+    assert!(said.contains("1 turn cut, freeing the builds"), "{said}");
+    freed(&mut team, t0 + MERGED_GIVE_UP, "of builds freed");
+
+    let said = team.repo.app.messages.toast.as_ref().expect("a toast").message.clone();
+    assert!(said.contains("1 turn cut, ") && said.contains("of builds freed"), "{said}");
+    let told = merged(&mut team.repo.app);
+    assert!(told[0].1.contains("1 turn cut, ") && told[0].1.contains("of builds freed"), "{told:?}");
 }
 
 #[test]

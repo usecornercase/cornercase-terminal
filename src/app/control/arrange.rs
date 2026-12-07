@@ -6,7 +6,7 @@ use super::{Asker, Handled, conflict, json, malformed, name_of, none, pane_ids, 
 use crate::app::menus::{Marked, Target};
 use crate::app::notifications::{Message, MessageKind, Went};
 use crate::app::{App, Toast};
-use crate::control::arrange::{GroupDelete, GroupNew, GroupStyle, Move, MovePane, Styled};
+use crate::control::arrange::{Fold, GroupDelete, GroupNew, GroupStyle, Move, MovePane, Styled};
 use crate::control::contract::{Code, Refusal};
 use crate::control::terminal::Moved;
 use crate::control::{self, Command, Done, Item, Layout, Request, TodoItem, TodoList};
@@ -18,15 +18,20 @@ use crate::ui;
 
 impl App {
     pub(super) fn mark_request(&mut self, asker: Asker, mark: &control::Mark) -> Handled {
+        if mark.seen && mark.reviewed {
+            return Err(malformed("`mark` takes `seen` or `reviewed`, not both"));
+        }
         let pane = self.target(asker, mark.pane, mark.tab)?;
         if self.projects.pane_by(pane).is_none() {
             return Err(none("pane", pane));
         }
-        if self.mark(Marked::Pane(pane), !mark.reviewed) == 0 {
+        let marked =
+            if mark.seen { self.see_marked(Marked::Pane(pane)) } else { self.mark(Marked::Pane(pane), !mark.reviewed) };
+        if marked == 0 {
             return Err(format!("pane {pane} runs no agent cornercase reads, so there is nothing to mark").into());
         }
         let warning = self.runs.owed_at(pane);
-        Ok(Some(json(&Done { warning: warning.filter(|_| !mark.reviewed), ..pane_ids(pane) })))
+        Ok(Some(json(&Done { warning: warning.filter(|_| !mark.reviewed && !mark.seen), ..pane_ids(pane) })))
     }
 
     pub(in crate::app) fn go_request(&mut self, asker: Asker, go: &control::Go) -> Handled {
@@ -333,7 +338,19 @@ impl App {
         Ok(())
     }
 
-    pub(super) fn fold_request(&mut self, command: &str, item: Item, collapsed: bool) -> Handled {
+    pub(super) fn fold_request(&mut self, command: &str, fold: &Fold, collapsed: bool) -> Handled {
+        match (fold.item, fold.section) {
+            (Some(item), None) => self.fold_item(command, item, collapsed),
+            (None, Some(section)) => {
+                self.set_section_fold(section, collapsed);
+                Ok(Some(json(&Done::default())))
+            }
+            (Some(_), Some(_)) => Err(malformed(format!("`{command}` takes an item or a section, not both"))),
+            (None, None) => Err(malformed(format!("`{command}` needs an item or a section"))),
+        }
+    }
+
+    fn fold_item(&mut self, command: &str, item: Item, collapsed: bool) -> Handled {
         let target = match item {
             Item::Group(id) => {
                 self.group_index(id).ok_or_else(|| none("group", id))?;

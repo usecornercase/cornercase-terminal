@@ -17,21 +17,26 @@
       ],
       "author": "bo",
       "updated_at": "2026-09-19T12:00:00Z",
-      "branch": "issue-7-fix-the-login"
+      "branch": "issue-7-fix-the-login",
+      "project": 3
     }
   ],
   "sources": [
     {
       "source": "github",
       "count": 1,
-      "cached": false
+      "cached": false,
+      "project": 3,
+      "next": "100",
+      "search": "tracker"
     },
     {
       "source": "linear",
       "count": 0,
       "cached": true,
       "account": "@ana in acme",
-      "error": "Linear answered 429"
+      "error": "Linear answered 429",
+      "search": "local"
     }
   ]
 }

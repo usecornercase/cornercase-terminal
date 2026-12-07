@@ -1,0 +1,12 @@
+---
+source: src/ui/files/bar/tests.rs
+expression: "render(&View\n{ bar: crate::ui::files::Bar { mode: Mode::Name, ..tree().bar }, ..tree() })"
+---
+  Files  ~/projects/shop                     ×
+  ⌕ file names                     text  names
+
+  ▾ src                                      ●
+    ▸ ui                                     ●
+      main.rs                                M
+▌     lib.rs
+    README.md

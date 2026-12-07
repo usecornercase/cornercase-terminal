@@ -1,11 +1,10 @@
 ---
 source: src/app/tests/flows_dialog/personas.rs
-assertion_line: 232
 expression: "shown(&mut s.app, WIDE).replace(&server.url(), \"SERVER\")"
 ---
 "  ⌕ search projects, workspaces, tabs                    │                                                                                            "
 "                                                         │                                                                                            "
-" Proj╭─ Flows › personas › import ──────────────────────────────────────────────────────────────────────────────────────────────────────────────╮     "
+" ▾ Pr╭─ Flows › personas › import ──────────────────────────────────────────────────────────────────────────────────────────────────────────────╮     "
 "     │ 1 of 2 in octo/agents match: check the ones to import                                                                                    │     "
 "  + N│  ⌕ test                                                                                                                                  │     "
 "     │ ▌ [ ] Testing               1 persona  check all shown                                                                                   │     "
