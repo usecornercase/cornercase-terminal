@@ -398,7 +398,9 @@ impl Role {
     }
 
     pub(crate) fn persona_flag(&self) -> Option<&'static str> {
-        self.persona().and(Known::of(&self.agent)?.system_prompt_file())
+        let flag = self.persona().and(Known::of(&self.agent)?.system_prompt_file())?;
+        let named = |arg: &String| arg.strip_prefix(flag).is_some_and(|rest| rest.is_empty() || rest.starts_with('='));
+        (!self.args.iter().any(named)).then_some(flag)
     }
 
     pub(crate) fn summary(&self) -> String {

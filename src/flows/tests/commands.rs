@@ -152,6 +152,18 @@ fn a_persona_is_the_system_prompt_only_where_the_agent_takes_one_from_a_file(
     assert!(!command(&Config::default(), &without, Some(dir)).expect("a known agent").contains("system-prompt"));
 }
 
+#[rstest]
+#[case::apart(&["--append-system-prompt-file", "mine.md"])]
+#[case::joined(&["--append-system-prompt-file=mine.md"])]
+fn a_role_that_appends_its_own_file_reads_the_persona_instead(#[case] own: &[&str]) {
+    let args = own.iter().map(|a| (*a).to_string()).collect();
+    let role = Role { agent: "claude".into(), persona: Some("reviewer".into()), args, ..Role::default() };
+    let line = command(&Config::default(), &role, Some(std::path::Path::new("r"))).expect("a known agent");
+    assert_eq!(line.matches("--append-system-prompt-file").count(), 1, "{line}");
+    assert!(line.contains("mine.md") && !line.contains("reviewer.md"), "{line}");
+    assert_eq!(role.persona_flag(), None);
+}
+
 #[test]
 fn opencode_gets_no_folder_flag() {
     let role = Role { agent: "opencode".into(), ..Role::default() };
