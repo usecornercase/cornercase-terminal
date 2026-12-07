@@ -2,22 +2,11 @@
 
 use rstest::rstest;
 
+use super::pasting::{cat_with, keeping, pasted_file, quiet_cat_pane};
 use super::*;
 
 fn cat_pane(app: &mut App, rx: &Receiver<AppEvent>) -> u64 {
     cat_with(app, rx, "")
-}
-
-fn quiet_cat_pane(app: &mut App, rx: &Receiver<AppEvent>) -> u64 {
-    cat_with(app, rx, "stty -echo; ")
-}
-
-fn cat_with(app: &mut App, rx: &Receiver<AppEvent>, before: &str) -> u64 {
-    let id = first(app);
-    type_line(app, &format!("{before}echo cat-\"\"starts; cat -v"));
-    pump_until(app, rx, "cat runs", |a| pane_screen(a, id).contains("cat-starts"));
-    pump_until(app, rx, "cat is in the foreground", |a| pane(a, id).program(&a.config).as_deref() == Some("cat"));
-    id
 }
 
 fn drafting() -> (App, Receiver<AppEvent>, u64) {
@@ -342,4 +331,118 @@ fn claude_codes_dim_suggestion_is_not_a_draft() {
     term.settle_draft(Instant::now());
 
     assert!(!pane(&agent.app, id).draft(Instant::now()));
+}
+
+fn after_paste(id: u64, text: &str, pastes: &[u64]) -> Command {
+    let send = wire::SendText {
+        pane: Some(id),
+        text: Some(text.into()),
+        enter: true,
+        after_paste: pastes.to_vec(),
+        ..wire::SendText::default()
+    };
+    Command::Send(send)
+}
+
+fn flat(app: &App, id: u64) -> String {
+    pane_screen(app, id).split_whitespace().collect()
+}
+
+#[test]
+fn a_send_after_its_own_pasted_file_joins_the_path_and_is_entered() {
+    let (mut app, rx) = app();
+    let _temp = keeping(&mut app);
+    let id = quiet_cat_pane(&mut app, &rx);
+    let (paste, path) = pasted_file(&mut app, &rx, id);
+    app.clients.set_typing_holds(Duration::from_secs(600));
+
+    ask(&mut app, None, after_paste(id, "what-is-this", &[paste]));
+    done(answered(&mut app, &rx, "the send is entered"));
+
+    let joined = format!("{path}what-is-this");
+    pump_until(&mut app, &rx, "cat reads the path and the text", |a| flat(a, id).contains(&joined));
+    assert!(!pane(&app, id).draft(Instant::now()), "the Enter took the line");
+    app.clients.set_typing_holds(Duration::ZERO);
+    ask(&mut app, None, send_text(id, "next", true, false));
+    assert_eq!(app.held_sends(id), 0, "a send after the line has gone is not held");
+    done(answered(&mut app, &rx, "the next goes out"));
+}
+
+#[test]
+fn a_send_that_does_not_name_the_paste_waits_as_before() {
+    let (mut app, rx) = app();
+    let _temp = keeping(&mut app);
+    let id = quiet_cat_pane(&mut app, &rx);
+    pasted_file(&mut app, &rx, id);
+
+    ask(&mut app, None, send_text(id, "theirs", true, false));
+
+    held_now(&mut app);
+    let row = app.report(None).panes().into_iter().find(|row| row.pane == id).expect("the row");
+    assert_eq!((row.held_sends, row.draft), (1, true));
+}
+
+#[test]
+fn a_person_typing_after_the_paste_still_holds_the_send() {
+    let (mut app, rx) = app();
+    let _temp = keeping(&mut app);
+    let id = quiet_cat_pane(&mut app, &rx);
+    let (paste, _) = pasted_file(&mut app, &rx, id);
+    type_text(&mut app, "x");
+
+    ask(&mut app, None, after_paste(id, "late", &[paste]));
+    held_now(&mut app);
+
+    send_key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+    done(answered(&mut app, &rx, "the send goes out after the person's line"));
+}
+
+#[test]
+fn a_paste_over_a_persons_draft_does_not_free_the_send() {
+    let (mut app, rx) = app();
+    let _temp = keeping(&mut app);
+    let id = quiet_cat_pane(&mut app, &rx);
+    type_text(&mut app, "mine");
+    let (paste, _) = pasted_file(&mut app, &rx, id);
+
+    ask(&mut app, None, after_paste(id, "late", &[paste]));
+
+    held_now(&mut app);
+    assert_eq!(app.held_sends(id), 1);
+}
+
+#[rstest]
+#[case::every_file(true, 0)]
+#[case::the_last_only(false, 1)]
+fn a_send_names_every_file_pasted_into_the_line(#[case] both: bool, #[case] held: usize) {
+    let (mut app, rx) = app();
+    let _temp = keeping(&mut app);
+    let id = quiet_cat_pane(&mut app, &rx);
+    let (first, _) = pasted_file(&mut app, &rx, id);
+    let (second, _) = pasted_file(&mut app, &rx, id);
+    let named = if both { vec![first, second] } else { vec![second] };
+
+    ask(&mut app, None, after_paste(id, "both", &named));
+
+    assert_eq!(app.held_sends(id), held);
+}
+
+#[test]
+fn a_send_after_its_paste_goes_ahead_of_the_sends_that_paste_held() {
+    let (mut app, rx) = app();
+    let _temp = keeping(&mut app);
+    let id = quiet_cat_pane(&mut app, &rx);
+    let (paste, path) = pasted_file(&mut app, &rx, id);
+    ask(&mut app, None, send_text(id, "theirs", true, false));
+    held_now(&mut app);
+
+    ask(&mut app, None, after_paste(id, "mine", &[paste]));
+    done(answered(&mut app, &rx, "the client's send is entered first"));
+    done(answered(&mut app, &rx, "then the held one"));
+
+    let mine = format!("{path}mine");
+    pump_until(&mut app, &rx, "cat reads both lines", |a| flat(a, id).contains("theirs"));
+    let screen = flat(&app, id);
+    let at = |text: &str| screen.find(text);
+    assert!(at(&mine).is_some() && at(&mine) < at("theirs"), "{screen}");
 }

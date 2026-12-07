@@ -3,7 +3,9 @@ use std::time::SystemTime;
 
 use serde_json::Value;
 
-use super::{Account, Comment, Detail, Issue, LIMIT, Listed, Person, Query, Source, Who, html, join_body};
+use super::{
+    Account, Comment, Detail, Issue, LIMIT, Listed, Page, Person, Query, Source, Who, found_in, html, join_body,
+};
 use crate::error::{Error, Result};
 use crate::http::{self, Answer, Service, into_json, path_segment, text};
 use crate::time::{Stamp, parse_time};
@@ -129,18 +131,23 @@ impl Api {
         Ok(people)
     }
 
-    pub(crate) fn list(&self, query: &Query) -> Result<Listed> {
+    pub(crate) fn list(&self, query: &Query, page: &Page) -> Result<Listed> {
+        if page.after.is_some() {
+            return Err(Error::Api("Asana lists have no pages".into()));
+        }
         let me = self.me()?;
         let names = names(&self.users(&me)?);
         let account = Account { handle: me.name.clone(), workspace: me.workspace_name.clone() };
         let assignee = self.assignee_filter(query, &me)?;
         let creator = person(&query.people[1], &me.gid);
+        let needle = page.search.to_lowercase();
         let wanted = |task: &Value| {
             text(task, "/resource_subtype") == "default_task"
                 && task["is_rendered_as_separator"].as_bool() != Some(true)
                 && task["parent"].is_null()
                 && assignee.as_deref().is_none_or(|id| text(task, "/assignee/gid") == id)
                 && creator.as_deref().is_none_or(|id| text(task, "/created_by/gid") == id)
+                && (needle.is_empty() || issue(task, &names).is_some_and(|issue| found_in(&issue, &needle)))
         };
         let since = (!query.closed).then(|| {
             let now = Stamp(SystemTime::now()).to_string();
@@ -150,7 +157,7 @@ impl Api {
         let mut issues = self.collect_tasks(&sources, wanted, &names)?;
         issues.sort_by_key(|i| std::cmp::Reverse(parse_time(&i.updated_at).unwrap_or(0)));
         issues.truncate(LIMIT);
-        Ok(Listed { account: Some(account), issues })
+        Ok(Listed { account: Some(account), issues, local: !needle.is_empty(), ..Listed::default() })
     }
 
     fn assignee_filter(&self, query: &Query, me: &Me) -> Result<Option<String>> {

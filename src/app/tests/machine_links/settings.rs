@@ -9,6 +9,7 @@ use crate::settings::{Page, Row};
 const WIDE: Rect = Rect { x: 0, y: 0, width: 144, height: 42 };
 const NARROW: Rect = Rect { x: 0, y: 0, width: 80, height: 24 };
 const VERSION_ROOM: usize = 12;
+const HERE_FREE: &str = " · 6 GB free of 16 GB";
 
 impl Rig {
     fn machines_page(&mut self) {
@@ -55,8 +56,9 @@ impl Rig {
 
     fn shown(&mut self, area: Rect) -> String {
         let room = VERSION_ROOM.saturating_sub(version::CURRENT.len());
-        let drawn = format!("{}{}", version::CURRENT, " ".repeat(room));
-        render(&mut self.app, area).backend().to_string().replace(&drawn, &format!("{:<VERSION_ROOM$}", "<version>"))
+        let drawn = format!("{}{HERE_FREE}{}", version::CURRENT, " ".repeat(room));
+        let hidden = format!("{:<VERSION_ROOM$}{HERE_FREE}", "<version>");
+        render(&mut self.app, area).backend().to_string().replace(&drawn, &hidden)
     }
 }
 
@@ -98,7 +100,7 @@ mod the_page {
 
         assert_eq!(
             (rig.page().page, rig.page().rows()),
-            (Page::Machines, vec![Row::Here, Row::Machine(0), Row::AddMachine])
+            (Page::Machines, vec![Row::Here, Row::Machine(0), Row::AddMachine, Row::DefaultMemory])
         );
     }
 
@@ -110,6 +112,24 @@ mod the_page {
     #[test]
     fn is_drawn_with_each_state_on_a_narrow_window() {
         insta::assert_snapshot!(every_state().shown(NARROW));
+    }
+
+    #[rstest::rstest]
+    #[case::narrow(NARROW)]
+    #[case::wide(WIDE)]
+    fn shows_the_name_typed_for_this_computer(#[case] area: Rect) {
+        let mut rig = on_the_page(Vec::new());
+        rig.app.config.computer_name = String::new();
+        rig.click_row(&Row::Here);
+        assert!(rig.page().edit.is_some(), "a click on the row opens its field");
+        for c in "abcdefghijabcdefghij".chars() {
+            send_key(&mut rig.app, KeyCode::Char(c), KeyModifiers::NONE);
+        }
+
+        let shown = render(&mut rig.app, area).backend().to_string();
+
+        assert!(shown.contains("name of this computer (empty is its host name):"), "{shown}");
+        assert!(shown.contains("abcdefghijabcdefghij"), "{shown}");
     }
 
     #[test]
@@ -157,7 +177,7 @@ mod the_page {
         rig.app.machines.set_status(0, status(State::Older));
         rig.refresh(Duration::from_millis(500));
 
-        assert_eq!((rig.page().rows().len(), rig.selected()), (4, Row::AddMachine));
+        assert_eq!((rig.page().rows().len(), rig.selected()), (5, Row::AddMachine));
     }
 
     #[test]
@@ -230,7 +250,7 @@ mod the_page {
 
         rig.edit(vec![machine("vps", "vps.lan")], Duration::from_secs(2));
 
-        assert_eq!(rig.page().rows(), [Row::Here, Row::Machine(0), Row::AddMachine]);
+        assert_eq!(rig.page().rows(), [Row::Here, Row::Machine(0), Row::AddMachine, Row::DefaultMemory]);
     }
 
     #[test]

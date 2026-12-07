@@ -39,6 +39,11 @@ fn an_authentication_error_says_the_key_was_rejected() {
 mod list {
     use super::*;
 
+    fn listed(server: &FakeHttp, query: &Query, page: &Page) -> Listed {
+        let url = url(server);
+        Api { url: &url, token: "k" }.list(query, page).expect("list")
+    }
+
     fn page(nodes: &str, next: Option<&str>) -> String {
         let info = match next {
             Some(cursor) => format!(r#"{{"hasNextPage":true,"endCursor":"{cursor}"}}"#),
@@ -50,9 +55,7 @@ mod list {
     #[test]
     fn turns_nodes_into_issues() {
         let server = server(vec![VIEWER.into(), page(&format!("{NODE}}}"), None)]);
-        let url = url(&server);
-
-        let listed = Api { url: &url, token: "k" }.list(&Query::default()).expect("list");
+        let listed = listed(&server, &Query::default(), &Page::default());
 
         let expected = Issue {
             source: Source::Linear,
@@ -75,9 +78,7 @@ mod list {
         let a = r#"{"identifier":"ENG-1","number":1,"state":{"type":"started"}}"#;
         let b = r#"{"identifier":"ENG-2","number":2,"state":{"type":"started"}}"#;
         let server = server(vec![VIEWER.into(), page(a, Some("c1")), page(b, None)]);
-        let url = url(&server);
-
-        let listed = Api { url: &url, token: "k" }.list(&Query::default()).expect("list");
+        let listed = listed(&server, &Query::default(), &Page::default());
 
         assert_eq!(listed.issues.iter().map(|i| i.number).collect::<Vec<_>>(), [1, 2]);
         assert!(server.request(2).contains(r#""after":"c1""#), "{}", server.request(2));
@@ -86,20 +87,44 @@ mod list {
     #[test]
     fn leaves_out_completed_and_canceled_by_default() {
         let server = server(vec![VIEWER.into(), page("", None)]);
-        let url = url(&server);
-        Api { url: &url, token: "k" }.list(&Query::default()).expect("list");
+        listed(&server, &Query::default(), &Page::default());
         assert!(server.request(1).contains(r#"{"and":[{"state":{"type":{"nin":["completed","canceled"]}}}]}"#));
     }
 
     #[test]
     fn people_go_into_the_filter() {
         let server = server(vec![VIEWER.into(), page("", None)]);
-        let url = url(&server);
         let query = Query { closed: true, people: [Who::Me, Who::Person("bo".into())] };
-        Api { url: &url, token: "k" }.list(&query).expect("list");
+        listed(&server, &query, &Page::default());
         let expected =
             r#""filter":{"and":[{"assignee":{"isMe":{"eq":true}}},{"creator":{"displayName":{"eq":"bo"}}}]}"#;
         assert!(server.request(1).contains(expected), "{}", server.request(1));
+    }
+
+    #[test]
+    fn a_search_matches_the_title_or_the_description() {
+        let server = server(vec![VIEWER.into(), page("", None)]);
+        listed(&server, &Query::default(), &Page { search: "login".into(), after: None });
+        let expected =
+            r#"{"or":[{"title":{"containsIgnoreCase":"login"}},{"description":{"containsIgnoreCase":"login"}}]}"#;
+        assert!(server.request(1).contains(expected), "{}", server.request(1));
+    }
+
+    #[test]
+    fn a_page_starts_at_its_cursor_and_next_is_the_end_cursor_at_the_limit() {
+        let nodes = |from: u64| {
+            let nodes: Vec<String> = (from..from + 50)
+                .map(|n| format!(r#"{{"identifier":"ENG-{n}","number":{n},"state":{{"type":"started"}}}}"#))
+                .collect();
+            nodes.join(",")
+        };
+        let server = server(vec![VIEWER.into(), page(&nodes(1), Some("c2")), page(&nodes(51), Some("c3"))]);
+        let page = Page { search: String::new(), after: Some("c1".into()) };
+
+        let listed = listed(&server, &Query::default(), &page);
+
+        assert!(server.request(1).contains(r#""after":"c1""#), "{}", server.request(1));
+        assert_eq!((listed.issues.len(), listed.next.as_deref()), (LIMIT, Some("c3")));
     }
 
     #[test]

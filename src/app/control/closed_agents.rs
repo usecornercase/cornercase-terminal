@@ -29,7 +29,10 @@ impl App {
             return Ok(Some(json(&answer)));
         }
         if plan.asks() && !ask.force {
-            return Err(conflict(format!("{}; pass force to close them anyway", Self::agents_risks(&plan))));
+            let risks = Self::agents_risks(&plan);
+            let merged = self.run_of(workspace).is_some_and(|run| run.merged(self.pull_request(workspace)));
+            let then = if merged { "the run's pull request is merged, so pass force" } else { "pass force" };
+            return Err(conflict(format!("{risks}; {then} to close them anyway")));
         }
         self.close_agents(&plan);
         answer.closed = true;

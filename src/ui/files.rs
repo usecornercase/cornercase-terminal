@@ -24,10 +24,13 @@ use crate::highlight::syntax::Segments;
 use crate::text::stretch::Stretch;
 use crate::text::{truncate_left, truncate_right, visible};
 
+mod bar;
 mod find;
 mod rows;
 mod selection;
 
+#[cfg(test)]
+pub(crate) use self::bar::{clear, field, mode_button};
 #[cfg(test)]
 pub(crate) use self::find::{find_button, find_close, find_field, find_next, find_previous};
 #[cfg(test)]
@@ -44,8 +47,6 @@ const READING: &str = "reading…";
 const BINARY: &str = "a binary file";
 const GONE: &str = "this file is gone";
 const BLANK: &str = "an empty file";
-const NAME_PLACEHOLDER: &str = "file names";
-const TEXT_PLACEHOLDER: &str = "text in the files";
 const UNREADABLE: &str = "cannot read this image";
 const LIT: Style = Style::new().fg(Color::Black).bg(Color::Yellow);
 const CURRENT: Style = Style::new().fg(Color::Black).bg(Color::Cyan).add_modifier(Modifier::BOLD);
@@ -242,7 +243,7 @@ impl FileView {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Hit {
     Close,
-    Mode,
+    Mode(Mode),
     Field,
     Clear,
     Found(usize),
@@ -309,20 +310,6 @@ pub(crate) fn image_rect(room: Rect, cols: u16, rows: u16) -> Rect {
     Rect::new(room.x + (room.width - cols) / 2, room.y, cols, rows)
 }
 
-pub(crate) fn field(area: Rect) -> Rect {
-    parts(area).info
-}
-
-pub(crate) fn mode_button(area: Rect) -> Rect {
-    let row = field(area);
-    Rect::new(row.right().saturating_sub(BACK_WIDTH), row.y, BACK_WIDTH, 1).intersection(row)
-}
-
-pub(crate) fn clear(area: Rect) -> Rect {
-    let mode = mode_button(area);
-    Rect::new(mode.x.saturating_sub(BACK_WIDTH), mode.y, BACK_WIDTH, 1).intersection(field(area))
-}
-
 pub(crate) fn full_screen_button(area: Rect) -> Rect {
     let x = close(area);
     let button = Rect::new(x.x.saturating_sub(BACK_WIDTH), x.y, BACK_WIDTH, 1).intersection(parts(area).title);
@@ -373,7 +360,7 @@ pub(crate) fn hit(area: Rect, view: &View, pos: Position) -> Option<Hit> {
         return Some(Hit::Close);
     }
     if !matches!(view.screen, Screen::File(_))
-        && let Some(hit) = hit_bar(area, view, pos)
+        && let Some(hit) = bar::hit_bar(area, view, pos)
     {
         return Some(hit);
     }
@@ -382,16 +369,6 @@ pub(crate) fn hit(area: Rect, view: &View, pos: Position) -> Option<Hit> {
         Screen::Search(search) => row_at(area, view, pos.y).filter(|&i| i < search.rows.len()).map(Hit::Found),
         Screen::File(file) => hit_file(area, view, file, pos),
     }
-}
-
-fn hit_bar(area: Rect, view: &View, pos: Position) -> Option<Hit> {
-    if mode_button(area).contains(pos) {
-        return Some(Hit::Mode);
-    }
-    if !view.bar.query.is_empty() && clear(area).contains(pos) {
-        return Some(Hit::Clear);
-    }
-    field(area).contains(pos).then_some(Hit::Field)
 }
 
 fn hit_file(area: Rect, view: &View, file: &FileView, pos: Position) -> Option<Hit> {
@@ -450,13 +427,13 @@ pub(crate) fn draw(f: &mut Frame, area: Rect, view: &View, hover: Option<Positio
     let cursor = match &view.screen {
         Screen::Tree(tree) => {
             draw_title(buf, area, view);
-            let cursor = draw_bar(buf, area, view, hover);
+            let cursor = bar::draw_bar(buf, area, view, hover);
             draw_tree(buf, area, view, tree, hover);
             cursor
         }
         Screen::Search(search) => {
             draw_title(buf, area, view);
-            let cursor = draw_bar(buf, area, view, hover);
+            let cursor = bar::draw_bar(buf, area, view, hover);
             let note = Rect { y: body(area, view).y.saturating_sub(1), ..p.info }.intersection(area);
             put(buf, (note.x + 1, note.y), &search.note, dim(view.muted), note.right());
             draw_found(buf, area, view, search, hover);
@@ -495,39 +472,6 @@ fn draw_title(buf: &mut Buffer, area: Rect, view: &View) {
         dim(view.muted),
         end,
     );
-}
-
-fn draw_bar(buf: &mut Buffer, area: Rect, view: &View, hover: Option<Position>) -> Option<Position> {
-    let row = field(area);
-    if row.is_empty() {
-        return None;
-    }
-    let bar = &view.bar;
-    buf.set_style(row, Style::default().bg(super::surface_colour(view.light)));
-    let mode = mode_button(area);
-    let names = bar.mode == Mode::Name;
-    let style = if names {
-        Style::default().fg(Color::Black).bg(Color::Cyan).add_modifier(Modifier::BOLD)
-    } else if hovered(hover, mode) {
-        Style::default().fg(Color::Cyan)
-    } else {
-        dim(view.muted)
-    };
-    put(buf, (mode.x, mode.y), &format!(" {} ", view.glyphs().names), style, mode.right());
-    let x = clear(area);
-    let style =
-        if hovered(hover, x) { Style::default().fg(Color::Red).add_modifier(Modifier::BOLD) } else { dim(view.muted) };
-    if !bar.query.is_empty() {
-        put(buf, (x.x + 1, x.y), "×", style, x.right());
-    }
-    let field = QueryField {
-        glyph: view.glyphs().search,
-        text: &bar.query,
-        placeholder: if names { NAME_PLACEHOLDER } else { TEXT_PLACEHOLDER },
-        focused: bar.focused,
-        muted: view.muted,
-    };
-    draw_query(buf, row, x.x, &field)
 }
 
 struct QueryField<'a> {

@@ -176,6 +176,28 @@ mod applying {
     }
 
     #[test]
+    fn this_computer_s_name_is_a_text_on_the_machines_page() {
+        let setting = full().describe().into_iter().find(|setting| setting.key == "computer_name").expect("a setting");
+        assert_eq!(
+            (setting.page.as_str(), setting.kind, setting.label.as_str()),
+            ("Machines", Kind::Text, "▭ this computer")
+        );
+        assert_eq!(setting.value, json!(""));
+        assert!(setting.field.is_some());
+    }
+
+    #[test]
+    fn this_computer_s_name_is_set_through_the_modal_s_checks() {
+        let (s, result) = apply("computer_name", &json!("mac"));
+        assert_eq!(result, Ok(Some("this computer is named mac".into())));
+        assert_eq!(s.config.computer_name, "mac");
+
+        let (s, result) = apply("computer_name", &json!("my mac"));
+        assert!(matches!(result, Err(Refused::Invalid(_))));
+        assert_eq!(s.config.computer_name, "");
+    }
+
+    #[test]
     fn the_same_value_changes_nothing() {
         let (s, result) = apply("counts", &json!(true));
         assert_eq!((result, s.config), (Ok(None), Config::default()));
@@ -418,7 +440,6 @@ mod activating {
             s.cursor = s.rows().iter().position(|r| *r == row).expect("the row is on its page");
             let action = s.activate();
             if matches!(action, Action::None)
-                && row != Row::Here
                 && s.notice.is_none()
                 && s.edit.is_none()
                 && s.pick.is_none()

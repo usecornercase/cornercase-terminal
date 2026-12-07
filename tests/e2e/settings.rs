@@ -210,3 +210,39 @@ fn config_json_lists_each_agent_with_what_it_can_do() {
     let wanted: Vec<&Value> = choices.iter().map(|choice| &choice["value"]).filter(|value| *value != "auto").collect();
     assert_eq!(names, wanted);
 }
+
+fn here_named(session: &Session) -> String {
+    let list: Value = serde_json::from_str(&session.says(&["machines", "--json"])).expect("a machine list");
+    list["here"]["name"].as_str().expect("a name").to_string()
+}
+
+fn assert_refused_and_kept(session: &Session, named: &str) {
+    let refused = session.cli(&["config", "set", "computer_name", "my mac"]);
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("use letters, digits"), "{refused:?}");
+    assert_eq!(setting(session, "computer_name"), Value::String(named.into()));
+    assert_eq!(here_named(session), named);
+}
+
+fn named_then_cleared(session: &Session, name: &str) -> String {
+    session.says(&["config", "set", "computer_name", name]);
+    assert_eq!(here_named(session), name);
+    assert_eq!(setting(session, "computer_name"), Value::String(name.into()));
+    assert_refused_and_kept(session, name);
+    session.says(&["config", "set", "computer_name", ""]);
+    assert_eq!(setting(session, "computer_name"), Value::String(String::new()));
+    let fallback = here_named(session);
+    assert!(!fallback.is_empty(), "no name once the setting is cleared");
+    fallback
+}
+
+#[test]
+fn this_computer_s_name_is_a_setting_and_in_the_machines_list() {
+    let session = Session::new();
+    let started = session.cold(&["start-server"]);
+    assert!(started.status.success(), "start-server failed: {started:?}");
+
+    let first = named_then_cleared(&session, "e2e-name-a");
+    let second = named_then_cleared(&session, "e2e-name-b");
+    assert!(first != "e2e-name-a" || second != "e2e-name-b", "clearing left the name set: {first} {second}");
+}

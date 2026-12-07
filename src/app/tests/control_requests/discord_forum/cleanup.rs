@@ -166,6 +166,21 @@ mod closing_its_agents {
     }
 
     #[test]
+    fn one_by_one_archives_the_post_only_with_the_last() {
+        let (mut posting, workspace, first) = with_a_post_in("api");
+        let second = posting.start(Some(workspace));
+
+        ok(&mut posting.agent.app, "close-agent", &json!({"pane": first, "keep": true}));
+        let after_one = posting.sent();
+        ok(&mut posting.agent.app, "close-agent", &json!({"pane": second, "keep": true}));
+        let after_both = posting.sent();
+
+        assert_eq!(cleaning(&after_one), Vec::<Order>::new());
+        assert_eq!(cleaning(&after_both).last(), Some(&Order::Close { thread: THREAD, lock: false }));
+        assert_eq!(post_of(&mut posting.agent.app, workspace)["archived"], true);
+    }
+
+    #[test]
     fn with_forum_mode_off_sends_nothing() {
         let (mut posting, workspace, _) = with_a_post_in("api");
         posting.agent.app.config.discord_forum = false;

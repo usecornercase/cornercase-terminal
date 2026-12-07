@@ -1,3 +1,5 @@
+use crate::host::memory::free_of;
+use crate::machines::memory::MemoryInfo;
 use crate::machines::{self, HERE_ICON, Info, Machine, State};
 use crate::text::{cells, pad_cells, truncate_cells_left};
 use crate::version;
@@ -7,11 +9,13 @@ use super::{Action, Row, Settings};
 const FOLDER_WIDTH: usize = 24;
 const HINT: &str = "enter edits a machine · × removes it, and its server keeps running there";
 const SHOWN_HINT: &str = "enter edits a machine · ✓ hides it here · × removes it; its server keeps running there";
-const HERE_HINT: &str = "this computer runs the server you are using; it links to each machine below";
+const HERE_HINT: &str =
+    "this computer runs the server you are using; enter names it, as the agents section tags its agents";
 const HIDDEN_HINT: &str =
     "hidden: nothing is linked and its server keeps running there; its toggle shows it here again";
 const UPDATE_NOTE: &str = "installs this version there with cornercase update; nothing restarts";
 const ADD_NOTE: &str = "another computer you reach with ssh";
+const MEMORY_NOTE: &str = "what auto and the queue count on, unless a flow says";
 
 pub(super) enum Picked {
     Machine { at: usize, machine: Machine, update: bool },
@@ -27,7 +31,7 @@ impl Settings {
                 rows.push(Row::UpdateMachine(at));
             }
         }
-        rows.push(Row::AddMachine);
+        rows.extend([Row::AddMachine, Row::DefaultMemory]);
         rows
     }
 
@@ -97,7 +101,8 @@ impl Settings {
         match row {
             Row::Here => {
                 let name = self.on.as_deref().unwrap_or(machines::HERE);
-                (format!("  {HERE_ICON} {name}"), String::new(), version::CURRENT.into(), false)
+                let own = machines::own_name(&self.config.computer_name, self.host_name.clone()).unwrap_or_default();
+                (format!("  {HERE_ICON} {name}"), own, self.here_note(), false)
             }
             Row::Machine(at) => self.machine_text(*at),
             Row::UpdateMachine(at) => {
@@ -105,7 +110,17 @@ impl Settings {
                 let note = if updating { "updating…" } else { UPDATE_NOTE };
                 ("    update…".into(), String::new(), note.into(), false)
             }
+            Row::DefaultMemory => {
+                ("a start needs".into(), self.config.default_memory.clone(), MEMORY_NOTE.into(), false)
+            }
             _ => ("+ add machine".into(), String::new(), ADD_NOTE.into(), false),
+        }
+    }
+
+    fn here_note(&self) -> String {
+        match self.here_memory.as_ref().and_then(MemoryInfo::memory) {
+            Some(memory) => format!("{} · {}", version::CURRENT, free_of(memory.available, memory.total)),
+            None => version::CURRENT.into(),
         }
     }
 
@@ -159,8 +174,10 @@ impl Settings {
         Some(Action::ShowMachine(at, !shown))
     }
 
-    pub(super) fn activate_machine(row: &Row) -> Action {
+    pub(super) fn activate_machine(&mut self, row: &Row) -> Action {
         match row {
+            Row::Here => self.start_edit(row.clone(), self.config.computer_name.clone()),
+            Row::DefaultMemory => self.start_edit(row.clone(), self.config.default_memory.clone()),
             Row::Machine(at) => Action::EditMachine(*at),
             Row::UpdateMachine(at) => Action::UpdateMachine(*at),
             Row::AddMachine => Action::AddMachine,
@@ -187,7 +204,7 @@ impl Settings {
             }
             Some(Row::Here) => match &self.on {
                 Some(on) => format!(
-                    "{on} runs the server this window is on: these are its machines; the machine button lists your computer's"
+                    "{on} runs the server this window is on, and enter names it: these are its machines; the machine button lists your computer's"
                 ),
                 None => HERE_HINT.into(),
             },

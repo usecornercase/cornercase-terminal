@@ -31,8 +31,84 @@ mod describing {
     }
 
     #[test]
+    fn a_runs_merged_pull_request_is_a_feature() {
+        assert!(FEATURES.contains(&"flow-run-merged"));
+    }
+
+    #[test]
     fn it_lists_the_feature_of_a_runs_not_run() {
         assert!(FEATURES.contains(&"flow-not-run"));
+    }
+
+    #[test]
+    fn reading_what_a_waiting_agent_asks_is_a_feature() {
+        assert!(FEATURES.contains(&"pending-question"));
+    }
+
+    #[test]
+    fn starting_an_agent_folded_is_a_feature() {
+        assert!(FEATURES.contains(&"start-folded"));
+    }
+
+    #[test]
+    fn checking_a_machines_room_is_a_feature() {
+        assert!(FEATURES.contains(&"machine-room"));
+    }
+
+    #[test]
+    fn adding_words_to_an_issue_s_prompt_is_a_feature() {
+        assert!(FEATURES.contains(&"start-issue-prompt"));
+    }
+
+    #[test]
+    fn keeping_an_agent_it_closes_and_closing_only_what_was_confirmed_are_features() {
+        assert!(FEATURES.contains(&"close-agent-keep") && FEATURES.contains(&"close-agent-bound"));
+    }
+
+    #[test]
+    fn changing_a_running_flow_s_accounts_is_a_feature() {
+        assert!(FEATURES.contains(&"flow-account"));
+    }
+
+    #[test]
+    fn naming_this_computer_is_a_feature() {
+        assert!(FEATURES.contains(&"computer-name"));
+    }
+
+    #[test]
+    fn reading_a_conversation_is_a_feature() {
+        assert!(FEATURES.contains(&"read-messages"));
+    }
+
+    #[test]
+    fn a_changed_last_message_is_a_feature() {
+        assert!(FEATURES.contains(&"last-message-events"));
+    }
+
+    #[test]
+    fn a_view_that_never_claims_and_a_seen_mark_are_features() {
+        assert!(FEATURES.contains(&"view-no-claim"));
+        assert!(FEATURES.contains(&"mark-seen"));
+    }
+
+    #[test]
+    fn a_send_after_its_own_paste_is_a_feature() {
+        assert!(FEATURES.contains(&"paste-then-send"));
+    }
+
+    #[test]
+    fn taking_a_pasted_file_back_is_a_feature() {
+        assert!(FEATURES.contains(&"paste-undo"));
+    }
+
+    #[test]
+    fn searching_and_paging_issues_is_a_feature() {
+        assert!(FEATURES.contains(&"issue-search"));
+    }
+
+    #[test]
+    fn listing_every_project_s_issues_is_a_feature() {
+        assert!(FEATURES.contains(&"issue-list-all-projects"));
     }
 
     #[test]
@@ -175,6 +251,16 @@ mod describing {
     #[test]
     fn a_flow_exited_message_is_a_feature() {
         assert!(FEATURES.contains(&"message-flow-exited"));
+    }
+
+    #[test]
+    fn cli_tls_is_a_feature() {
+        assert!(FEATURES.contains(&"cli-tls"));
+    }
+
+    #[test]
+    fn status_since_is_a_feature() {
+        assert!(FEATURES.contains(&"status-since"));
     }
 
     #[test]

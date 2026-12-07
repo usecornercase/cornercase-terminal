@@ -1,4 +1,4 @@
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -11,13 +11,15 @@ use super::machine_links::{Held, MachineEvent, OLDER};
 use crate::agents::stats::View;
 use crate::control::contract::{Code, Refusal};
 use crate::control::usage::{MachineRead, MachineStats, Plans};
-use crate::control::{Command, Response, Stats, Usage};
+use crate::control::{Command, MachineList, Machines, Response, Stats, Usage};
 use crate::log::{Job, Level};
 use crate::machines::link::Down;
+use crate::machines::memory::MemoryInfo;
 use crate::machines::{self, State};
 use crate::time::Stamp;
 
 const STATS: Duration = Duration::from_secs(15);
+const MEMORY: Duration = Duration::from_secs(5);
 const SLACK: Duration = Duration::from_secs(15);
 pub(super) const UNREADABLE: &str = "its answer could not be read";
 pub(super) const GONE: &str = "the machine was removed before it answered";
@@ -28,11 +30,13 @@ pub(super) struct Cached<T> {
     pub(super) read: Option<(T, SystemTime)>,
     pub(super) error: Option<String>,
     pub(super) asking: bool,
+    pub(super) asked_at: Option<Instant>,
+    pub(super) read_asked: Option<Instant>,
 }
 
 impl<T> Default for Cached<T> {
     fn default() -> Self {
-        Self { read: None, error: None, asking: false }
+        Self { read: None, error: None, asking: false, asked_at: None, read_asked: None }
     }
 }
 
@@ -40,6 +44,7 @@ impl<T> Default for Cached<T> {
 pub(super) struct Cache {
     pub(super) stats: Cached<View>,
     pub(super) usage: Cached<Plans>,
+    pub(super) memory: Cached<MemoryInfo>,
 }
 
 pub(super) trait Asked: DeserializeOwned + Clone + Send + 'static {
@@ -118,6 +123,40 @@ impl Asked for Plans {
     }
 }
 
+impl Asked for MemoryInfo {
+    const WHAT: &'static str = "memory";
+
+    fn command() -> Command {
+        Command::Machines(Machines::List)
+    }
+
+    fn timeout(_: &App) -> Duration {
+        MEMORY
+    }
+
+    fn kept(cache: &Cache) -> &Cached<Self> {
+        &cache.memory
+    }
+
+    fn cached(cache: &mut Cache) -> &mut Cached<Self> {
+        &mut cache.memory
+    }
+
+    fn event(link: u64, result: Result<Self, String>) -> MachineEvent {
+        MachineEvent::Memory { link, result }
+    }
+
+    fn read(value: Value, _: SystemTime) -> serde_json::Result<Self> {
+        let listed = serde_json::from_value::<MachineList>(value)?;
+        let memory = listed.here.memory.filter(|memory| memory.memory().is_some());
+        memory.ok_or_else(|| serde::de::Error::custom("no memory"))
+    }
+
+    fn one(self, machine: MachineRead, _: SystemTime) -> Value {
+        json(&serde_json::json!({ "machine": machine, "memory": self }))
+    }
+}
+
 impl Held {
     pub(super) fn another_computer(&self) -> bool {
         !matches!(self.status.down, Some(Down::ThisComputer | Down::SameServer(_)))
@@ -137,6 +176,7 @@ impl App {
             return None;
         }
         cached.asking = true;
+        cached.asked_at = Some(Instant::now());
         let asking = Asking { machine: held.name.clone(), destination: held.destination.clone(), boot: None, timeout };
         let job = Job::new(Level::Info, "machines", T::WHAT).with("name", &asking.machine);
         self.spawn_ask(job, asking, T::command(), move |result, asking, job| {
@@ -154,9 +194,11 @@ impl App {
         let another = held.another_computer();
         let cached = T::cached(&mut held.cache);
         cached.asking = false;
+        let asked = cached.asked_at.take();
         match result {
             Ok(value) if another => {
                 cached.read = Some((value, SystemTime::now()));
+                cached.read_asked = asked;
                 cached.error = None;
             }
             Ok(_) => {}

@@ -70,6 +70,7 @@ impl App {
             Some(Overlay::BotSecrets(secrets)) if secrets.list().is_some() => self.bot_list_key(key, area),
             Some(Overlay::CloseAgent(_)) => self.close_agent_key(key, area),
             Some(Overlay::CloseAgents(_)) => self.close_agents_key(key, area),
+            Some(Overlay::FlowAccountNow(_)) => self.flow_account_now_key(key, area),
             Some(Overlay::Usage) => self.usage_key(key),
             Some(Overlay::Search(_)) => self.search_key(key, area),
             None if self.tour_typing() => self.tour_key(key, area),
@@ -184,7 +185,7 @@ impl App {
             }
             return ControlFlow::Break(Ok(()));
         }
-        if self.button_mouse(areas, pos, left) {
+        if self.button_mouse(areas, pos, left) || self.section_title_mouse(areas, pos, ev.kind, area) {
             return ControlFlow::Break(Ok(()));
         }
         if areas.bots.contains(pos) {
@@ -449,6 +450,7 @@ impl App {
             ui::ActivityItem::Help => self.open_help(pos),
             ui::ActivityItem::More => self.open_more(pos),
             ui::ActivityItem::Machine => self.open_machines(pos),
+            ui::ActivityItem::Queue => self.open_queue(None),
         }
         Ok(())
     }
@@ -462,8 +464,10 @@ impl App {
     fn footer_hit(&self, areas: &ui::Areas, pos: Position) -> Option<ui::ActivityItem> {
         let machine =
             self.machine_label().map(|label| ui::machine_button(areas.machine, &label, self.machine_tunnels()).0);
+        let waiting = self.panels.queued.queue().waiting().len();
         [
             (ui::help_button(areas.more), ui::ActivityItem::Help),
+            (ui::queue_button(areas.more, waiting), ui::ActivityItem::Queue),
             (ui::more_button(areas.more), ui::ActivityItem::More),
             (ui::recap_button(areas.worktrees), ui::ActivityItem::Recap),
             (machine.unwrap_or_default(), ui::ActivityItem::Machine),

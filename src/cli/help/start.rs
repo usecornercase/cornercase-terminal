@@ -41,7 +41,9 @@ the Issues dialog's start does: GitHub and GitLab issues in a worktree on the br
 the project's own repository; the prompt comes from settings' prompt template and is always submitted.
 Shortcut, Linear, Jira, Plane and Asana issues aren't tied to a repository: when several places are open the
 command lists them and asks for --project (a new worktree) or --workspace (a new tab). A workspace already
-on the branch gets a new tab. It needs a server that knows the `issues` feature.
+on the branch gets a new tab. It needs a server that knows the `issues` feature. --prompt or --prompt-file
+with --issue add your own words after the issue's prompt, a blank line between them; that needs a server
+that knows the `start-issue-prompt` feature.
 
 A branch that --worktree or --issue makes, when it does not exist yet, starts from the project's HEAD, or,
 with --fresh or settings → worktrees → new branches, from its default branch fetched from the remote first
@@ -77,12 +79,19 @@ so the launch is over. Without a prompt, or with an agent that reports no status
 screen says so (`cornercase read`). To send or wait right after the command, leave --placed out: its
 answer then comes when the launch is over.
 
+With --folded the agent starts collapsed in the agents section, the fold `collapse --pane` sets: the
+agents it starts stay hidden under its row (▸ +n), and `status` says collapsed from its first answer.
+`expand --pane` or going to one of its hidden agents opens it, and a later agent in that pane starts
+expanded. It needs a server that knows the `start-folded` feature.
+
 Examples:
   cornercase start claude --issue '#482'
   cornercase start claude --issue '#482' --fresh
   cornercase start codex --issue ENG-42 --project 3
+  cornercase start claude --issue '#482' --prompt 'Only the API, leave the UI alone'
   cornercase start claude --worktree fix-login --prompt 'Fix the login form, then commit'
   cornercase start codex --prompt-file task.md --wait --timeout 1800
   cornercase start claude --mode plan --model opus --prompt 'Plan the login rework'
+  cornercase start claude --folded --prompt 'Split the work in three and start an agent on each'
   cornercase start claude --issue '#482' --project 2 --machine vps --focus
   cornercase start claude --issue '#482' --project 2 --machine vps --placed --json";

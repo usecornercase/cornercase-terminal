@@ -3,14 +3,14 @@ use serde_json::{Value, json};
 use super::commands::Followed;
 use super::*;
 
-fn env_of(session: &Session, args: &[&str], file: &std::path::Path) -> String {
+fn env_of(session: &Session, args: &[&str], file: &std::path::Path) -> (String, String) {
     let command = format!("env > {}.tmp && mv {0}.tmp {0}", file.display());
     let mut words: Vec<&str> = vec!["new-tab"];
     words.extend_from_slice(args);
     words.extend(["--", &command]);
-    session.says(&words);
+    let pane = session.says(&words);
     wait_until("the tab writes its environment", || file.exists());
-    std::fs::read_to_string(file).expect("the environment")
+    (std::fs::read_to_string(file).expect("the environment"), pane)
 }
 
 fn config_dir(env: &str) -> Option<&str> {
@@ -34,14 +34,19 @@ fn an_account_in_the_active_profile_reaches_new_tabs_and_another_profile_is_used
     let used = session.says(&["profile", "use", "Work"]);
     assert!(used.contains("* Work  claude=work"), "{used}");
 
-    let inherited = env_of(&session, &[], &files.join("work.env"));
+    let (inherited, work_pane) = env_of(&session, &[], &files.join("work.env"));
     assert_eq!(config_dir(&inherited), Some(path.as_str()));
 
-    let system = env_of(&session, &["--profile", ""], &files.join("system.env"));
+    let (system, _) = env_of(&session, &["--profile", ""], &files.join("system.env"));
     assert_ne!(config_dir(&system), Some(path.as_str()));
     assert!(session.says(&["profile", "list"]).contains("* Work"), "the active profile stays");
 
     assert_unknown_profile_refused(&session);
+    assert_account_in_use_refused(&session, &path);
+    session.says(&["close", "--pane", &work_pane]);
+    let gone: u64 = work_pane.parse().expect("a pane id");
+    session.wait_for_report("the pane is gone", |report| panes(report).all(|pane| pane.id != gone));
+    session.says(&["profile", "set", "Work", "--provider", "claude"]);
     assert_account_removed(&session, &path);
 }
 
@@ -49,6 +54,14 @@ fn assert_unknown_profile_refused(session: &Session) {
     let refused = session.cli(&["start", "claude", "--profile", "Nope"]);
     assert!(!refused.status.success());
     assert!(String::from_utf8_lossy(&refused.stderr).contains("there is no profile `Nope`"), "{refused:?}");
+}
+
+fn assert_account_in_use_refused(session: &Session, path: &str) {
+    let refused = session.cli(&["account", "remove", "claude", "work", "--yes"]);
+    assert!(!refused.status.success());
+    let said = String::from_utf8_lossy(&refused.stderr);
+    assert!(said.contains("is in use") && said.contains("`Work`"), "{refused:?}");
+    assert!(std::path::Path::new(path).is_dir());
 }
 
 fn assert_account_removed(session: &Session, path: &str) {

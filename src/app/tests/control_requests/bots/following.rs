@@ -475,6 +475,7 @@ fn a_report_waits_for_its_run_to_answer_and_costs_no_wake_meanwhile() {
         clock: String::new(),
         running: Running::default(),
         stopping: false,
+        account: None,
     };
     live.runs.push(running);
     let now = Instant::now();

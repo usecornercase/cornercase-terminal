@@ -41,6 +41,16 @@ fn the_sidebar_is_arranged_from_the_command_line() {
 }
 
 #[test]
+fn an_agent_started_folded_is_collapsed_from_its_first_status() {
+    let session = agent_session();
+    session.says(&["start-server"]);
+
+    let pane = session.says(&["start", "claude", "--folded", "--placed"]);
+
+    assert_eq!(held::pane_of(&session, &pane)["collapsed"], true);
+}
+
+#[test]
 fn a_pane_is_moved_within_its_tab_from_the_command_line() {
     let app = Harness::start();
     let first = app.session.says(&["new-tab"]);

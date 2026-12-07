@@ -101,7 +101,7 @@ fn asked(shared: &mut Shared, name: &'static str, command: control::Command, env
 
 fn remembered(error: &Error) -> Option<Error> {
     Some(match error {
-        Error::Control(_) | Error::StaleBoot(_) | Error::IgnoresBoot(_) => return None,
+        Error::Control(_) | Error::StaleBoot(_) | Error::IgnoresBoot(_) | Error::NoRoom(_) => return None,
         Error::ServerGone => Error::ServerGone,
         Error::ServerLost => Error::ServerLost,
         Error::ReaderGone => Error::ReaderGone,
@@ -120,3 +120,6 @@ pub(super) fn require(feature: &str, lacks: &str) -> Result<()> {
         offered(shared.features.as_deref().unwrap_or_default(), feature, lacks, used_remote())
     })?
 }
+
+#[cfg(test)]
+mod tests;

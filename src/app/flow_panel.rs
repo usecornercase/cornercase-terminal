@@ -27,8 +27,11 @@ use crate::project::search::Goto;
 use crate::project::{Hierarchy, Project};
 use crate::ui::{self, flow};
 
+mod accounts;
 mod branch;
 mod view;
+
+pub(super) use accounts::{FlowAccountItem, FlowAccountNow, RESTART_NOW};
 
 pub(super) const COPY: &str = "copy";
 pub(super) const FRAME_EVERY: Duration = Duration::from_millis(40);
@@ -230,7 +233,7 @@ impl App {
     }
 
     fn flow_hit(&mut self, hit: flow::Hit, pos: Position, area: Rect) {
-        let Some(workspace) = self.shown_run().map(|run| run.workspace) else { return };
+        let Some((workspace, run)) = self.shown_run().map(|run| (run.workspace, run.id)) else { return };
         match hit {
             flow::Hit::Close => self.show_side(None),
             flow::Hit::Role(role) => self.jump_to_role(&role),
@@ -245,6 +248,9 @@ impl App {
             }
             flow::Hit::Stop => self.stop_run(),
             flow::Hit::Folder => self.open_menu_or_copy(Subject::Run(workspace), pos),
+            flow::Hit::Account(index) => self.open_flow_account_menu(run, index, pos),
+            flow::Hit::AccountNow => self.flow_account_now(run),
+            flow::Hit::AccountCancel => self.cancel_flow_account(run),
         }
     }
 

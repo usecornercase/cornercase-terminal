@@ -3,7 +3,7 @@ source: src/ui/files/tests.rs
 expression: render(&with_icons(texts()))
 ---
   Files  ~/projects/shop                     ×
-   run                                   ×  
+   run                         ×  text  names
   2 files
    src/main.rs                               2
         2  run();

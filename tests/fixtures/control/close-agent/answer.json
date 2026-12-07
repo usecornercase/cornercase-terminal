@@ -78,5 +78,6 @@
   ],
   "run": 2,
   "closed": true,
-  "warning": "could not delete the branch wt-reviewer: not fully merged"
+  "warning": "could not delete the branch wt-reviewer: not fully merged",
+  "closed_agents": 2
 }

@@ -1,4 +1,4 @@
-use std::time::SystemTime;
+use std::time::{Instant, SystemTime};
 
 use ratatui::layout::{Position, Rect};
 
@@ -7,11 +7,12 @@ use crate::agents;
 use crate::app::App;
 use crate::app::AppEvent;
 use crate::app::files_panel::FilesEvent;
+use crate::app::pasted_files::Kept;
 use crate::control::contract::{Code, Refusal};
 use crate::control::surface::{self, Size};
 use crate::control::terminal::{
-    End, FileLink, Input, InputEvent, KeyKind, Lines, Link, Linked, Moved, PasteFile, Pasted, Point, Ratio, Scroll,
-    Scrolled, Selection, Sent, Skipped, Why,
+    End, FileLink, Input, InputEvent, Key, KeyKind, Lines, Link, Linked, Moved, PasteFile, Pasted, Point, Ratio,
+    Scroll, Scrolled, Selection, Sent, Skipped, Stays, Unpasted, Why,
 };
 use crate::control::{Done, Layout};
 use crate::files::link;
@@ -20,7 +21,7 @@ use crate::log::{self, Job, Level};
 use crate::project::Hierarchy;
 use crate::term::keys;
 use crate::term::mouse::{self, MouseMode};
-use crate::term::{self, Term};
+use crate::term::{self, Erase, Term};
 
 fn explicit(pane: Option<u64>, request: &str) -> Result<u64, Refusal> {
     pane.ok_or_else(|| malformed(format!("`{request}` needs the pane to act on: pass --pane")))
@@ -127,6 +128,14 @@ fn note_typed(term: &mut Term, events: &[InputEvent]) {
 }
 
 fn type_into(term: &mut Term, pane: u64, input: &Input, sending: bool) -> Handled {
+    let sent = written(term, pane, input, sending)?;
+    if sent.typed {
+        note_typed(term, &input.events);
+    }
+    Ok(Some(json(&Sent { pane, bytes: sent.bytes.len(), skipped: sent.skipped })))
+}
+
+fn written(term: &mut Term, pane: u64, input: &Input, sending: bool) -> Result<Encoded, Refusal> {
     let dims = fits(term, pane, input.size)?;
     if input.events.is_empty() {
         return Err(malformed("no events given"));
@@ -146,9 +155,39 @@ fn type_into(term: &mut Term, pane: u64, input: &Input, sending: bool) -> Handle
     }
     if sent.typed {
         term.emulator.scroll_to_bottom();
-        note_typed(term, &input.events);
     }
-    Ok(Some(json(&Sent { pane, bytes: sent.bytes.len(), skipped: sent.skipped })))
+    Ok(sent)
+}
+
+fn pasted_text(path: &str) -> String {
+    format!("{} ", agents::quote(path))
+}
+
+fn erasing(term: &mut Term, paste: u64, typed: &str, now: Instant) -> Result<usize, Stays> {
+    let files = term.pasted_files(now).ok_or(Stays::NotDraft)?.to_vec();
+    if files.is_empty() {
+        return Err(Stays::Typed);
+    }
+    if !files.contains(&paste) {
+        return Err(Stays::NotDraft);
+    }
+    if files.last() != Some(&paste) {
+        return Err(Stays::NotLast);
+    }
+    if term.followed(paste) {
+        return Err(Stays::Typed);
+    }
+    match term.pasted_keys(typed, files.len()) {
+        Erase::Keys(keys) => Ok(keys),
+        Erase::NotShown => Err(Stays::NotShown),
+        Erase::Unread if files.len() == 1 => Ok(typed.chars().count()),
+        Erase::Unread => Err(Stays::NotAlone),
+    }
+}
+
+fn kept(pane: u64, path: &str, why: Stays) -> serde_json::Value {
+    log::info!("control", "paste kept", pane = pane, why = format!("{why:?}"));
+    json(&Unpasted { pane, path: path.to_string(), removed: false, why: Some(why) })
 }
 
 impl App {
@@ -169,6 +208,12 @@ impl App {
     pub(in crate::app) fn paste_file_request(&mut self, client: u64, paste: PasteFile) -> Handled {
         let pane = explicit(paste.pane, "paste-file")?;
         self.pane_mut(pane)?;
+        if let Some(path) = &paste.undo {
+            if !paste.data.is_empty() || !paste.name.is_empty() || path.is_empty() {
+                return Err(malformed("`paste-file` takes the file or `undo`, the path a paste answered, not both"));
+            }
+            return self.undo_paste(pane, path);
+        }
         if paste.data.is_empty() {
             return Err(malformed("`paste-file` needs the file: `data` holds its bytes in base64"));
         }
@@ -198,7 +243,7 @@ impl App {
         };
         let allowed = self.bot_still_writes(pending.client, pending.key, pane);
         let reply = stored.and_then(|stored| match allowed {
-            Ok(()) => self.paste_stored(pane, stored),
+            Ok(()) => self.paste_stored(pane, key, stored),
             Err(refusal) => {
                 self.drop_pasted(vec![stored.dir]);
                 Err(refusal)
@@ -207,18 +252,41 @@ impl App {
         self.refuse_or_answer(pending.client, reply);
     }
 
-    fn paste_stored(&mut self, pane: u64, stored: Stored) -> Result<serde_json::Value, Refusal> {
+    fn paste_stored(&mut self, pane: u64, paste: u64, stored: Stored) -> Result<serde_json::Value, Refusal> {
         let path = stored.path.to_string_lossy().into_owned();
-        let text = format!("{} ", agents::quote(&path));
-        let input = Input { pane: Some(pane), events: vec![InputEvent::Paste(text)], ..Input::default() };
+        let input = Input { pane: Some(pane), events: vec![InputEvent::Paste(pasted_text(&path))], ..Input::default() };
         let sending = self.sending(pane);
-        let typed = self.pane_mut(pane).and_then(|term| type_into(term, pane, &input, sending));
+        let typed =
+            self.pane_mut(pane).and_then(|term| written(term, pane, &input, sending).map(|_| term.typed_file(paste)));
         if let Err(refusal) = typed {
             self.drop_pasted(vec![stored.dir]);
             return Err(refusal);
         }
-        self.clients.pasted.keep(pane, stored.dir);
-        Ok(json(&Pasted { pane, path, bytes: stored.bytes }))
+        self.clients.pasted.keep(Kept { pane, paste, path: path.clone(), dir: stored.dir });
+        Ok(json(&Pasted { pane, path, bytes: stored.bytes, paste }))
+    }
+
+    fn undo_paste(&mut self, pane: u64, path: &str) -> Handled {
+        let Some(paste) = self.clients.pasted.find(pane, path) else {
+            return Ok(Some(kept(pane, path, Stays::Unknown)));
+        };
+        let now = Instant::now();
+        let sending = self.sending(pane);
+        let term = self.pane_mut(pane)?;
+        term.settle_draft(now);
+        let keys = match erasing(term, paste, &pasted_text(path), now) {
+            Ok(keys) => keys,
+            Err(why) => return Ok(Some(kept(pane, path, why))),
+        };
+        let backspace = InputEvent::Key(Key { code: "backspace".into(), ..Key::default() });
+        let input = Input { pane: Some(pane), events: vec![backspace; keys], ..Input::default() };
+        written(term, pane, &input, sending)?;
+        term.took_back(paste);
+        if let Some(dir) = self.clients.pasted.forget(paste) {
+            self.drop_pasted(vec![dir]);
+        }
+        log::info!("control", "paste undone", pane = pane, keys = keys);
+        Ok(Some(json(&Unpasted { pane, path: path.to_string(), removed: true, why: None })))
     }
 
     fn popup_input(&mut self, input: &Input) -> Handled {

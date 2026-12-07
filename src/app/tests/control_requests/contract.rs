@@ -139,9 +139,33 @@ mod opting_in {
         r#"{"contract":1,"command":"notify","args":{"text":"hi","bot":null}}"#,
         "args.bot"
     )]
+    #[case::keeping_a_certificate_where_none_is_made(
+        r#"{"contract":1,"command":"notify","args":{"text":"hi","new_certificate":false}}"#,
+        "args.new_certificate"
+    )]
+    #[case::not_now_where_no_team_restarts(
+        r#"{"contract":1,"command":"notify","args":{"text":"hi","now":false}}"#,
+        "args.now"
+    )]
     #[case::not_freeing_builds_where_no_flow_runs(
         r#"{"contract":1,"command":"notify","args":{"text":"hi","free_builds":false}}"#,
         "args.free_builds"
+    )]
+    #[case::not_ignoring_memory_where_no_flow_runs(
+        r#"{"contract":1,"command":"notify","args":{"text":"hi","ignore_memory":false}}"#,
+        "args.ignore_memory"
+    )]
+    #[case::no_pastes_where_nothing_is_sent(
+        r#"{"contract":1,"command":"notify","args":{"text":"hi","after_paste":[]}}"#,
+        "args.after_paste"
+    )]
+    #[case::an_undo_where_nothing_is_pasted(
+        r#"{"contract":1,"command":"notify","args":{"text":"hi","undo":null}}"#,
+        "args.undo"
+    )]
+    #[case::every_project_where_nothing_is_listed(
+        r#"{"contract":1,"command":"notify","args":{"text":"hi","all_projects":false}}"#,
+        "args.all_projects"
     )]
     fn an_unknown_field_is_refused_and_does_nothing(#[case] text: &str, #[case] field: &str) {
         let (mut app, _rx) = app();
@@ -199,6 +223,13 @@ mod opting_in {
     )]
     #[case::no_files(r#"{"contract":1,"command":"clone","args":{"url":"","files":[]}}"#)]
     #[case::not_placed(r#"{"contract":1,"command":"start","args":{"project":999,"placed":false}}"#)]
+    #[case::not_folded(r#"{"contract":1,"command":"start","args":{"project":999,"folded":false}}"#)]
+    #[case::not_folded_to_start_with(
+        r#"{"contract":1,"command":"start-with","args":{"project":999,"model":"opus","folded":false}}"#
+    )]
+    #[case::not_folded_for_a_flow(
+        r#"{"contract":1,"command":"flow-run","args":{"name":"Quick","prompt":"x","project":999,"folded":false}}"#
+    )]
     #[case::into_no_group(r#"{"contract":1,"command":"open","args":{"path":"/nonexistent","into":null}}"#)]
     #[case::not_cached(r#"{"contract":1,"command":"stats","args":{"cached":false}}"#)]
     #[case::no_choice_for_a_new_workspace(
@@ -235,12 +266,30 @@ mod opting_in {
     #[case::not_freeing_builds(
         r#"{"contract":1,"command":"flow-run","args":{"name":"Quick","prompt":"x","project":999,"close_when_merged":false,"free_builds":false}}"#
     )]
+    #[case::not_now(r#"{"contract":1,"command":"flow-account","args":{"workspace":999,"accounts":{},"now":false}}"#)]
+    #[case::not_ignoring_memory(
+        r#"{"contract":1,"command":"flow-run","args":{"name":"Quick","prompt":"x","project":999,"ignore_memory":false}}"#
+    )]
     #[case::a_null_bot_in_the_envelope(
         r#"{"contract":1,"bot":null,"bot_run":null,"command":"notify","args":{"text":"hi"}}"#
     )]
     #[case::no_bot_for_a_new_view(r#"{"contract":1,"command":"view","args":{"bot":null}}"#)]
     #[case::no_bot_for_a_view_set(
         r#"{"contract":1,"view":999,"command":"view-set","args":{"claim":false,"bot":null}}"#
+    )]
+    #[case::a_view_that_claims(r#"{"contract":1,"command":"view","args":{"no_claim":false}}"#)]
+    #[case::a_view_set_that_does_not_release(
+        r#"{"contract":1,"view":999,"command":"view-set","args":{"claim":false,"no_claim":false}}"#
+    )]
+    #[case::a_pairing_that_keeps_its_certificate(
+        r#"{"contract":1,"command":"config-pair","args":{"key":"app","new_certificate":false}}"#
+    )]
+    #[case::a_mark_that_is_not_only_seen(
+        r#"{"contract":1,"command":"mark","args":{"pane":999,"tab":null,"reviewed":false,"seen":false}}"#
+    )]
+    #[case::a_send_after_no_paste(r#"{"contract":1,"command":"send","args":{"pane":999,"text":"x","after_paste":[]}}"#)]
+    #[case::a_paste_that_undoes_nothing(
+        r#"{"contract":1,"command":"paste-file","args":{"pane":999,"data":"aGk=","undo":null}}"#
     )]
     #[case::not_freeing_builds_when_merged(
         r#"{"contract":1,"command":"flow-close-when-merged","args":{"workspace":9999,"off":false,"free_builds":false}}"#
@@ -251,12 +300,30 @@ mod opting_in {
     #[case::no_flow_it_was_synced_from(
         r#"{"contract":1,"command":"flow-import","args":{"text":"x","place":"yours","check":true,"synced_from":null}}"#
     )]
+    #[case::an_issue_list_without_a_search_a_page_or_every_project(
+        r#"{"contract":1,"command":"issue-list","args":{"project":9999,"query":null,"after":null,"all_projects":false}}"#
+    )]
+    #[case::a_close_agent_that_keeps_nothing_and_is_not_bounded(
+        r#"{"contract":1,"command":"close-agent","args":{"pane":999,"keep":false,"tabs":null,"stops":null}}"#
+    )]
     fn an_argument_left_out_by_its_empty_value_is_not_an_unknown_field(#[case] text: &str) {
         let (mut app, _rx) = app();
 
         let answer = raw(&mut app, text);
 
         assert!(!answer.contains("unknown-field"), "{answer}");
+    }
+
+    #[rstest::rstest]
+    #[case::keep(r#"{"contract":1,"command":"notify","args":{"text":"hi","keep":false}}"#)]
+    #[case::tabs(r#"{"contract":1,"command":"notify","args":{"text":"hi","tabs":null}}"#)]
+    #[case::stops(r#"{"contract":1,"command":"notify","args":{"text":"hi","stops":null}}"#)]
+    fn the_close_agent_fields_are_left_out_only_for_close_agent(#[case] text: &str) {
+        let (mut app, _rx) = app();
+
+        let refusal = refused(&mut app, text);
+
+        assert_eq!(refusal.0, Code::UnknownField, "{refusal:?}");
     }
 
     #[test]

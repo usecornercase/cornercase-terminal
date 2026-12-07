@@ -520,6 +520,10 @@ export const PULLS: Pull[] = [
 
 export const STACK = { number: 484, layers: [485, 483] };
 
+export const AGENT_ACCOUNTS: Record<string, string[]> = { claude: ['home', 'work'] };
+
+export const accountLabel = (account: string): string => account || 'System';
+
 export const AGENTS: [string, string][] = [
   ['claude', 'claude'],
   ['codex', 'codex'],

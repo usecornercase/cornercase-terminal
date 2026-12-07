@@ -107,6 +107,7 @@ pub(crate) enum Row {
     Machine(usize),
     UpdateMachine(usize),
     AddMachine,
+    DefaultMemory,
 }
 
 impl Row {
@@ -132,6 +133,7 @@ impl Row {
             Self::DefaultAgent | Self::Submit | Self::Trust | Self::Resume | Self::KeepAwake => "Agent",
             Self::Kind(_) | Self::AddAgent => "How each agent starts",
             Self::Recap(_) => "Recap",
+            Self::DefaultMemory => "Free memory",
             _ => "",
         }
     }
@@ -186,7 +188,9 @@ impl Row {
             | Self::AddAccount(_)
             | Self::System(_)
             | Self::RenameAccount(..) => Page::Accounts,
-            Self::Here | Self::Machine(_) | Self::UpdateMachine(_) | Self::AddMachine => Page::Machines,
+            Self::Here | Self::Machine(_) | Self::UpdateMachine(_) | Self::AddMachine | Self::DefaultMemory => {
+                Page::Machines
+            }
             _ => Page::Ui,
         }
     }
@@ -461,6 +465,7 @@ pub(crate) struct Settings {
     added: Vec<String>,
     pub(crate) checking: Vec<Source>,
     pub(crate) notice: Option<String>,
+    refusal: Option<String>,
     pub(crate) capturing: bool,
     pub(crate) awake: String,
     pub(crate) pulls: String,
@@ -474,6 +479,8 @@ pub(crate) struct Settings {
     pub(crate) accounts: Listed,
     pub(crate) machines: Vec<Info>,
     pub(crate) on: Option<String>,
+    pub(crate) here_memory: Option<crate::machines::memory::MemoryInfo>,
+    pub(crate) host_name: Option<String>,
     pub(crate) shells: ShellsHere,
     pub(crate) now: SystemTime,
     pub(crate) find: Finder,
@@ -492,6 +499,7 @@ impl Settings {
             added: Vec::new(),
             checking: Vec::new(),
             notice: None,
+            refusal: None,
             capturing: false,
             awake: String::new(),
             pulls: String::new(),
@@ -505,6 +513,8 @@ impl Settings {
             accounts: Listed::default(),
             machines: Vec::new(),
             on: None,
+            here_memory: None,
+            host_name: None,
             shells: ShellsHere::default(),
             now: UNIX_EPOCH,
             find: Finder::default(),

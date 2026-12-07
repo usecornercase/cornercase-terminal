@@ -4,7 +4,7 @@ use crossterm::event::KeyCode;
 
 use super::held::Held;
 use super::wait::{Condition, turn_ended};
-use super::{Asker, Handled, Pending, Stage, Waits, conflict, deadline, json, none, pane_ids};
+use super::{Asker, Handled, Pending, Reply, Stage, Waits, conflict, deadline, json, none, pane_ids};
 use crate::agents;
 use crate::agents::activity::{self, Status};
 use crate::agents::context;
@@ -18,7 +18,7 @@ use crate::project::Hierarchy;
 use crate::term;
 use crate::term::keys;
 
-const CANNOT_READ: &str = "cornercase only reads the messages of Claude Code, Codex, Gemini CLI, opencode, Grok Build, Cursor CLI, Vibe CLI and GitHub Copilot CLI";
+pub(super) const CANNOT_READ: &str = "cornercase only reads the messages of Claude Code, Codex, Gemini CLI, opencode, Grok Build, Cursor CLI, Vibe CLI and GitHub Copilot CLI";
 
 fn not_reading(pane: u64) -> String {
     format!(
@@ -27,7 +27,18 @@ fn not_reading(pane: u64) -> String {
     )
 }
 
-fn unfound(pane: u64, agent: agents::Known) -> String {
+#[derive(Clone, Copy)]
+pub(super) struct Reading {
+    pub(super) client: u64,
+    pub(super) pane: u64,
+    pub(super) agent: agents::Known,
+}
+
+pub(super) fn cannot_read(pane: u64, runs: &str, why: &str) -> Refusal {
+    format!("pane {pane} {runs}, and {why}; `cornercase read --pane {pane}` prints its screen").into()
+}
+
+pub(super) fn unfound(pane: u64, agent: agents::Known) -> String {
     let why = agent.unfound();
     let agent = agent.name();
     format!(
@@ -43,6 +54,8 @@ fn exited_text(pane: u64, role: &str, workspace: u64) -> String {
     )
 }
 
+const TEAM_RESTART_THEN: &str = ": end your turn now; you will be told when the team is back, or that it did not restart, and can send it again then";
+
 fn turn_over(agent: &activity::Pane) -> Option<bool> {
     agent.status().map(|_| turn_ended(agent).is_some())
 }
@@ -51,7 +64,10 @@ impl App {
     pub(super) fn send_request(&mut self, client: u64, asker: Asker, send: control::SendText, now: Instant) -> Handled {
         let pane = self.target(asker, send.pane, send.tab)?;
         let timeout = deadline(send.timeout, now)?;
-        self.refuse_send(pane, send.force)?;
+        if let Err(refusal) = self.refuse_send(pane, send.force) {
+            self.refused_for_team(pane, asker.caller);
+            return Err(refusal);
+        }
         let wait = send.wait.then(|| Condition::of(send.until)).transpose()?;
         if let Some(until) = &wait {
             self.can_wait(asker.caller, pane, until)?;
@@ -68,8 +84,9 @@ impl App {
             force: send.force,
             pressed: false,
             bot: asker.bot,
+            after: send.after_paste,
         };
-        if (!send.force && self.holding_back(pane, now).is_some()) || (send.force && self.sending(pane)) {
+        if self.holds(pane, &held, now) {
             let waits = Waits { done: pane_ids(pane), stage: Stage::Held(Box::new(held)), timeout };
             return Ok(self.hold(client, pane, waits, now));
         }
@@ -81,7 +98,7 @@ impl App {
         })
     }
 
-    pub(super) fn refuse_send(&self, pane: u64, force: bool) -> Result<(), Refusal> {
+    pub(in crate::app) fn refuse_send(&self, pane: u64, force: bool) -> Result<(), Refusal> {
         let term = self.projects.pane_by(pane).ok_or_else(|| none("pane", pane))?;
         if term.agent.status() == Some(Status::Waiting) {
             return Err(format!(
@@ -92,6 +109,9 @@ impl App {
         }
         if let Some(refusal) = self.exited_role(pane) {
             return Err(refusal);
+        }
+        if let Some(why) = self.team_restart_holds(pane) {
+            return Err(conflict(format!("{why}, so nothing was sent to pane {pane}{TEAM_RESTART_THEN}")));
         }
         if !force && self.resume_holds(pane) {
             return Err(format!(
@@ -119,6 +139,16 @@ impl App {
         Ok(())
     }
 
+    pub(super) fn refused_for_team(&mut self, pane: u64, caller: Option<u64>) {
+        if self.team_restart_holds(pane).is_some() {
+            self.note_team_refusal(pane, caller);
+        }
+    }
+
+    fn asks(&self, pane: u64) -> bool {
+        self.projects.pane_by(pane).is_some_and(|term| term.agent.status() == Some(Status::Waiting))
+    }
+
     fn exited_role(&self, pane: u64) -> Option<Refusal> {
         let (run, role) = self.runs.seat(pane)?;
         let workspace = run.workspace;
@@ -137,9 +167,11 @@ impl App {
             && self.foreground_agent(term).is_some_and(|agent| held.text.as_deref().is_some_and(|t| agent.compacts(t)));
         if let Some(text) = &held.text
             && let Some(term) = self.projects.pane_by_mut(pane)
-            && !term.paste(text)
         {
-            return Err(not_reading(pane).into());
+            if !term.paste(text) {
+                return Err(not_reading(pane).into());
+            }
+            term.wrote_after_pastes();
         }
         if held.enter {
             self.runs.prompted(held.from, pane, now);
@@ -180,12 +212,18 @@ impl App {
         if events.is_empty() {
             return Err("no keys given".into());
         }
+        let moving = self.runs.seat(pane).is_some_and(|(run, _)| self.team_moving(run.id));
+        if let Some(why) = self.team_restart_holds(pane).filter(|_| moving || !self.asks(pane)) {
+            self.note_team_refusal(pane, asker.caller);
+            return Err(conflict(format!("{why}, so no key was pressed in pane {pane}{TEAM_RESTART_THEN}")));
+        }
         let term = self.projects.pane_by_mut(pane).ok_or_else(|| none("pane", pane))?;
         let enter = events.iter().any(|key| key.code == KeyCode::Enter);
         let bytes: Vec<u8> = events.into_iter().flat_map(|key| term.emulator.encode_key(key)).collect();
         if !term.write(&bytes) {
             return Err(not_reading(pane).into());
         }
+        term.wrote_after_pastes();
         if enter {
             term.submitted = Some(now);
         }
@@ -205,27 +243,32 @@ impl App {
 
     pub(super) fn last_message_request(&mut self, client: u64, asker: Asker, last: &control::LastMessage) -> Handled {
         let pane = self.target(asker, last.pane, last.tab)?;
-        let term = self.projects.pane_by(pane).ok_or_else(|| none("pane", pane))?;
-        let running = term.agent.agent().map(str::to_string);
-        let running = running.or_else(|| agents::detect(&self.config, &term.foreground_args()));
-        let Some(agent) = running.as_deref().and_then(agents::Known::of) else {
-            let runs = running.map_or_else(|| "runs no agent".to_string(), |agent| format!("runs {agent}"));
-            return Err(format!(
-                "pane {pane} {runs}, and {CANNOT_READ}; `cornercase read --pane {pane}` prints its screen"
-            )
-            .into());
-        };
+        let (term, agent) = self.reading_agent(pane, CANNOT_READ)?;
         let record = term.context.record_for(agent).ok_or_else(|| unfound(pane, agent))?;
-        let key = self.clients.requests.key();
-        let job = Job::new(Level::Debug, "control", "last message").with("pane", pane).with("agent", agent.name());
-        self.spawn_job(
-            job,
+        let reading = Reading { client, pane, agent };
+        self.read_record(
+            reading,
+            "last message",
             move || record.last_message(),
-            move |result, job| {
-                job.note("found", result.as_ref().is_ok_and(Option::is_some));
-                Some(AppEvent::LastMessage { request: key, result })
-            },
+            |request, result| AppEvent::LastMessage { request, result },
         );
+        Ok(None)
+    }
+
+    pub(super) fn read_record<T: Send + 'static>(
+        &mut self,
+        reading: Reading,
+        what: &'static str,
+        read: impl FnOnce() -> error::Result<Option<T>> + Send + 'static,
+        event: fn(u64, error::Result<Option<T>>) -> AppEvent,
+    ) {
+        let Reading { client, pane, agent } = reading;
+        let key = self.clients.requests.key();
+        let job = Job::new(Level::Debug, "control", what).with("pane", pane).with("agent", agent.name());
+        self.spawn_job(job, read, move |result, job| {
+            job.note("found", result.as_ref().is_ok_and(Option::is_some));
+            Some(event(key, result))
+        });
         let done = Done { agent: Some(agent.name().to_string()), ..pane_ids(pane) };
         self.clients.requests.pending.push(Pending {
             client: Some(client),
@@ -234,7 +277,29 @@ impl App {
             done,
             stage: Stage::Reading,
         });
-        Ok(None)
+    }
+
+    pub(super) fn read_answered<T>(
+        &mut self,
+        key: u64,
+        result: error::Result<Option<T>>,
+        reply: impl FnOnce(u64, String, error::Result<Option<T>>) -> Reply,
+    ) {
+        let Some(pending) = self.clients.requests.take(key) else { return };
+        let pane = pending.done.ids.pane.unwrap_or_default();
+        let agent = pending.done.agent.unwrap_or_default();
+        self.answer(pending.client, reply(pane, agent, result));
+    }
+
+    pub(super) fn reading_agent(&self, pane: u64, why: &str) -> Result<(&term::Term, agents::Known), Refusal> {
+        let term = self.projects.pane_by(pane).ok_or_else(|| none("pane", pane))?;
+        let running = term.agent.agent().map(str::to_string);
+        let running = running.or_else(|| agents::detect(&self.config, &term.foreground_args()));
+        let Some(agent) = running.as_deref().and_then(agents::Known::of) else {
+            let runs = running.map_or_else(|| "runs no agent".to_string(), |agent| format!("runs {agent}"));
+            return Err(cannot_read(pane, &runs, why));
+        };
+        Ok((term, agent))
     }
 
     pub(in crate::app) fn message_read(&mut self, key: u64, result: error::Result<Option<context::Said>>) {

@@ -42,11 +42,15 @@ fn task(gid: &str, extra: &str) -> String {
 }
 
 fn listed(query: &Query, projects: &[&str], pages: Vec<Route>) -> (Listed, FakeHttp) {
+    listed_page(query, projects, &Page::default(), pages)
+}
+
+fn listed_page(query: &Query, projects: &[&str], page: &Page, pages: Vec<Route>) -> (Listed, FakeHttp) {
     let mut routes =
         vec![("GET /users/me", 200, ME.to_string()), ("GET /workspaces/w-1/users", 200, USERS.to_string())];
     routes.extend(pages);
     let server = FakeHttp::start(routes);
-    let listed = api(&server, "", projects).list(query).expect("list");
+    let listed = api(&server, "", projects).list(query, page).expect("list");
     (listed, server)
 }
 
@@ -109,7 +113,7 @@ fn a_workspace_chosen_by_id_stays_that_one_when_another_has_the_same_name() {
         ("GET /tasks", 200, tasks(&[], None)),
     ]);
 
-    api(&server, "w-2", &[]).list(&Query::default()).expect("list");
+    api(&server, "w-2", &[]).list(&Query::default(), &Page::default()).expect("list");
 
     assert!(decoded(&server.request(2)).contains("workspace=w-2"), "{}", server.request(2));
     let twins = [("w-1".to_string(), "Acme".to_string()), ("w-2".to_string(), "Acme".to_string())];
@@ -386,11 +390,54 @@ mod list {
             ("GET /workspaces/w-1/users", 200, USERS.to_string()),
         ]);
 
-        let err = api(&server, "", &[]).list(&Query { closed: false, people: [who, Who::Anyone] }).err();
+        let err =
+            api(&server, "", &[]).list(&Query { closed: false, people: [who, Who::Anyone] }, &Page::default()).err();
 
         let message = err.map(|e| e.to_string()).unwrap_or_default();
         assert!(message.contains("this list is your tasks") && message.contains("set Asana projects"), "{message}");
         assert!(server.requests().iter().all(|r| !r.starts_with("GET /tasks")));
+    }
+
+    fn searching(text: &str) -> Page {
+        Page { search: text.into(), after: None }
+    }
+
+    #[test]
+    fn a_search_keeps_the_matching_tasks_and_says_it_was_local() {
+        let rows = [task("1", ""), task("2", "").replace("Task 2", "Login fails")];
+        let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+
+        let (listed, _server) = listed_page(&Query::default(), &[], &searching("LOGIN"), mine(tasks(&rows, None)));
+
+        assert_eq!((titles(&listed), listed.local, listed.next.as_deref()), (vec!["Login fails"], true, None));
+    }
+
+    #[test]
+    fn a_search_walks_on_to_a_match_on_the_second_page() {
+        let first = tasks(&[&task("1", "")], Some("o-2"));
+        let second = tasks(&[&task("2", "").replace("Task 2", "Login fails")], None);
+        let pages = vec![("GET /tasks", 200, first), ("GET /tasks", 200, second)];
+
+        let (listed, _server) = listed_page(&Query::default(), &[], &searching("login"), pages);
+
+        assert_eq!(titles(&listed), ["Login fails"]);
+    }
+
+    #[test]
+    fn a_list_without_a_search_is_not_local() {
+        let (listed, _server) = listed(&Query::default(), &[], mine(tasks(&[&task("1", "")], None)));
+        assert!(!listed.local);
+    }
+
+    #[test]
+    fn a_page_is_refused_without_a_request() {
+        let server = FakeHttp::start::<String>(vec![]);
+        let page = Page { search: String::new(), after: Some("o-2".into()) };
+
+        let err = api(&server, "", &[]).list(&Query::default(), &page).err().map(|e| e.to_string());
+
+        assert_eq!(err.as_deref(), Some("Asana lists have no pages"));
+        assert_eq!(server.requests(), Vec::<String>::new());
     }
 }
 

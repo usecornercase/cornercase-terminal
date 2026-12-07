@@ -121,6 +121,7 @@ impl Runs {
         let mut run = self.list.remove(i);
         run.sent.clear();
         run.merged_since = None;
+        run.merged_seen = None;
         Some(run)
     }
 
@@ -201,6 +202,7 @@ pub(super) struct Starting {
     pub(super) close_when_merged: bool,
     pub(super) free_builds: bool,
     pub(super) fresh: Option<bool>,
+    pub(super) folded: bool,
     pub(super) summary: bool,
     pub(super) bot: Option<super::control::Starter>,
 }
@@ -221,6 +223,7 @@ impl Starting {
             close_when_merged: false,
             free_builds: false,
             fresh: None,
+            folded: false,
             summary: false,
             bot: None,
         }
@@ -304,6 +307,7 @@ fn forget_moved_end(projects: &mut [Project], run: &mut Run) {
     let pane = run.pane_of(flows::ORCHESTRATOR);
     if let Some(term) = pane.and_then(|pane| projects.pane_by_mut(pane)) {
         term.agent.mark(false);
+        term.agent.stamp(SystemTime::now());
     }
     log::info!(
         "flow",
@@ -561,6 +565,7 @@ impl App {
         (run.members, info.members) = self.seat_members(place, &roles, terms, &seats);
         self.remember_role_trees(place, &seats);
         self.adopt_members(&run, parent);
+        self.fold_at_start(run.members[0].pane, starting.folded);
         self.tag_started(run.members[0].pane, starting.bot, Started { agent: orchestrator, arm: true });
         self.launch_run(&run, &roles, &seats, &info.branch);
         self.runs.list.push(run);
@@ -754,6 +759,7 @@ impl App {
         });
         self.forget_flow_reads(None);
         self.end_flow_messages();
+        self.forget_team_accounts();
     }
 
     pub(super) fn resume_line(

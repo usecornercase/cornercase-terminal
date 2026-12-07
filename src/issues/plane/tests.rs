@@ -42,13 +42,17 @@ fn page(nodes: &str, next: Option<&str>) -> String {
 }
 
 fn listed(query: &Query, filter: &str, pages: Vec<Route>) -> (Listed, FakeHttp) {
+    listed_page(query, filter, &Page::default(), pages)
+}
+
+fn listed_page(query: &Query, filter: &str, page: &Page, pages: Vec<Route>) -> (Listed, FakeHttp) {
     let mut routes = vec![
         ("GET /api/v1/users/me/", 200, ME.to_string()),
         ("GET /api/v1/workspaces/acme/members/", 200, MEMBERS.to_string()),
     ];
     routes.extend(pages);
     let server = FakeHttp::start(routes);
-    let listed = api(&server, filter).list(query).expect("list");
+    let listed = api(&server, filter).list(query, page).expect("list");
     (listed, server)
 }
 
@@ -266,11 +270,23 @@ mod list {
     }
 
     #[test]
-    fn stops_at_the_limit() {
+    fn stops_asking_at_the_limit_and_keeps_the_page_whole() {
         let nodes: Vec<String> =
             (1..=LIMIT + 20).map(|n| format!(r#"{{"identifier":"ENG-{n}","sequence_id":{n}}}"#)).collect();
         let (listed, server) = listed(&Query::default(), "", work_items(page(&nodes.join(","), Some("more"))));
-        assert_eq!((listed.issues.len(), server.requests().len()), (LIMIT, 3));
+        assert_eq!((listed.issues.len(), server.requests().len()), (LIMIT + 20, 3));
+        assert_eq!(listed.next.as_deref(), Some("more"));
+    }
+
+    #[test]
+    fn a_search_and_a_page_go_into_the_query() {
+        let page = Page { search: "login fails".into(), after: Some("c-7".into()) };
+        let (listed, server) = listed_page(&Query::default(), "", &page, work_items(super::page("", None)));
+        let sent = decoded(&server.request(2));
+        for part in ["search=login fails", "cursor=c-7"] {
+            assert!(sent.contains(part), "{part} in {sent}");
+        }
+        assert_eq!(listed.next, None);
     }
 
     #[test]
@@ -280,7 +296,7 @@ mod list {
             ("GET /api/v1/workspaces/acme/members/", 200, MEMBERS.to_string()),
             ("GET /api/v2/workspaces/acme/work-items/", 400, r#"{"detail":"Unknown filter bogus."}"#.to_string()),
         ]);
-        let err = api(&server, "bogus=1").list(&Query::default()).err().map(|e| e.to_string());
+        let err = api(&server, "bogus=1").list(&Query::default(), &Page::default()).err().map(|e| e.to_string());
         assert_eq!(err.as_deref(), Some("Plane answered: Unknown filter bogus."));
     }
 }

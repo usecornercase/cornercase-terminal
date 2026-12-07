@@ -118,6 +118,7 @@ impl App {
             .all()
             .iter()
             .filter(|run| (!run.due().is_empty() || run.retry.due(now)) && !self.runs.waking(run.id))
+            .filter(|run| self.agents.restarts.team(run.id).is_none())
             .map(|run| run.id)
             .collect();
         for id in due {
@@ -161,9 +162,19 @@ impl App {
             roles.iter().filter(same).map(|due| (due.role.clone(), due.pane)).collect()
         };
         let text = brief::woken(failed, &named(false, false), &named(true, false), &named(false, true));
+        self.send_to_orchestrator((id, own), text, roles, now);
+    }
+
+    pub(in crate::app) fn tell_orchestrator(&mut self, id: u64, text: String) {
+        let Some(own) = self.runs.get(id).and_then(|run| run.pane_of(ORCHESTRATOR)) else { return };
+        self.send_to_orchestrator((id, own), text, Vec::new(), Instant::now());
+    }
+
+    fn send_to_orchestrator(&mut self, (id, own): (u64, u64), text: String, roles: Vec<Due>, now: Instant) {
         let Some(workspace) = self.runs.all().iter().find(|run| run.id == id).map(|run| run.workspace) else { return };
         let client = CLIENTS + self.runs.next_wake();
-        self.runs.start_wake(Wake { client, run: id, workspace, roles: roles.clone() });
+        log::info!("flow", "orchestrator woken", workspace = workspace, roles = roles.len());
+        self.runs.start_wake(Wake { client, run: id, workspace, roles });
         let send = control::SendText { pane: Some(own), text: Some(text), enter: true, ..control::SendText::default() };
         let request = Request {
             caller: None,
@@ -175,7 +186,6 @@ impl App {
             bot_run: None,
             command: Command::Send(send),
         };
-        log::info!("flow", "orchestrator woken", workspace = workspace, roles = roles.len());
         self.run_request(client, Ok(request), None, now);
     }
 

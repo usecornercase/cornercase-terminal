@@ -4,6 +4,7 @@ use ratatui::layout::{Position, Rect};
 use super::App;
 use super::account_menu::AccountItem;
 use super::bots::BotItem;
+use super::flow_panel::FlowAccountItem;
 use super::help_menu::HelpItem;
 use super::machine_links::acting::Aim;
 use super::machine_links::{PaneAim, TabAim};
@@ -139,6 +140,8 @@ pub(super) enum MenuAction {
     PluginButton { plugin: u16, revision: u32 },
     Account(AccountItem, (u64, u64)),
     AccountNote(AccountItem),
+    FlowAccount(FlowAccountItem, (u64, u64)),
+    FlowAccountNote(FlowAccountItem),
     AccountsOf(AccountItem),
     AccountMenu(u64),
     ManageAccounts,
@@ -417,7 +420,8 @@ impl App {
             MenuAction::SendTodo { todo, pane } => self.send_todo_from_panel(todo, pane, std::time::Instant::now()),
             MenuAction::Plugin { spot, index, revision } => self.run_plugin_action(spot, index, revision),
             MenuAction::Account(item, revision) => self.account_item(item, revision),
-            MenuAction::AccountNote(_) => {}
+            MenuAction::FlowAccount(item, revision) => self.flow_account_item(item, revision),
+            MenuAction::AccountNote(_) | MenuAction::FlowAccountNote(_) => {}
             MenuAction::ManageAccounts => self.manage_accounts(),
             other => return Some(other),
         }

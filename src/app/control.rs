@@ -1,6 +1,8 @@
 mod account_restart;
 pub(in crate::app) mod accounts;
 mod arrange;
+pub(in crate::app) mod auto;
+mod awaited;
 mod bots;
 pub(in crate::app) mod boundary;
 mod changes;
@@ -34,6 +36,7 @@ mod stats;
 mod status;
 mod talk;
 mod terminal;
+mod thread;
 mod tour;
 mod tunnels;
 mod updates;
@@ -48,6 +51,7 @@ use ratatui::layout::Rect;
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::accounts::Accounts;
 use crate::agents;
 use crate::agents::launch::Launch;
 use crate::app::App;
@@ -147,6 +151,7 @@ pub(super) struct Requests {
     todo_sends: HashMap<u64, Sending>,
     queued: HashMap<u64, u64>,
     restarting: HashMap<u64, account_restart::Batch>,
+    pub(in crate::app) picked: HashMap<u64, String>,
     next: u64,
 }
 
@@ -169,6 +174,23 @@ impl Requests {
     fn push(&mut self, client: u64, key: u64, waits: Waits) {
         let Waits { done, stage, timeout } = waits;
         self.pending.push(Pending { client: Some(client), key, timeout, done, stage });
+    }
+
+    pub(in crate::app) fn starting_flows(&self) -> impl Iterator<Item = &crate::flows::Flow> {
+        self.pending.iter().filter_map(|pending| match &pending.stage {
+            Stage::Run(_, starting) => Some(&starting.flow),
+            Stage::Issue(asking) => asking.flow(),
+            _ => None,
+        })
+    }
+
+    pub(in crate::app) fn starting_accounts(&self) -> impl Iterator<Item = &Accounts> {
+        self.pending.iter().filter_map(|pending| match &pending.stage {
+            Stage::Run(_, starting) => Some(&starting.accounts),
+            Stage::Worktree(then) => Some(then.accounts()),
+            Stage::Issue(asking) => Some(asking.accounts()),
+            _ => None,
+        })
     }
 
     fn warn_pending(&mut self, client: u64, warning: String) {
@@ -334,6 +356,16 @@ pub(in crate::app) fn no_popup() -> Refusal {
 
 pub(in crate::app) fn none(kind: &str, id: u64) -> Refusal {
     Refusal::new(Code::NotFound, format!("there is no {kind} {id}; `cornercase status` lists them"))
+}
+
+fn picked(picked: Option<String>, reply: Result<Value, Refusal>) -> Result<Value, Refusal> {
+    match (picked, reply) {
+        (Some(text), Ok(Value::Object(mut answer))) => {
+            answer.insert("auto".into(), Value::String(text));
+            Ok(Value::Object(answer))
+        }
+        (_, reply) => reply,
+    }
 }
 
 fn duration(seconds: f64, what: &str) -> Result<Duration, String> {
@@ -536,6 +568,7 @@ impl App {
             (Some(sending), Ok(value)) => Ok(self.todo_sent(&sending, value)),
             (_, reply) => reply,
         };
+        let reply = picked(self.clients.requests.picked.remove(&client), reply);
         let (code, reply) = match reply {
             Ok(value) => (Code::Failed, Ok(value)),
             Err(refusal) => (refusal.code, Err(refusal.message)),

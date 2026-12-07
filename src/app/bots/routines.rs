@@ -56,7 +56,9 @@ impl App {
         let turn = self.panels.bots.next_turn;
         self.panels.bots.next_turn += 1;
         let running = Running::default();
-        let run = Run { turn, entry: entry.id, client, label, clock, running: running.clone(), stopping: false };
+        let account = bot.account.clone();
+        let run =
+            Run { turn, entry: entry.id, client, label, clock, running: running.clone(), stopping: false, account };
         self.panels.bots.live[at].runs.push(run);
         log::info!("bots", "run started", bot = bot.id, entry = entry.id, agent = bot.agent);
         self.spawn_bot_job(input, turn, running);

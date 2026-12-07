@@ -110,6 +110,29 @@ pub(crate) const FEATURES: &[&str] = &[
     "bot-memory",
     "focus-bot",
     "persona-catalogue",
+    "memory",
+    "machine-auto",
+    "queue-when-free",
+    "section-folds",
+    "pending-question",
+    "view-no-claim",
+    "mark-seen",
+    "read-messages",
+    "last-message-events",
+    "cli-tls",
+    "status-since",
+    "paste-then-send",
+    "paste-undo",
+    "issue-search",
+    "issue-list-all-projects",
+    "start-issue-prompt",
+    "close-agent-keep",
+    "close-agent-bound",
+    "start-folded",
+    "flow-account",
+    "machine-room",
+    "computer-name",
+    "flow-run-merged",
 ];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -127,6 +150,7 @@ pub(crate) enum Code {
     Failed,
     Busy,
     Conflict,
+    NoRoom,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

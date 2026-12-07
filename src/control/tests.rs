@@ -1,4 +1,5 @@
 use crate::issues::Secret;
+use crate::state::Section;
 use serde_json::{Value, json};
 
 use super::contract::unknown_fields;
@@ -92,6 +93,21 @@ fn first_commands() -> Vec<Command> {
     ]
 }
 
+#[test]
+fn a_fold_sends_only_the_half_it_names() {
+    let row = Command::Collapse(Fold { item: Some(Item::Group(3)), section: None });
+    let section = Command::Expand(Fold { item: None, section: Some(Section::Agents) });
+
+    assert_eq!(
+        serde_json::to_value(row).expect("json"),
+        json!({"command": "collapse", "args": {"item": {"group": 3}}})
+    );
+    assert_eq!(
+        serde_json::to_value(section).expect("json"),
+        json!({"command": "expand", "args": {"section": "agents"}})
+    );
+}
+
 fn middle_commands() -> Vec<Command> {
     vec![
         Command::StartServer(StartServer::default()),
@@ -112,8 +128,8 @@ fn middle_commands() -> Vec<Command> {
         Command::Config(Configure::default()),
         Command::Move(Move { item: Item::Tab(1), before: None, into: None, ungroup: false }),
         Command::MovePane(MovePane::default()),
-        Command::Collapse(Fold { item: Item::Group(1) }),
-        Command::Expand(Fold { item: Item::Group(1) }),
+        Command::Collapse(Fold { item: Some(Item::Group(1)), section: None }),
+        Command::Expand(Fold { item: None, section: Some(Section::Agents) }),
         Command::GroupNew(GroupNew::default()),
         Command::GroupStyle(GroupStyle::default()),
         Command::GroupDelete(GroupDelete::default()),
@@ -200,7 +216,7 @@ fn newest_commands() -> Vec<Command> {
         Command::ForumServer(ForumServer { id: "8".into() }),
         Command::Held(HeldRequest { pane: None, tab: None, action: HeldAction::SendNow }),
         Command::RunSetup(RunSetup::default()),
-        Command::ConfigPair(ConfigPair { key: "browsers".into() }),
+        Command::ConfigPair(ConfigPair { key: "browsers".into(), new_certificate: false }),
         Command::WorktreesRemove(WorktreesRemove::default()),
         Command::FlowCloseWhenMerged(FlowCloseWhenMerged::default()),
         Command::AccountLoginTab(AccountLogin::default()),
@@ -235,6 +251,14 @@ fn persona_commands() -> Vec<Command> {
     ]
 }
 
+fn reading_commands() -> Vec<Command> {
+    vec![
+        Command::PendingQuestion(pending::PendingQuestion::default()),
+        Command::ReadMessages(messages::ReadMessages::default()),
+        Command::FlowAccount(FlowAccount::default()),
+    ]
+}
+
 pub(crate) fn every_command() -> Vec<Command> {
     [
         first_commands(),
@@ -244,6 +268,7 @@ pub(crate) fn every_command() -> Vec<Command> {
         latest_commands(),
         phone_commands(),
         persona_commands(),
+        reading_commands(),
     ]
     .concat()
 }
@@ -345,6 +370,15 @@ fn a_search_travels_as_its_query_and_logs_only_its_size() {
     assert_eq!(sent, r#"{"caller":null,"server":null,"command":"search","args":{"query":"checkout"}}"#);
     assert_eq!(serde_json::from_str::<Request>(&sent).expect("a request"), request);
     assert_eq!(request.command.fields(), [("bytes", "8".to_string())]);
+}
+
+#[test]
+fn a_mark_leaves_out_seen_unless_it_asks_for_it() {
+    let pending = serde_json::to_string(&Mark { pane: Some(4), ..Mark::default() }).expect("json");
+    let seen = serde_json::to_string(&Mark { pane: Some(4), seen: true, ..Mark::default() }).expect("json");
+
+    assert_eq!(pending, r#"{"pane":4,"tab":null,"reviewed":false}"#);
+    assert_eq!(seen, r#"{"pane":4,"tab":null,"reviewed":false,"seen":true}"#);
 }
 
 #[test]
@@ -515,8 +549,8 @@ fn new_columns_of_a_pane_row_go_after_the_released_ones() {
 }
 
 #[test]
-fn a_pane_row_ends_with_its_pid_memory_and_compacted() {
-    assert_eq!(PaneRow::COLUMNS[PaneRow::COLUMNS.len() - 4..], ["account_restart", "pid", "memory", "compacted"]);
+fn a_pane_row_ends_with_its_pid_memory_compacted_and_since() {
+    assert_eq!(PaneRow::COLUMNS[PaneRow::COLUMNS.len() - 4..], ["pid", "memory", "compacted", "since"]);
 }
 
 #[test]
@@ -653,6 +687,60 @@ fn a_start_names_the_boot_of_its_machine_only_when_it_has_one(#[case] without: C
 
     assert_eq!((sent(&without), sent(&with)), (None, Some(json!("vps-1"))));
     assert!(!with.fields().iter().any(|(key, _)| *key == "machine_boot"), "{:?}", with.fields());
+}
+
+#[test]
+fn a_send_names_the_pastes_it_follows_only_when_it_has_some() {
+    let plain = Command::Send(SendText { pane: Some(4), text: Some("hi".into()), ..SendText::default() });
+    let after = Command::Send(SendText { pane: Some(4), after_paste: vec![7, 8], ..SendText::default() });
+    let sent = |command: &Command| serde_json::to_value(command).expect("json");
+
+    assert_eq!(sent(&plain)["args"].get("after_paste"), None);
+    assert_eq!(serde_json::from_value::<Command>(sent(&after)).expect("read back"), after);
+    assert!(after.fields().contains(&("after_paste", "7,8".to_string())), "{:?}", after.fields());
+    assert!(!plain.fields().iter().any(|(key, _)| *key == "after_paste"), "{:?}", plain.fields());
+}
+
+#[test]
+fn a_paste_file_names_its_undo_only_when_it_has_one() {
+    let plain = Command::PasteFile(PasteFile { pane: Some(4), data: "aGk=".into(), ..PasteFile::default() });
+    let undo = Command::PasteFile(PasteFile { pane: Some(4), undo: Some("/s/a.png".into()), ..PasteFile::default() });
+    let sent = |command: &Command| serde_json::to_value(command).expect("json");
+
+    assert_eq!(sent(&plain)["args"].get("undo"), None);
+    assert_eq!(sent(&undo)["args"]["undo"], json!("/s/a.png"));
+    assert_eq!(serde_json::from_value::<Command>(sent(&undo)).expect("read back"), undo);
+}
+
+#[test]
+fn a_start_and_a_flow_run_name_their_fold_only_when_asked() {
+    let plain = [Command::Start(Start::default()), Command::FlowRun(FlowRun::default())];
+    let folded = [
+        Command::Start(Start { folded: true, ..Start::default() }),
+        Command::FlowRun(FlowRun { folded: true, ..FlowRun::default() }),
+    ];
+    let sent = |command: &Command| serde_json::to_value(command).expect("json");
+
+    assert!(plain.iter().all(|command| sent(command)["args"].get("folded").is_none()));
+    for command in folded {
+        assert_eq!(sent(&command)["args"]["folded"], json!(true));
+        assert!(command.fields().contains(&("folded", "true".to_string())), "{:?}", command.fields());
+        assert_eq!(serde_json::from_value::<Command>(sent(&command)).expect("read back"), command);
+    }
+}
+
+#[test]
+fn a_close_agent_names_keep_and_its_bound_only_when_given() {
+    let plain = Command::CloseAgent(CloseAgent { pane: 4, ..CloseAgent::default() });
+    let kept =
+        CloseAgent { pane: 4, keep: true, tabs: Some(vec![9, 11]), stops: Some(vec![]), ..CloseAgent::default() };
+    let kept = Command::CloseAgent(kept);
+    let sent = |command: &Command| serde_json::to_value(command).expect("json")["args"].clone();
+
+    assert!(["keep", "tabs", "stops"].iter().all(|key| sent(&plain).get(key).is_none()), "{}", sent(&plain));
+    assert_eq!((sent(&kept)["keep"].clone(), sent(&kept)["tabs"].clone()), (json!(true), json!([9, 11])));
+    assert!(kept.fields().contains(&("tabs", "9,11".to_string())), "{:?}", kept.fields());
+    assert!(!plain.fields().iter().any(|(key, _)| matches!(*key, "tabs" | "stops")), "{:?}", plain.fields());
 }
 
 mod events_v1;

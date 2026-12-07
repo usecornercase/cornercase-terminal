@@ -2,7 +2,22 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use super::*;
 use crate::control::TabInfo;
+use crate::state::Section;
 use crate::time::Stamp;
+
+#[test]
+fn the_status_ends_with_a_line_for_each_collapsed_section() {
+    let report = Report { collapsed_sections: vec![Section::Projects, Section::Agents], ..Report::default() };
+
+    let text = render(&report, None, UNIX_EPOCH);
+
+    assert!(text.ends_with("section projects  collapsed\nsection agents  collapsed\n"), "{text}");
+}
+
+#[test]
+fn the_status_says_nothing_of_sections_while_all_are_open() {
+    assert!(!render(&Report::default(), None, UNIX_EPOCH).contains("section "));
+}
 
 #[test]
 fn a_workspace_with_closed_agents_says_how_many() {
@@ -143,6 +158,24 @@ mod machines {
 
         assert!(text.lines().next().is_some_and(|line| line.ends_with("  bot prs")), "{text}");
         assert!(!text.contains("(view)"), "{text}");
+    }
+
+    #[test]
+    fn a_view_that_does_not_claim_says_so() {
+        let tab = control::Ids { tab: Some(7), ..control::Ids::default() };
+        let view = |claims| control::ViewInfo {
+            id: 41,
+            active: true,
+            cols: Some(40),
+            rows: Some(30),
+            shown: tab,
+            visible: true,
+            claims,
+            ..Default::default()
+        };
+
+        assert_eq!(crate::cli::view::describe(&view(false)), "view 41  tab 7  40×30  does not size its tab  no claim");
+        assert_eq!(crate::cli::view::describe(&view(true)), "view 41  tab 7  40×30  does not size its tab");
     }
 
     #[test]

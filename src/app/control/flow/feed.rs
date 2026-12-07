@@ -1,4 +1,5 @@
 use super::super::{Handled, conflict, json, none};
+use crate::agents::Known;
 use crate::agents::activity::Status;
 use crate::app::App;
 use crate::app::closed_agents::{Kept, KeptRun};
@@ -6,7 +7,7 @@ use crate::app::event::AppEvent;
 use crate::app::events::Streamed;
 use crate::control::contract::Refusal;
 use crate::control::{
-    self, FlowBacklog, FlowMessage, FlowRuns, Response, RoleState, RunFile, RunFiles, RunState, StepInfo,
+    self, AccountChange, FlowBacklog, FlowMessage, FlowRuns, Response, RoleState, RunFile, RunFiles, RunState, StepInfo,
 };
 use crate::error::Result;
 use crate::flows::run::Run;
@@ -14,6 +15,7 @@ use crate::flows::{self, folder};
 use crate::log::{self, Job, Level};
 use crate::project::{Hierarchy, Workspace, WorkspaceAt};
 use crate::state::SeatState;
+use crate::term::Term;
 use crate::time::Stamp;
 use crate::version;
 
@@ -64,6 +66,8 @@ impl App {
             messages: run.recorded,
             close_when_merged: run.close_when_merged,
             free_builds: run.free_builds,
+            merged: run.merged(self.pull_request(run.workspace)),
+            account_change: self.account_change(run),
             ..RunState::default()
         }
     }
@@ -87,6 +91,21 @@ impl App {
         Some(RunState { roles: roles.collect(), ended, state: Some("closed".to_string()), ..self.base_state(run, at) })
     }
 
+    fn role_account(run: &Run, role: &str, term: &Term) -> Option<String> {
+        let kind =
+            run.flow.role(role).and_then(|role| Known::of(&role.agent)).filter(|kind| kind.account().is_some())?;
+        Some(Self::account_in(term, kind).to_string()).filter(|account| !account.is_empty())
+    }
+
+    fn account_change(&self, run: &Run) -> Option<AccountChange> {
+        let change = self.agents.restarts.team(run.id)?;
+        Some(AccountChange {
+            accounts: change.to.iter().map(|(kind, to)| (kind.name().to_string(), to.clone())).collect(),
+            state: if change.moving.is_some() { "moving" } else { "waiting" }.to_string(),
+            since: Stamp(change.since).to_string(),
+        })
+    }
+
     fn run_role(&self, run: &Run, workspace: &Workspace, role: &str) -> RoleState {
         let tree = workspace.role_worktrees.iter().find(|tree| tree.role == role);
         let mut state = RoleState {
@@ -107,6 +126,7 @@ impl App {
                 state.exited = run.exited.contains(&pane);
                 state.status = term.agent.status().map(|status| status.name().to_string());
                 state.tab = self.projects.tab_of_pane(pane).map(|at| self.projects.tab(at).id);
+                state.account = Self::role_account(run, role, term);
             }
             None => state.closed = true,
         }
