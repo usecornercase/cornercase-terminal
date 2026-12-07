@@ -17,6 +17,7 @@ cc_reset() {
   CC_ISSUE_482=0
   CC_WINDOW="'$CC_BIN'"
   CC_HOMES=1
+  CC_FLAT=
   export CC_ISSUE_482
 }
 
@@ -24,6 +25,7 @@ cc_env() {
   env -i \
     HOME="$CC_HOME" \
     CORNERCASE_SOCKET="$CC_RUN/server.sock" \
+    CORNERCASE_MEMORY=16GB,6GB \
     PATH="$CC_CAPTURE/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
     TERM=xterm-256color \
     LANG=en_US.UTF-8 \
@@ -62,7 +64,9 @@ cc_home_fresh() {
 
 cc_session() {
   mkdir -p "$CC_HOME/.local/state/cornercase"
-  sed "s|__HOME__|$CC_HOME|g" "$1" > "$CC_RUN/server.json"
+  flat=
+  [ -z "$CC_FLAT" ] || flat='s/, "parent_conversation": {[^}]*}//'
+  sed "s|__HOME__|$CC_HOME|g" "$1" | sed -e "$flat" > "$CC_RUN/server.json"
 }
 
 cc_config() {
@@ -80,7 +84,7 @@ cc_start() {
   [ -z "$CC_HOMES" ] || homes="CLAUDE_CONFIG_DIR='$CC_HOME/.claude' CODEX_HOME='$CC_HOME/.codex'"
   tmux -L "$CC_TMUX" kill-server 2>/dev/null || true
   tmux -L "$CC_TMUX" -f /dev/null new-session -d -x "$1" -y "$2" -c "${3:-$CC_HOME}" \
-    "env -i HOME='$CC_HOME' CORNERCASE_SOCKET='$CC_RUN/server.sock' PATH='$CC_CAPTURE/bin:/usr/bin:/bin:/usr/sbin:/sbin' TERM=xterm-256color LANG=en_US.UTF-8 SHELL=/bin/bash $CC_WHERE PS1='\\W ❯ ' BASH_SILENCE_DEPRECATION_WARNING=1 XDG_CONFIG_HOME='$CC_HOME/.config' XDG_STATE_HOME='$CC_HOME/.local/state' XDG_RUNTIME_DIR='$CC_RUN' $homes CC_CAPTURE='$CC_CAPTURE' CC_HOME='$CC_HOME' CC_DATA='$CC_DATA' $CC_WINDOW"
+    "env -i HOME='$CC_HOME' CORNERCASE_SOCKET='$CC_RUN/server.sock' CORNERCASE_MEMORY=16GB,6GB PATH='$CC_CAPTURE/bin:/usr/bin:/bin:/usr/sbin:/sbin' TERM=xterm-256color LANG=en_US.UTF-8 SHELL=/bin/bash $CC_WHERE PS1='\\W ❯ ' BASH_SILENCE_DEPRECATION_WARNING=1 XDG_CONFIG_HOME='$CC_HOME/.config' XDG_STATE_HOME='$CC_HOME/.local/state' XDG_RUNTIME_DIR='$CC_RUN' $homes CC_CAPTURE='$CC_CAPTURE' CC_HOME='$CC_HOME' CC_DATA='$CC_DATA' $CC_WINDOW"
   tmux -L "$CC_TMUX" set-option -g status off
   tmux -L "$CC_TMUX" resize-window -x "$1" -y "$2"
 }
@@ -148,6 +152,11 @@ cc_rclick() {
 cc_hover() {
   cc_find "$1" "${2:-0}" "${3:-1}" "${4:-0}"
   tmux -L "$CC_TMUX" send-keys -t 0 -l "$(printf '\033[<35;%s;%sM' "$col" "$row")"
+  sleep 0.3
+}
+
+cc_park() {
+  tmux -L "$CC_TMUX" send-keys -t 0 -l "$(printf '\033[<35;10;2M')"
   sleep 0.3
 }
 

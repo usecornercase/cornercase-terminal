@@ -34,6 +34,10 @@ pub(crate) fn folding(collapse: bool) -> &'static str {
     if collapse { "collapse" } else { "expand" }
 }
 
+fn pane_fold(pane: u64) -> Fold {
+    Fold { item: Some(Item::Pane(pane)), section: None }
+}
+
 impl Send {
     pub(crate) fn command(self) -> Command {
         match self {
@@ -42,14 +46,20 @@ impl Send {
             Self::NewWorkspace(new) => {
                 Command::NewWorkspace(NewWorkspace { focus: false, machine: None, machine_boot: None, ..new })
             }
-            Self::FlowRun(run) => Command::FlowRun(FlowRun { focus: false, machine: None, machine_boot: None, ..run }),
+            Self::FlowRun(run) => Command::FlowRun(FlowRun {
+                focus: false,
+                machine: None,
+                machine_boot: None,
+                ignore_memory: false,
+                ..run
+            }),
             Self::NewTab(tab) => Command::NewTab(NewTab { focus: false, ..tab }),
             Self::Clone(clone) => Command::Clone(CloneRepository { focus: false, ..clone }),
             Self::AccountList => Command::AccountList(AccountList { check: true }),
             Self::IssueSources(project) => Command::IssueSources(IssueSources { project: Some(project) }),
             Self::FlowList(project) => Command::FlowList(FlowList { project: Some(project) }),
-            Self::Fold { pane, collapse: true } => Command::Collapse(Fold { item: Item::Pane(pane) }),
-            Self::Fold { pane, collapse: false } => Command::Expand(Fold { item: Item::Pane(pane) }),
+            Self::Fold { pane, collapse: true } => Command::Collapse(pane_fold(pane)),
+            Self::Fold { pane, collapse: false } => Command::Expand(pane_fold(pane)),
         }
     }
 

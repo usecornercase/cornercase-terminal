@@ -11,6 +11,7 @@ use crate::agents::activity::Status;
 use crate::agents::launch::Launch;
 use crate::agents::{self, AgentState, Known};
 use crate::error::Result;
+use crate::flows::Role;
 use crate::log::{self, Job, Level};
 use crate::project::Hierarchy;
 use crate::term::Term;
@@ -18,8 +19,10 @@ use crate::ui;
 
 mod pending;
 mod shell;
+mod team;
 
 pub(super) use pending::Restarts;
+pub(super) use team::{Asked, Seats, TeamChange, TeamOutcome, TeamRestarted};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Restart {
@@ -82,9 +85,9 @@ impl App {
 
     pub(super) fn not_restartable(&self, pane: u64, account: Option<&str>) -> Option<String> {
         if account == Some(accounts::CUSTOM) {
-            return Some("its account was not set by cornercase".to_string());
+            return Some(CUSTOM_ACCOUNT.to_string());
         }
-        self.seat(pane).map(|(_, role)| format!("it is the {role} of a flow run"))
+        self.seat(pane).map(|(_, role)| seat_note(role))
     }
 
     pub(super) fn restart_pane(&mut self, pane: u64, kind: Known, to: &str) -> std::result::Result<(), String> {
@@ -184,6 +187,7 @@ impl App {
 
     pub(super) fn forget_restarts_to(&mut self, kind: Known, account: &str) {
         self.agents.restarts.forget_to(kind, account);
+        self.forget_team_accounts_to(kind, account);
     }
 
     pub(super) fn cancel_restart(&mut self, pane: u64) {
@@ -217,6 +221,10 @@ impl App {
     }
 
     fn plan_restart(&self, pane: u64, kind: Known, to: &str) -> std::result::Result<Plan, String> {
+        self.plan_pane(pane, kind, to, Line::Own)
+    }
+
+    fn plan_pane(&self, pane: u64, kind: Known, to: &str, line: Line) -> std::result::Result<Plan, String> {
         let term = self.projects.pane_by(pane).ok_or_else(|| format!("pane {pane} is gone"))?;
         let Some((_, name)) = term.agent_account().filter(|(k, _)| *k == kind) else {
             return Err(format!("pane {pane} does not run {}", kind.name()));
@@ -224,7 +232,11 @@ impl App {
         if name.unwrap_or_default() == to {
             return Err(format!("pane {pane} already uses that account"));
         }
-        if let Some(why) = self.not_restartable(pane, name) {
+        let refused = match line {
+            Line::Own => self.not_restartable(pane, name),
+            Line::Role(..) => (name == Some(accounts::CUSTOM)).then(|| CUSTOM_ACCOUNT.to_string()),
+        };
+        if let Some(why) = refused {
             return Err(why);
         }
         let from = name.unwrap_or_default().to_string();
@@ -232,15 +244,33 @@ impl App {
         let resume = resume
             .filter(|_| term.context.conversation_files().is_some())
             .map(|state| AgentState { account: (!to.is_empty()).then(|| to.to_string()), ..state });
+        let (resume, line) = self.restart_line(term, kind, resume, line);
+        let cwd = self.pane_folder(pane, term.context.folder().map(Path::to_path_buf).or_else(|| term.cwd()))?;
+        let marks = (term.agent.unseen(), term.agent.pending());
+        let (generation, agent) = (term.generation(), term.context.agent());
+        Ok(Plan { pane, request: None, generation, agent, kind, from, to: to.to_string(), cwd, line, resume, marks })
+    }
+
+    fn restart_line(
+        &self,
+        term: &Term,
+        kind: Known,
+        resume: Option<AgentState>,
+        line: Line,
+    ) -> (Option<AgentState>, String) {
+        if let Line::Role(role, dir) = line {
+            let line = resume.as_ref().and_then(|state| self.resume_line(Some(role), state, dir));
+            return match line {
+                Some(line) => (resume, line),
+                None => (None, String::new()),
+            };
+        }
         let line = resume.as_ref().and_then(|state| agents::resume_line(&self.config, state)).unwrap_or_else(|| {
             let name = kind.name();
             let mode = agents::mode_of(name, &term.foreground_args(), &agents::modes(&self.config, name));
             agents::fresh_line(&self.config, name, mode.as_deref())
         });
-        let cwd = self.pane_folder(pane, term.context.folder().map(Path::to_path_buf).or_else(|| term.cwd()))?;
-        let marks = (term.agent.unseen(), term.agent.pending());
-        let (generation, agent) = (term.generation(), term.context.agent());
-        Ok(Plan { pane, request: None, generation, agent, kind, from, to: to.to_string(), cwd, line, resume, marks })
+        (resume, line)
     }
 
     pub(super) fn pane_folder(&self, pane: u64, preferred: Option<PathBuf>) -> std::result::Result<PathBuf, String> {
@@ -256,6 +286,14 @@ impl App {
         let accounts = Accounts::of(self.accounts.dir(), &chosen);
         let account = accounts.get(kind).ok_or_else(|| format!("the {} account `{to}` is gone", kind.name()))?;
         Ok(account.home.clone())
+    }
+
+    pub(super) fn restart_event(&mut self, ev: AppEvent) {
+        match ev {
+            AppEvent::Restarted(restarted) => self.restarted(*restarted),
+            AppEvent::TeamRestarted(restarted) => self.team_restarted(*restarted),
+            _ => {}
+        }
     }
 
     pub(super) fn restarted(&mut self, restarted: Restarted) {
@@ -278,14 +316,9 @@ impl App {
     }
 
     fn finish_restart(&mut self, Restarted { mut plan, moved, .. }: Restarted) -> std::result::Result<(), String> {
-        let current = self.projects.pane_by(plan.pane).filter(|term| {
-            term.generation() == plan.generation
-                && term.context.agent() == plan.agent
-                && term.agent_account().is_some_and(|(k, _)| k == plan.kind)
-        });
-        let Some(chosen) = current.map(|term| term.accounts().chosen()) else {
+        let Some(chosen) = self.still_planned(&plan) else {
             log::info!("accounts", "a restart was dropped: the pane changed", pane = plan.pane);
-            return Err("the pane changed before it could restart".to_string());
+            return Err(PANE_CHANGED.to_string());
         };
         let conversation = match moved {
             Ok(tally) => conversation(tally.as_ref()),
@@ -294,14 +327,34 @@ impl App {
                 return Err(self.restart_failed(plan.pane, message, e.to_string()));
             }
         };
+        let what = format!("its {}", plan.kind.name());
+        let label = self.respawn_planned(&mut plan, chosen, &what)?;
+        self.resume_restarted(plan, &label, conversation);
+        Ok(())
+    }
+
+    fn still_planned(&self, plan: &Plan) -> Option<BTreeMap<String, String>> {
+        let current = self.projects.pane_by(plan.pane).filter(|term| {
+            term.generation() == plan.generation
+                && term.context.agent() == plan.agent
+                && term.agent_account().is_some_and(|(k, _)| k == plan.kind)
+        });
+        current.map(|term| term.accounts().chosen())
+    }
+
+    fn respawn_planned(
+        &mut self,
+        plan: &mut Plan,
+        chosen: BTreeMap<String, String>,
+        what: &str,
+    ) -> std::result::Result<String, String> {
         let accounts = Accounts::of(self.accounts.dir(), &with_account(chosen, plan.kind, &plan.to));
         let label = self.config.account_label(plan.kind.name(), &plan.to).to_string();
         self.respawn_restarted(plan.pane, std::mem::take(&mut plan.cwd), accounts)?;
-        let ended = format!("pane {} restarted its {} on {label}, so this request ended", plan.pane, plan.kind.name());
+        let ended = format!("pane {} restarted {what} on {label}, so this request ended", plan.pane);
         self.fail_pane_requests(plan.pane, &ended);
         self.agents.launches.drop_panes(&[plan.pane]);
-        self.resume_restarted(plan, &label, conversation);
-        Ok(())
+        Ok(label)
     }
 
     fn respawn_restarted(&mut self, pane: u64, cwd: PathBuf, accounts: Accounts) -> std::result::Result<(), String> {
@@ -320,13 +373,7 @@ impl App {
 
     fn resume_restarted(&mut self, plan: Plan, label: &str, conversation: &str) {
         let now = Instant::now();
-        if let Some(term) = self.projects.pane_by_mut(plan.pane)
-            && let Some(state) = plan.resume
-        {
-            term.resume = Some(state);
-            term.resuming = Some(now + RESUME_GRACE);
-            term.agent.restore(plan.marks.0, plan.marks.1);
-        }
+        self.restore_resume(&plan, now);
         let notice = format!("restarting {} on {label}", plan.kind.name());
         self.agents.launches.add(Launch::restart(plan.pane, plan.line, notice, now, now + RESUME_GRACE));
         log::info!(
@@ -340,12 +387,34 @@ impl App {
         );
     }
 
-    fn busy(&self, term: &Term, now: Instant) -> bool {
+    fn restore_resume(&mut self, plan: &Plan, now: Instant) {
+        if let Some(term) = self.projects.pane_by_mut(plan.pane)
+            && let Some(state) = plan.resume.clone()
+        {
+            term.resume = Some(state);
+            term.resuming = Some(now + RESUME_GRACE);
+            term.agent.restore(plan.marks.0, plan.marks.1);
+        }
+    }
+
+    pub(in crate::app) fn busy(&self, term: &Term, now: Instant) -> bool {
         term.agent.status() == Some(Status::Waiting) || self.holds_restart(term, now) || self.person_holds(term.id, now)
     }
 }
 
 const MOVE_CANCELLED: &str = "the restart was cancelled in the window";
+const PANE_CHANGED: &str = "the pane changed before it could restart";
+const CUSTOM_ACCOUNT: &str = "its account was not set by cornercase";
+
+#[derive(Clone, Copy)]
+enum Line<'a> {
+    Own,
+    Role(&'a Role, Option<&'a Path>),
+}
+
+fn seat_note(role: &str) -> String {
+    format!("it is the {role} of a flow run: change its account in the Flow panel")
+}
 
 fn conversation(tally: Option<&transfer::Tally>) -> &'static str {
     match tally {

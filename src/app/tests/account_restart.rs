@@ -11,6 +11,7 @@ use crate::test_util::write_executable;
 mod menu;
 mod rows;
 mod shells;
+mod team;
 
 struct Setup {
     app: App,
@@ -106,7 +107,7 @@ impl Setup {
     }
 
     fn watch_until(&mut self, what: &str, cond: impl Fn(&App) -> bool) {
-        let mut now = Instant::now();
+        let mut now = self.app.agents.watched().map_or_else(Instant::now, |at| at.max(Instant::now()));
         wait_until(what, || {
             drain(&mut self.app, &self.rx);
             now += Duration::from_secs(1);
@@ -301,10 +302,10 @@ fn a_flow_member_and_a_custom_account_stay_as_they_are() {
     setup.seat_coder(pane);
     let old_shell = setup.app.term().and_then(Term::shell_pid);
 
-    let skipped = vec![(pane, "it is the coder of a flow run".to_string())];
+    let skipped = vec![(pane, "it is the coder of a flow run: change its account in the Flow panel".to_string())];
     assert_eq!(setup.app.panes_on_other_accounts(Known::Claude, "personal"), (Vec::new(), skipped));
     let refused = setup.app.restart_pane(pane, Known::Claude, "personal").expect_err("refused");
-    assert_eq!(refused, "it is the coder of a flow run");
+    assert_eq!(refused, "it is the coder of a flow run: change its account in the Flow panel");
     assert_eq!(setup.app.ask_restart(pane, Known::Claude, "personal"), Err(refused));
     assert_eq!(setup.app.term().and_then(Term::shell_pid), old_shell);
 

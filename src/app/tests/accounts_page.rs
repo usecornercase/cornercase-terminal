@@ -165,7 +165,6 @@ fn a_new_account_opens_its_login_tab_and_closes_the_settings() {
 fn removing_an_account_asks_first_and_forgets_its_name() {
     let mut s = with_project(false);
     s.add(Known::Claude, "work");
-    s.profile("Work", "work");
     s.app.config.account_names =
         BTreeMap::from([("claude".to_string(), BTreeMap::from([("work".to_string(), "Job".to_string())]))]);
     s.open();
@@ -180,7 +179,30 @@ fn removing_an_account_asks_first_and_forgets_its_name() {
     assert!(!s.config.path().join("accounts/claude/work").exists());
     assert_eq!(s.notice().as_deref(), Some("the claude account work was removed"));
     assert_eq!(s.app.config.account_names, BTreeMap::new());
-    assert_eq!(s.app.config.profiles["Work"], BTreeMap::new());
+}
+
+#[test]
+fn removing_an_account_in_use_says_why_and_keeps_it() {
+    let mut s = with_project(false);
+    s.add(Known::Claude, "work");
+    s.profile("Work", "work");
+    s.app.config.active_accounts.insert("claude".into(), "work".into());
+    s.app.config.account_names =
+        BTreeMap::from([("claude".to_string(), BTreeMap::from([("work".to_string(), "Job".to_string())]))]);
+    s.open();
+    s.go(&Row::Account(Known::Claude, "work".into()));
+    s.key(KeyCode::Backspace);
+
+    s.key(KeyCode::Enter);
+
+    let notice = s.notice().expect("a notice");
+    assert_eq!(notice, "the claude account `work` is in use, so nothing was removed: profile `Work`, the default");
+    let Some(Overlay::Settings(settings)) = &s.app.overlay else { panic!("the settings are open") };
+    assert_eq!(settings.rows()[settings.cursor], Row::Account(Known::Claude, "work".into()));
+    assert!(matches!(settings_dialog::settings_view(settings).note, Some(ui::Note::Error(_))));
+    assert!(s.config.path().join("accounts/claude/work").is_dir());
+    assert_eq!(s.app.config.account_names["claude"]["work"], "Job");
+    assert_eq!(s.app.config.profiles["Work"], BTreeMap::from([("claude".to_string(), "work".to_string())]));
 }
 
 #[test]

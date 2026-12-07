@@ -14,6 +14,7 @@ export const page: Page = {
     why: 'Por quê',
     flows: 'Flows',
     more: 'Todo o resto',
+    phone: 'App para celular',
     plugins: 'Plugins (EN)',
     docs: 'Docs (EN)',
     github: 'cornercase no GitHub',
@@ -215,6 +216,21 @@ export const page: Page = {
       },
     ],
   },
+  phone: {
+    title: 'Seus agentes acompanham você até o celular.',
+    lead: 'O Cornercase remote é o app do cornercase para o celular. Seus agentes continuam rodando no seu computador, e o app chega até eles pelo seu Wi-Fi ou pelo Tailscale.',
+    points: [
+      ['Veja quem precisa de você', 'Todos os agentes dos seus projetos em um quadro, cada um com seu status. Os que esperam por você vêm primeiro.'],
+      ['Responda ao que pergunta', 'Leia a conversa e responda. Quando ele faz uma pergunta, as opções viram botões.'],
+      ['Inicie outro', 'Dê a um agente um prompt ou uma issue, em um workspace aberto ou em um worktree novo.'],
+    ],
+    label: 'O quadro do app em um celular: os agentes de uma máquina de demonstração em Waiting, Done e Working, cada um com seu workspace e há quanto tempo está ali.',
+    badge: 'Baixar na App Store',
+    soon: ['Em breve no', 'Google Play'],
+    note: 'Gratuito e de código aberto. Sem conta, sem login.',
+    site: 'Mais sobre o app →',
+    pair: 'Pareie com o seu computador →',
+  },
   footer: {
     cta: ['Dê a cada caso', 'o seu ', 'canto', '.'],
     first: 'Primeiros passos',
@@ -233,6 +249,7 @@ export const page: Page = {
     authors: 'Os autores do cornercase',
     or: 'ou',
     built: 'Feito com Rust, ratatui e libghostty-vt',
+    marks: 'Apple, o logotipo da Apple e App Store são marcas comerciais da Apple Inc., registradas nos EUA e em outros países. Google Play é uma marca comercial da Google LLC.',
   },
 };
 
@@ -260,7 +277,7 @@ export const demo: Demo = {
     removed: (branch) => `Workspace removido. Não se preocupe, o branch ${branch} continua lá.`,
     changes: 'Tudo o que este workspace mudou, bem ao lado do agente. Passe o mouse sobre um hunk para abri-lo, copiá-lo ou devolvê-lo.',
     todo: 'Sua lista de TODO, ao lado dos shells de que ela trata. Clique numa linha para editá-la, em ○ para marcá-la.',
-    files: 'Todos os arquivos do workspace nas cores do seu terminal, com as marcas do git na árvore e ao lado de cada linha. Digite para buscar no texto, ▤ para buscar nomes.',
+    files: 'Todos os arquivos do workspace nas cores do seu terminal, com as marcas do git na árvore e ao lado de cada linha. Digite para buscar: o interruptor à direita da barra diz se ele busca no texto ou nos nomes de arquivo, e um clique em `names` encontra um arquivo pelo nome.',
     image: 'Uma imagem aparece como ela é, desenhada pelo seu terminal. Ask agent passa o caminho dela para o agente.',
     link: 'Um caminho impresso num painel é um link: ele abre aqui, na linha dele.',
     group: 'Dê um nome ao grupo. Clique direito num projeto ou no ⋯ dele para movê-lo para dentro.',

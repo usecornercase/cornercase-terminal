@@ -60,6 +60,31 @@ pub(crate) struct CloseArgs {
         help = "Only say what removing it would lose, or with --agent what would close, as the window's dialog does; nothing stops"
     )]
     pub(crate) check: bool,
+    #[arg(
+        long,
+        requires = "agent",
+        conflicts_with_all = ["remove_worktree", "check"],
+        help = "With --agent, keep what it closes with the workspace's closed agents, so agents reopen brings it back"
+    )]
+    pub(crate) keep: bool,
+    #[arg(
+        long,
+        value_name = "IDS",
+        value_delimiter = ',',
+        requires = "agent",
+        conflicts_with_all = ["remove_worktree", "check"],
+        help = "With --agent, the tabs its --check listed: refuse, and close nothing, if it would now close another"
+    )]
+    pub(crate) tabs: Option<Vec<u64>>,
+    #[arg(
+        long,
+        value_name = "IDS",
+        value_delimiter = ',',
+        requires = "agent",
+        conflicts_with_all = ["remove_worktree", "check"],
+        help = "With --agent, the panes its --check listed as stops: refuse, and close nothing, if it would now stop another"
+    )]
+    pub(crate) stops: Option<Vec<u64>>,
     #[arg(long, requires = "printing", help = "Print the check, or with --agent what was closed, as JSON")]
     pub(crate) json: bool,
     #[command(flatten)]

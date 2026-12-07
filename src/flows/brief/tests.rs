@@ -660,3 +660,77 @@ mod with_a_persona {
         assert!(!told.contains("compacted"), "{told}");
     }
 }
+
+mod account_changed {
+    use super::super::{Switched, account_changed, account_changed_stands, team_changed};
+    use super::*;
+
+    fn to() -> Vec<(String, String)> {
+        vec![("claude".into(), "personal".into()), ("codex".into(), "work".into())]
+    }
+
+    #[test]
+    fn the_orchestrator_is_told_the_accounts_the_same_panes_and_who_was_cut_or_started_over() {
+        let to = to();
+        let switched = Switched { to: &to, cut: &names(&["coder", "reviewer"]), fresh: &names(&["tester"]) };
+
+        let text = account_changed(&members(), Some(folder()), &switched);
+
+        assert_holds(
+            &text,
+            &[
+                "Your team restarted on another account (claude: personal, codex: work), each agent in its own pane, \
+                 so the pane ids are unchanged: coder is pane 14, reviewer is pane 15, security is pane 16, tester \
+                 is pane 17, and you are pane 12.",
+                &format!("The run's folder is still {DIR}."),
+                "coder and reviewer were cut in the middle of their turn.",
+                "tester starts over in a new conversation with only its role.",
+                "a send refused while the team waited for the restart was not delivered",
+                "If the plan was already done, answer `ok`",
+            ],
+        );
+    }
+
+    #[test]
+    fn the_singular_forms_and_nothing_that_did_not_happen() {
+        let to = vec![("claude".to_string(), "work".to_string())];
+        let switched = Switched { to: &to, cut: &names(&["coder"]), fresh: &[] };
+
+        let text = account_changed(&members(), None, &switched);
+
+        assert!(
+            text.contains("(claude: work)") && text.contains(" coder was cut in the middle of its turn."),
+            "{text}"
+        );
+        assert!(!text.contains("starts over") && !text.contains("folder"), "{text}");
+    }
+
+    #[test]
+    fn an_orchestrator_that_did_not_restart_is_told_only_its_team_did() {
+        let to = to();
+        let switched = Switched { to: &to, cut: &[], fresh: &names(&["coder", "tester"]) };
+
+        let text = team_changed(&members(), None, &switched);
+
+        assert!(text.starts_with("Your team restarted on another account (claude: personal, codex: work)"), "{text}");
+        assert!(text.contains("coder and tester start over in a new conversation with only their role."), "{text}");
+        assert!(text.contains("A wait you had running on them ended") && !text.contains("answer `ok`"), "{text}");
+    }
+
+    #[test]
+    fn a_fresh_orchestrator_is_told_where_the_run_stands() {
+        let to = to();
+        let switched = Switched { to: &to, cut: &names(&["coder"]), fresh: &[] };
+
+        let text = account_changed_stands(&members(), Some(folder()), &switched);
+
+        assert!(text.starts_with("\n## Where the run stands\n"), "{text}");
+        assert!(
+            text.contains("Your team restarted on another account (claude: personal, codex: work) before you started")
+        );
+        assert!(
+            text.contains("coder is pane 14") && text.contains("coder was cut in the middle of its turn."),
+            "{text}"
+        );
+    }
+}

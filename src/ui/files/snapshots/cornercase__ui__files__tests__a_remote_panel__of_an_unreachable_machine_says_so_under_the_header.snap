@@ -1,10 +1,9 @@
 ---
 source: src/ui/files/tests.rs
-assertion_line: 936
 expression: render(&view)
 ---
   Files  ~/projects/shop                     ×
-  ⌕ text in the files                        ▤
+  ⌕ text in the files              text  names
   vps unreachable · seen 2 min ago
 
   ▾ src                                      ●

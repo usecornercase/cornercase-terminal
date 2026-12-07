@@ -6,9 +6,9 @@ use super::changes::Where;
 use super::{BootArg, Create, FreshArg, Print, branch};
 use super::{accounts, issue, machine};
 use crate::cli::help::{
-    FLOW_CLOSE_WHEN_MERGED_HELP, FLOW_DEFAULT_HELP, FLOW_DELETE_HELP, FLOW_EXPORT_HELP, FLOW_FILES_HELP,
-    FLOW_HIDE_HELP, FLOW_IMPORT_HELP, FLOW_MESSAGES_HELP, FLOW_ORDER_HELP, FLOW_RESTORE_HELP, FLOW_RUN_HELP,
-    FLOW_RUNS_HELP, FLOW_SAVE_HELP, FLOW_SYNC_HELP,
+    FLOW_ACCOUNT_HELP, FLOW_CLOSE_WHEN_MERGED_HELP, FLOW_DEFAULT_HELP, FLOW_DELETE_HELP, FLOW_EXPORT_HELP,
+    FLOW_FILES_HELP, FLOW_HIDE_HELP, FLOW_IMPORT_HELP, FLOW_MESSAGES_HELP, FLOW_ORDER_HELP, FLOW_RESTORE_HELP,
+    FLOW_RUN_HELP, FLOW_RUNS_HELP, FLOW_SAVE_HELP, FLOW_SYNC_HELP,
 };
 
 #[derive(Debug, Args)]
@@ -79,6 +79,11 @@ pub(crate) enum FlowAction {
     )]
     CloseWhenMerged(FlowCloseWhenMergedArgs),
     #[command(
+        about = "Move a running flow's team to another account, once it is idle or now, as the Flow panel's account buttons do",
+        after_help = FLOW_ACCOUNT_HELP
+    )]
+    Account(FlowAccountArgs),
+    #[command(
         about = "Put the flows in your order, as dragging them in Settings › Flows does",
         after_help = FLOW_ORDER_HELP
     )]
@@ -113,6 +118,7 @@ impl FlowAction {
             Self::Delete(a) => &a.boot,
             Self::Default(a) => &a.boot,
             Self::CloseWhenMerged(a) => &a.boot,
+            Self::Account(a) => &a.boot,
             Self::Order(a) => &a.boot,
             Self::Runs(_) | Self::Hide(_) | Self::Restore(_) | Self::Sync(_) => return None,
         })
@@ -132,6 +138,28 @@ pub(crate) struct FlowDefaultArgs {
     pub(crate) clear: bool,
     #[arg(long, value_name = "ID", help = "The project whose flows to look in [default: the one this runs in]")]
     pub(crate) project: Option<u64>,
+    #[command(flatten)]
+    pub(crate) print: Print,
+    #[command(flatten)]
+    pub(crate) boot: BootArg,
+}
+
+#[derive(Debug, Args)]
+pub(crate) struct FlowAccountArgs {
+    #[arg(long, value_name = "N", conflicts_with_all = ["workspace", "worktree"], help = "The run, as `cornercase flow runs --json` numbers it")]
+    pub(crate) run: Option<u64>,
+    #[command(flatten)]
+    pub(crate) place: Where,
+    #[arg(
+        long = "account",
+        value_name = "AGENT=ACCOUNT",
+        value_parser = accounts::choice,
+        required = true,
+        help = "The account the team's agents of that kind move to, such as claude=personal, or claude= for its system login; repeat it for each agent"
+    )]
+    pub(crate) accounts: Vec<(String, String)>,
+    #[arg(long, help = "Restart the team now, cutting the turns in progress, instead of once it is idle")]
+    pub(crate) now: bool,
     #[command(flatten)]
     pub(crate) print: Print,
     #[command(flatten)]
@@ -345,6 +373,7 @@ pub(crate) struct FlowListArgs {
 }
 
 #[derive(Debug, Args)]
+#[expect(clippy::struct_excessive_bools, reason = "each flag is its own option of flow run")]
 pub(crate) struct FlowRunArgs {
     #[arg(value_name = "NAME", help = "The flow, as `cornercase flow list` names it")]
     pub(crate) name: String,
@@ -379,7 +408,7 @@ pub(crate) struct FlowRunArgs {
     pub(crate) on: machine::MachineArg,
     #[arg(
         long,
-        help = "Close the team's agents, as agents close does, once the run's pull request has merged and none of them has worked for 3 minutes; the workspace's ▶ or agents reopen brings them back"
+        help = "Close the team's agents, as agents close does, once the run's pull request has merged and none of them has worked for 3 minutes, or 10 minutes after cornercase sees the merge of a pull request it saw open, cutting a turn still going (a shell in the team's tabs, someone typing or an agent of your own at work keep them open); the workspace's ▶ or agents reopen brings them back"
     )]
     pub(crate) close_when_merged: bool,
     #[arg(
@@ -388,6 +417,14 @@ pub(crate) struct FlowRunArgs {
         help = "With --close-when-merged, also free the build folders of the run's worktrees once its agents close, as worktrees free-builds does without --force; the worktrees and their branches stay"
     )]
     pub(crate) free_builds: bool,
+    #[arg(long, help = "Start the orchestrator collapsed in the agents section, its team hidden under its row")]
+    pub(crate) folded: bool,
+    #[arg(
+        long,
+        requires = "machine",
+        help = "With --machine NAME, start the run even when that machine has less free memory than the flow needs"
+    )]
+    pub(crate) ignore_memory: bool,
     #[command(flatten)]
     pub(crate) fresh: FreshArg,
     #[command(flatten)]

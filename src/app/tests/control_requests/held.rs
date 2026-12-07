@@ -2,6 +2,7 @@ use rstest::rstest;
 
 use super::*;
 use crate::agents::launch::Launch;
+use crate::app::pasted_files::Kept;
 
 const SHELL: &str = if cfg!(windows) { "cmd.exe" } else { "/bin/sh" };
 const OTHER: u64 = CLIENT + 1;
@@ -21,7 +22,7 @@ pub(super) fn asked_by_another_client(
 struct Bar {
     app: App,
     _rx: Receiver<AppEvent>,
-    _project: TempDir,
+    project: TempDir,
     pane: u64,
     answered: Vec<String>,
 }
@@ -34,7 +35,7 @@ impl Bar {
         app.clients.set_typing_holds(Duration::from_secs(600));
         let pane = app.report(None).panes()[0].pane;
         app.projects.pane_by_mut(pane).expect("the pane").typed_text("mine");
-        Self { app, _rx: rx, _project: project, pane, answered: Vec::new() }
+        Self { app, _rx: rx, project, pane, answered: Vec::new() }
     }
 
     fn hold(&mut self, from: Option<u64>, text: &str) {
@@ -75,6 +76,28 @@ impl Bar {
 
     fn words(&self) -> Option<String> {
         self.app.held_label(self.pane).map(|(words, _)| words)
+    }
+
+    fn pasting() -> Self {
+        let mut bar = Self::new();
+        bar.app.projects.pane_by_mut(bar.pane).expect("the pane").typing.clear();
+        bar
+    }
+
+    fn pasted(&mut self, paste: u64) -> String {
+        self.app.projects.pane_by_mut(self.pane).expect("the pane").typed_file(paste);
+        self.kept(self.pane, paste)
+    }
+
+    fn kept(&mut self, pane: u64, paste: u64) -> String {
+        let path = format!("/s/pasted/{paste}/shot.png");
+        let dir = self.project.path().join(format!("pasted-{paste}"));
+        self.app.clients.pasted.keep(Kept { pane, paste, path: path.clone(), dir });
+        path
+    }
+
+    fn take_back(&mut self, path: &str) -> Value {
+        ok(&mut self.app, "paste-file", &json!({"pane": self.pane, "undo": path}))
     }
 }
 
@@ -165,6 +188,92 @@ fn the_enter_of_a_send_ends_the_draft_it_took_with_it() {
     assert_eq!(answers.len(), 1, "{answers:?}");
     assert!(reply_of(&answers[0].1).is_ok(), "{answers:?}");
     assert!(!bar.draft(), "the Enter took the line");
+}
+
+#[rstest]
+#[case::its_paste(&[7], 0)]
+#[case::another_paste(&[8], 1)]
+#[case::none(&[], 1)]
+fn a_send_that_names_the_panes_pasted_file_is_not_held(#[case] after: &[u64], #[case] held: usize) {
+    let mut bar = Bar::new();
+    let term = bar.app.projects.pane_by_mut(bar.pane).expect("the pane");
+    term.typing.clear();
+    term.typed_file(7);
+    let send = wire::SendText {
+        pane: Some(bar.pane),
+        text: Some("what is this?".into()),
+        after_paste: after.to_vec(),
+        ..wire::SendText::default()
+    };
+
+    ask(&mut bar.app, None, Command::Send(send));
+
+    let answers = bar.app.take_answers();
+    assert_eq!((answers.len(), bar.app.held_sends(bar.pane)), (1 - held, held), "{answers:?}");
+}
+
+#[test]
+fn a_pasted_file_taken_back_ends_the_draft_and_is_forgotten() {
+    let mut bar = Bar::pasting();
+    let path = bar.pasted(7);
+
+    let said = bar.take_back(&path);
+
+    assert_eq!(said, json!({"pane": bar.pane, "path": path, "removed": true, "why": null}));
+    assert!(!bar.draft(), "the draft was only the paste");
+    assert_eq!(bar.app.clients.pasted.find(bar.pane, &path), None);
+}
+
+fn typed_after(bar: &mut Bar) -> String {
+    let path = bar.pasted(7);
+    bar.app.projects.pane_by_mut(bar.pane).expect("the pane").typed_text("x");
+    path
+}
+
+fn sent(bar: &mut Bar) -> String {
+    let path = bar.pasted(7);
+    bar.app.projects.pane_by_mut(bar.pane).expect("the pane").typing.clear();
+    path
+}
+
+fn followed(bar: &mut Bar) -> String {
+    let path = bar.pasted(7);
+    bar.pasted(8);
+    path
+}
+
+fn second(bar: &mut Bar) -> String {
+    bar.pasted(7);
+    bar.pasted(8)
+}
+
+fn another_panes(bar: &mut Bar) -> String {
+    bar.pasted(7);
+    bar.kept(bar.pane + 1000, 8)
+}
+
+fn never_pasted(bar: &mut Bar) -> String {
+    bar.pasted(7);
+    "/s/pasted/9/shot.png".to_string()
+}
+
+#[rstest]
+#[case::typed_after_it(typed_after, "typed")]
+#[case::sent(sent, "not-draft")]
+#[case::followed_by_another(followed, "not-last")]
+#[case::the_second_where_the_input_is_not_read(second, "not-alone")]
+#[case::another_panes(another_panes, "unknown")]
+#[case::never_pasted(never_pasted, "unknown")]
+fn a_paste_that_is_not_the_drafts_end_stays(#[case] paste: fn(&mut Bar) -> String, #[case] why: &str) {
+    let mut bar = Bar::pasting();
+    let path = paste(&mut bar);
+    let before = bar.app.projects.pane_by(bar.pane).expect("the pane").input_at;
+
+    let said = bar.take_back(&path);
+
+    assert_eq!(said, json!({"pane": bar.pane, "path": path, "removed": false, "why": why}));
+    assert_eq!(bar.app.projects.pane_by(bar.pane).expect("the pane").input_at, before, "nothing was typed");
+    assert_eq!(bar.app.clients.pasted.find(bar.pane, "/s/pasted/7/shot.png"), Some(7), "the paste is kept");
 }
 
 #[test]

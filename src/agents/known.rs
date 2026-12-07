@@ -318,6 +318,21 @@ impl Known {
         }
     }
 
+    pub(crate) fn pasted(
+        self,
+        lines: &[(String, String)],
+        at: (usize, usize),
+        typed: &str,
+        files: usize,
+    ) -> Option<usize> {
+        match self {
+            Self::Claude => claude::screen::pasted(lines, at, typed, files),
+            Self::Codex | Self::Gemini | Self::Opencode | Self::Grok | Self::Cursor | Self::Copilot | Self::Vibe => {
+                None
+            }
+        }
+    }
+
     pub(crate) fn survey(self, screen: &str) -> bool {
         match self {
             Self::Claude => claude::screen::survey(screen),
@@ -393,6 +408,19 @@ impl Known {
             Self::Cursor => cursor::UNFOUND,
             Self::Copilot => copilot::UNFOUND,
             Self::Vibe => vibe::UNFOUND,
+        }
+    }
+
+    pub(crate) fn tells_awaited(self) -> bool {
+        match self {
+            Self::Claude => claude::TELLS_AWAITED,
+            Self::Codex => codex::TELLS_AWAITED,
+            Self::Gemini => gemini::TELLS_AWAITED,
+            Self::Opencode => opencode::TELLS_AWAITED,
+            Self::Grok => grok::TELLS_AWAITED,
+            Self::Cursor => cursor::TELLS_AWAITED,
+            Self::Copilot => copilot::TELLS_AWAITED,
+            Self::Vibe => vibe::TELLS_AWAITED,
         }
     }
 

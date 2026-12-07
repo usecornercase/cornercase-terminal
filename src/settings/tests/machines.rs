@@ -2,6 +2,7 @@ use rstest::rstest;
 
 use super::*;
 use crate::machines::{Info, Machine, machine};
+use crate::settings::search::Goal;
 use crate::version;
 
 fn info(machine: &Machine, state: State) -> Info {
@@ -37,21 +38,28 @@ mod the_page {
     }
 
     #[test]
-    fn lists_this_computer_then_each_machine_in_order_then_add() {
+    fn lists_this_computer_then_each_machine_in_order_then_add_and_the_memory_a_start_needs() {
         let s = with(&[
             (machine("vps", "vps.lan"), State::Linked),
             (machine("pi", "pi.lan"), State::Older),
             (machine("mini", "mini.local"), State::Unreachable),
         ]);
 
-        let rows =
-            [Row::Here, Row::Machine(0), Row::Machine(1), Row::UpdateMachine(1), Row::Machine(2), Row::AddMachine];
+        let rows = [
+            Row::Here,
+            Row::Machine(0),
+            Row::Machine(1),
+            Row::UpdateMachine(1),
+            Row::Machine(2),
+            Row::AddMachine,
+            Row::DefaultMemory,
+        ];
         assert_eq!(s.rows(), rows);
     }
 
     #[test]
     fn with_no_machine_lists_this_computer_and_add() {
-        assert_eq!(with(&[]).rows(), [Row::Here, Row::AddMachine]);
+        assert_eq!(with(&[]).rows(), [Row::Here, Row::AddMachine, Row::DefaultMemory]);
     }
 }
 
@@ -59,11 +67,20 @@ mod rows {
     use super::*;
 
     #[test]
-    fn this_computer_shows_its_version_and_offers_nothing() {
+    fn this_computer_in_a_window_on_another_machine_says_enter_names_it() {
         let mut s = with(&[]);
+        s.on = Some("vps".into());
+        go_to(&mut s, &Row::Here);
+
+        assert!(s.hint().contains("enter names it"), "{}", s.hint());
+    }
+
+    #[test]
+    fn this_computer_shows_its_version_and_has_no_removal() {
+        let s = with(&[]);
 
         assert_eq!(text(&s, &Row::Here), ("  ▭ this computer".into(), String::new(), version::CURRENT.into(), None));
-        assert_eq!((s.activate(), s.notice.clone(), s.removal(0)), (Action::None, None, None));
+        assert_eq!(s.removal(0), None);
     }
 
     #[test]
@@ -168,7 +185,7 @@ mod acting {
 
         let removals: Vec<Option<Action>> = (0..s.rows().len()).map(|i| s.removal(i)).collect();
 
-        assert_eq!(removals, [None, Some(Action::RemoveMachine(0)), None, Some(Action::RemoveMachine(1)), None]);
+        assert_eq!(removals, [None, Some(Action::RemoveMachine(0)), None, Some(Action::RemoveMachine(1)), None, None]);
     }
 
     #[test]
@@ -198,7 +215,7 @@ mod the_toggle {
 
         let toggles: Vec<Option<bool>> = s.rows().iter().map(|row| s.row_text(row).toggle).collect();
 
-        assert_eq!(toggles, [None, Some(true), None, Some(false), None, None]);
+        assert_eq!(toggles, [None, Some(true), None, Some(false), None, None, None]);
     }
 
     #[test]
@@ -208,7 +225,7 @@ mod the_toggle {
         let flips: Vec<Option<Action>> = (0..s.rows().len()).map(|i| s.toggling(i)).collect();
 
         let expected =
-            [None, Some(Action::ShowMachine(0, false)), None, Some(Action::ShowMachine(1, true)), None, None];
+            [None, Some(Action::ShowMachine(0, false)), None, Some(Action::ShowMachine(1, true)), None, None, None];
         assert_eq!(flips, expected);
     }
 }
@@ -282,7 +299,7 @@ mod a_machine_that_is_not_shown {
     fn is_grey_says_so_and_has_no_update_row() {
         let s = with(&[(hidden(), State::Connecting)]);
 
-        assert_eq!(s.rows(), [Row::Here, Row::Machine(0), Row::AddMachine]);
+        assert_eq!(s.rows(), [Row::Here, Row::Machine(0), Row::AddMachine, Row::DefaultMemory]);
         let row = s.row_text(&Row::Machine(0));
         assert_eq!((row.note.as_str(), row.mark, row.dangerous), ("hidden", Some(State::Connecting), false));
     }
@@ -310,5 +327,135 @@ mod the_first_row_while_the_window_is_on_another_machine {
         assert_eq!(text(&s, &Row::Here).0, "  ▭ vps");
         go_to(&mut s, &Row::Here);
         assert!(s.hint().starts_with("vps runs the server this window is on"), "{}", s.hint());
+    }
+}
+
+mod the_memory_a_start_needs {
+    use super::*;
+
+    #[test]
+    fn shows_the_default_and_what_it_is_for() {
+        let s = with(&[]);
+
+        let (label, value, note, _) = text(&s, &Row::DefaultMemory);
+
+        assert_eq!((label.as_str(), value.as_str()), ("a start needs", "4GB"));
+        assert!(note.contains("auto and the queue"), "{note}");
+    }
+
+    #[test]
+    fn is_edited_and_saved_as_typed() {
+        let mut s = with(&[]);
+        go_to(&mut s, &Row::DefaultMemory);
+        press(&mut s, KeyCode::Enter);
+        s.edit.as_mut().expect("editing").input = "6 GB".into();
+
+        assert_eq!(saved(press(&mut s, KeyCode::Enter)).default_memory, "6 GB");
+        assert_eq!(s.notice.as_deref(), Some("a start that names no memory needs 6 GB"));
+    }
+
+    #[test]
+    fn an_amount_it_cannot_read_is_refused() {
+        let mut s = with(&[]);
+        go_to(&mut s, &Row::DefaultMemory);
+        press(&mut s, KeyCode::Enter);
+        s.edit.as_mut().expect("editing").input = "lots".into();
+
+        assert_eq!(press(&mut s, KeyCode::Enter), Action::None);
+        assert!(s.edit.as_ref().is_some_and(|edit| edit.error.is_some()));
+    }
+}
+
+mod this_computer {
+    use super::*;
+    use crate::machines::memory::MemoryInfo;
+    use crate::text::GB;
+
+    #[test]
+    fn says_how_much_memory_is_free() {
+        let mut s = with(&[]);
+        s.here_memory = Some(MemoryInfo { total: 16 * GB, available: 5 * GB, ..Default::default() });
+
+        let (_, _, note, _) = text(&s, &Row::Here);
+
+        assert_eq!(note, format!("{} · 5 GB free of 16 GB", version::CURRENT));
+    }
+
+    #[test]
+    fn says_only_its_version_while_its_memory_is_unknown() {
+        let (_, _, note, _) = text(&with(&[]), &Row::Here);
+
+        assert_eq!(note, version::CURRENT);
+    }
+
+    fn editing(s: &mut Settings, input: &str) {
+        go_to(s, &Row::Here);
+        press(s, KeyCode::Enter);
+        s.edit.as_mut().expect("editing").input = input.into();
+    }
+
+    #[test]
+    fn shows_its_name_else_its_host_name() {
+        let mut s = with(&[]);
+        assert_eq!(text(&s, &Row::Here).1, "");
+
+        s.host_name = Some("mac-mini".into());
+        assert_eq!(text(&s, &Row::Here).1, "mac-mini");
+
+        s.config.computer_name = "mac".into();
+        assert_eq!(text(&s, &Row::Here).1, "mac");
+    }
+
+    #[rstest]
+    #[case::name("name")]
+    #[case::computer_name("computer name")]
+    #[case::host("host")]
+    fn search_finds_it_by_the_words_of_its_name(#[case] query: &str) {
+        let s = with(&[]);
+
+        assert!(s.search(query).iter().any(|hit| hit.goal == Goal::Row(Row::Here)), "{query}");
+    }
+
+    #[test]
+    fn enter_edits_its_name_and_saves_it() {
+        let mut s = with(&[]);
+        editing(&mut s, " mac ");
+
+        assert_eq!(saved(press(&mut s, KeyCode::Enter)).computer_name, "mac");
+        assert_eq!(s.notice.as_deref(), Some("this computer is named mac"));
+    }
+
+    #[test]
+    fn enter_starts_from_the_name_it_has() {
+        let mut s = with(&[]);
+        s.config.computer_name = "mac".into();
+        go_to(&mut s, &Row::Here);
+        press(&mut s, KeyCode::Enter);
+
+        assert_eq!(s.edit.as_ref().map(|edit| edit.input.as_str()), Some("mac"));
+    }
+
+    #[test]
+    fn an_empty_name_goes_back_to_the_host_name() {
+        let mut s = with(&[]);
+        s.config.computer_name = "mac".into();
+        editing(&mut s, "  ");
+
+        assert_eq!(saved(press(&mut s, KeyCode::Enter)).computer_name, "");
+        assert_eq!(s.notice.as_deref(), Some("this computer is named by its host name"));
+    }
+
+    #[rstest]
+    #[case::a_machine_has_it("vps", "another machine is already called `vps`")]
+    #[case::in_other_case("VPS", "another machine is already called `vps`")]
+    #[case::a_space("my mac", "use letters, digits, `.`, `_` and `-`, at most 20 characters")]
+    #[case::all("all", "`all` is kept for every machine at once")]
+    #[case::auto("auto", "`auto` is kept for the machine with the most free memory")]
+    fn refuses_a_name_a_machine_has_or_the_rules_refuse(#[case] typed: &str, #[case] why: &str) {
+        let mut s = with(&[(machine("vps", "vps.lan"), State::Linked)]);
+        editing(&mut s, typed);
+
+        assert_eq!(press(&mut s, KeyCode::Enter), Action::None);
+        assert_eq!(s.edit.as_ref().and_then(|edit| edit.error.as_deref()), Some(why));
     }
 }

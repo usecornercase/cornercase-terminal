@@ -25,6 +25,9 @@ const CELL = { w: 9, h: 9 * ASPECT };
 const DARK: Style = { fg: 8 };
 const LIT: Style = { fg: 0, bg: 3 };
 const CURRENT: Style = { fg: 0, bg: 6, add: BOLD };
+const TEXT_WIDTH = 6;
+const NAMES_WIDTH = 7;
+const SWITCH_WIDTH = TEXT_WIDTH + NAMES_WIDTH;
 const HEADER_ROWS = 3;
 const MAX_NAMES = 200;
 const MAX_MATCHES = 1000;
@@ -499,12 +502,18 @@ function drawBar(p: Painter, f: Panel): void {
   const { app, place, surface } = f;
   const row = rect(f.inner.x, f.inner.y + 1, f.inner.w, 1);
   p.g.fill(row, { bg: surface });
-  const mode = rect(right(row) - 3, row.y, 3, 1);
-  const clear = rect(mode.x - 3, row.y, 3, 1);
+  const switchRects: [FilesMode, Rect][] = [
+    ['text', rect(right(row) - SWITCH_WIDTH, row.y, TEXT_WIDTH, 1)],
+    ['name', rect(right(row) - NAMES_WIDTH, row.y, NAMES_WIDTH, 1)],
+  ];
+  const clear = rect(switchRects[0][1].x - 3, row.y, 3, 1);
   const names = place.mode === 'name';
-  p.region({ r: rect(row.x, row.y, mode.x - row.x, 1), click: () => app.focusFilesBar(), cursor: 'text' });
-  p.span(mode.x, mode.y, ' ▤ ', names ? { fg: 0, bg: 6, add: BOLD } : p.hovered(mode) ? { fg: 6 } : DARK);
-  p.region({ r: mode, click: () => app.toggleFilesMode(), cursor: 'pointer' });
+  p.region({ r: rect(row.x, row.y, clear.x + 3 - row.x, 1), click: () => app.focusFilesBar(), cursor: 'text' });
+  for (const [mode, r] of switchRects) {
+    const style = place.mode === mode ? CURRENT : p.hovered(r) ? { fg: 6 } : { fg: 7 };
+    p.span(r.x, r.y, mode === 'text' ? ' text ' : ' names ', style);
+    p.region({ r, click: () => app.setFilesMode(mode), cursor: 'pointer' });
+  }
   if (place.query) {
     p.span(clear.x + 1, clear.y, '×', p.hovered(clear) ? { fg: 1, add: BOLD } : DARK);
     p.region({ r: clear, click: () => app.editFilesQuery(''), cursor: 'pointer' });

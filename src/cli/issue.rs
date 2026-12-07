@@ -3,13 +3,16 @@ use std::fmt::Write as _;
 use super::args::issue::{IssueAction, ListArgs, PeopleArgs, ReadArgs, SourcesArgs};
 use super::status::tsv;
 use super::{note, print_json, print_out};
-use crate::client::{answer, ask};
-use crate::control::issues::{Lists, PeopleInfo, ReadIssue, SourceInfo, SourceState, Sources, Who};
+use crate::agents;
+use crate::client::{self, answer, ask};
+use crate::control::issues::{
+    ListedInfo, Lists, PeopleInfo, ReadIssue, Searched, SourceInfo, SourceState, Sources, Who,
+};
 use crate::control::{Command, IssueList, IssuePeople, IssueRead, IssueSources};
 use crate::error::Result;
 use crate::issues::Source;
 
-const LIST_COLUMNS: [&str; 8] = ["source", "key", "state", "author", "updated_at", "title", "url", "branch"];
+const LIST_COLUMNS: [&str; 9] = ["source", "key", "state", "author", "updated_at", "title", "url", "branch", "project"];
 const PEOPLE_COLUMNS: [&str; 3] = ["handle", "name", "id"];
 
 pub(super) fn run(action: IssueAction) -> Result<bool> {
@@ -84,12 +87,21 @@ pub(crate) fn sources_text(sources: &Sources) -> String {
 }
 
 fn list(args: &ListArgs) -> Result<bool> {
+    if args.query.is_some() || args.after.is_some() {
+        client::use_issue_search()?;
+    }
+    if args.all_projects {
+        client::use_issue_list_all_projects()?;
+    }
     let request = IssueList {
         project: args.project,
         source: args.source.clone(),
         closed: args.closed,
         people: [who(args.assignee.as_deref()), who(args.author.as_deref())],
         cached: args.cached,
+        query: args.query.clone(),
+        after: args.after.clone(),
+        all_projects: args.all_projects,
     };
     let value = ask("issue list", Command::IssueList(request))?;
     let lists: Lists = answer(value.clone())?;
@@ -98,7 +110,40 @@ fn list(args: &ListArgs) -> Result<bool> {
     } else {
         print_out(&tsv(&LIST_COLUMNS, &lists.issues)?)?;
     }
+    for line in page_lines(&lists, &filter_words(args)) {
+        note(&format!("{line}\n"));
+    }
     super::partial_unless(failures(&lists))
+}
+
+fn filter_words(args: &ListArgs) -> String {
+    let closed = args.closed.then(|| " --closed".to_string());
+    let given = [("--assignee", &args.assignee), ("--author", &args.author), ("--query", &args.query)];
+    let named =
+        given.into_iter().filter_map(|(flag, value)| Some(format!(" {flag} {}", agents::quote(value.as_ref()?))));
+    closed.into_iter().chain(named).collect()
+}
+
+pub(crate) fn page_lines(lists: &Lists, filters: &str) -> Vec<String> {
+    let more =
+        lists.sources.iter().filter_map(|source| Some((source, source.next.as_deref()?))).map(|(source, next)| {
+            let project = source.project.map(|project| format!(" --project {project}")).unwrap_or_default();
+            format!(
+                "{}: more with --source {}{project}{filters} --after {}",
+                source_name(&source.source),
+                source.source,
+                agents::quote(next)
+            )
+        });
+    let local = lists.sources.iter().filter(|source| source.search == Some(Searched::Local));
+    more.chain(local.map(|source: &ListedInfo| {
+        format!("{}: filtered here, among the issues it listed", source_name(&source.source))
+    }))
+    .collect()
+}
+
+fn source_name(id: &str) -> String {
+    Source::ALL.iter().find(|source| source.id() == id).map_or(id.to_string(), |s| s.name().into())
 }
 
 pub(crate) fn failures(lists: &Lists) -> bool {
@@ -110,10 +155,8 @@ pub(crate) fn failures(lists: &Lists) -> bool {
 }
 
 pub(crate) fn failure_lines(lists: &Lists) -> Vec<String> {
-    let name =
-        |id: &str| Source::ALL.iter().find(|source| source.id() == id).map_or(id.to_string(), |s| s.name().into());
     let failed = lists.sources.iter().filter_map(|source| Some((&source.source, source.error.as_ref()?)));
-    failed.map(|(source, error)| format!("{}: {error}", name(source))).collect()
+    failed.map(|(source, error)| format!("{}: {error}", source_name(source))).collect()
 }
 
 fn read(args: &ReadArgs) -> Result<()> {

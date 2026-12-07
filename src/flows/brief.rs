@@ -342,6 +342,66 @@ pub(crate) fn where_it_stands(members: &[Member], dir: Option<&Path>, closed: &C
     )
 }
 
+pub(crate) struct Switched<'a> {
+    pub(crate) to: &'a [(String, String)],
+    pub(crate) cut: &'a [String],
+    pub(crate) fresh: &'a [String],
+}
+
+fn switched_to(switched: &Switched) -> String {
+    let to: Vec<String> = switched.to.iter().map(|(agent, label)| format!("{agent}: {label}")).collect();
+    to.join(", ")
+}
+
+fn switched_notes(switched: &Switched) -> String {
+    reopened_notes(&Closed { cut: switched.cut, fresh: switched.fresh })
+}
+
+pub(crate) fn account_changed(members: &[Member], dir: Option<&Path>, switched: &Switched) -> String {
+    format!(
+        "Your team restarted on another account ({}), each agent in its own pane, so the pane ids are unchanged: \
+         {}.{}{} Any wait you had running ended, and a send refused while the team waited for the restart was not \
+         delivered: check what each one last answered with `cornercase read --last-message`, send again what is \
+         missing, then go on with the plan. If the plan was already done, answer `ok` and do nothing else.",
+        switched_to(switched),
+        ids(members),
+        folder_note(dir),
+        switched_notes(switched)
+    )
+}
+
+pub(crate) fn team_unchanged(why: &str) -> String {
+    format!(
+        "Your team did not restart on another account ({why}), so its panes and accounts are as they were. A send \
+         refused while the change waited was not delivered: send it again, then go on with the plan."
+    )
+}
+
+pub(crate) fn team_changed(members: &[Member], dir: Option<&Path>, switched: &Switched) -> String {
+    format!(
+        "Your team restarted on another account ({}), each agent in its own pane, so the pane ids are unchanged: \
+         {}.{}{} A wait you had running on them ended, and a send refused while the team waited for the restart \
+         was not delivered: check what each one last answered with `cornercase read --last-message`, send again \
+         what is missing, then go on with the plan.",
+        switched_to(switched),
+        ids(members),
+        folder_note(dir),
+        switched_notes(switched)
+    )
+}
+
+pub(crate) fn account_changed_stands(members: &[Member], dir: Option<&Path>, switched: &Switched) -> String {
+    format!(
+        "\n## Where the run stands\n\nYour team restarted on another account ({}) before you started, each agent in \
+         its own pane, so it has these pane ids: {}.{}{} Check what each one last answered with `cornercase read \
+         --last-message` before you go on.\n",
+        switched_to(switched),
+        ids(members),
+        folder_note(dir),
+        switched_notes(switched)
+    )
+}
+
 fn worktrees(branch: &str) -> String {
     format!(
         "\n## Worktrees\n\nA role marked as being in its own worktree works apart from this one; the others share \

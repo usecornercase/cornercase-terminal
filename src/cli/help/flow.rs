@@ -55,7 +55,11 @@ command says so on stderr when it happens. A built-in flow deleted in Settings �
 and keeps its name: a project's flow named like it does not run either.
 
 With --close-when-merged the run's agents close, as `agents close` does, once the run's pull request has merged
-and nothing in the workspace has worked, waited, started or been typed into for 3 minutes. Nothing is removed: the workspace's ▶ or
+and nothing in the workspace has worked, waited, started or been typed into for 3 minutes. Ten minutes after
+cornercase sees the merge (a pull request it saw open first; typing in one of the team's agents starts them over) it
+closes them anyway, cutting the turn of any still at work (a wait on the checks of a pull request that already
+merged, say), as `agents close --force` does; a shell in the team's tabs, someone typing in one of its agents or an
+agent of your own that is at work or cannot resume still keeps them open. Nothing is removed: the workspace's ▶ or
 `agents reopen` brings each agent back in its own conversation (opencode and custom agents start over), and a reopen
 keeps them open. A flow that leaves the commits has no pull request, so it is refused. It needs a server that knows the
 `flow-close-when-merged` feature; `flow close-when-merged` turns it on or off for a run that is already going.
@@ -67,14 +71,21 @@ keeps them, and the toast and the `flow-merged` message say what was freed or wh
 and the run's folder stay, so reopening the agents rebuilds what they need. --free-builds needs --close-when-merged
 and a server that knows the `flow-free-builds` feature.
 
+With --folded the orchestrator starts collapsed in the agents section, as `collapse --pane` folds it, its team
+hidden under its row (▸ +n); its members get no fold. `expand --pane` opens it. It needs a server that knows the
+`start-folded` feature.
+
 With --machine NAME the flow runs on that machine of `cornercase machines`, by its server: the flow,
 its agents and accounts are the machine's, --project and the ids printed are that machine's, as
 `status --json` lists them under machines, and so is the run's folder. --focus shows the run in this
 window once the machine lists it, and takes no --view there. It needs a server that knows the
-`machine-start` feature. With --machine, --boot BOOT is the `boot` of that machine's entry in
-`status --json`, the one --project was read in: when that machine's server restarted since, nothing is
-sent there and the exit status is 4, and so it is when it restarted after its last report. It needs
-the `machine-boot` feature.
+`machine-start` feature. The run is refused, with exit status 8, when that machine has less room than
+the flow's `memory` (else `default_memory`), counting what its unfinished runs reserved, whether they
+started a minute ago or an hour ago; --ignore-memory starts it anyway, and a machine that does not report
+its memory is not checked (a warning says so). The check needs a server that knows the `machine-room`
+feature. With --machine, --boot BOOT is the `boot` of that machine's entry in `status --json`, the one
+--project was read in: when that machine's server restarted since, nothing is sent there and the exit
+status is 4, and so it is when it restarted after its last report. It needs the `machine-boot` feature.
 
 Examples:
   cornercase flow run Quick --prompt 'Fix the login form'
@@ -82,7 +93,8 @@ Examples:
   cornercase flow run 'Full issue' --issue '#482' --prompt-file task.md
   cornercase flow run Quick --issue '#482' --project 2 --machine vps
   cornercase flow run 'Full issue' --issue '#482' --close-when-merged
-  cornercase flow run 'Full issue' --issue '#482' --close-when-merged --free-builds";
+  cornercase flow run 'Full issue' --issue '#482' --close-when-merged --free-builds
+  cornercase flow run 'Full issue' --issue '#482' --folded";
 pub(in crate::cli) const FLOW_EXPORT_HELP: &str =
     "It prints the flow as TOML, the file a flow is kept in, so a teammate can read its prompts, variables
 and arguments before importing it. A name is looked up as `flow run` does. Variables a flow sets are
@@ -205,6 +217,7 @@ counted from 0, left out when there is none). A first pass that skips a stage sh
 and a restart forgets what was not run.
 
 A run that closes its agents once its pull request merges says so (close_when_merged with --json), and one that frees its builds then too (free_builds).
+Once its pull request merged a run says `pull request merged` instead (`: closing its agents` while it is live and opted in, though a shell in the team's tabs or another hold can keep them open; merged with --json).
 
 A run that has stopped moving (its orchestrator's turn is over or its agent exited, no agent of the team works,
 it has not ended and no wake is being sent) says `stopped moving 50 min ago: …` (stopped with --json, the UTC
@@ -220,7 +233,7 @@ Examples:
   cornercase flow runs --follow";
 pub(in crate::cli) const FLOW_CLOSE_WHEN_MERGED_HELP: &str =
     "It turns on, or with --off turns off, closing a run's agents once its pull request has merged and nothing in
-its workspace has worked, waited, started or been typed into for 3 minutes, as `flow run --close-when-merged` does from the start.
+its workspace has worked, waited, started or been typed into for 3 minutes, or 10 minutes after cornercase sees the merge of a pull request it saw open, even while one works, as `flow run --close-when-merged` does from the start (a shell in the team's tabs, someone typing or an agent of your own at work still keep them open).
 The agents are kept, as `agents close` keeps them: the workspace's ▶ or `agents reopen` brings them back. A flow
 that leaves the commits has no pull request, so it cannot be turned on; --off is always accepted. Without --workspace
 or --worktree it is the workspace this runs in, else the shown one. It sets the choice, never toggles it, so
@@ -232,6 +245,25 @@ Examples:
   cornercase flow close-when-merged --worktree fix-login
   cornercase flow close-when-merged --worktree fix-login --free-builds
   cornercase flow close-when-merged --worktree fix-login --off";
+pub(in crate::cli) const FLOW_ACCOUNT_HELP: &str =
+    "It moves a running flow's team to another agent account, as the account buttons of the Flow panel do: every
+agent of the team of that kind, the orchestrator too when it runs that agent, restarts in its own pane, so the
+pane ids stay, and goes on in its own conversation on the new account; the team's other agents stay as they are.
+By default the team restarts once it is idle: no agent of it working or waiting for an answer, no launch in
+flight and nothing typed in its panes; meanwhile the orchestrator is not woken and a send or a key to the team
+is refused, telling it to end its turn (it is told when the team is back, or that it did not restart), except
+keys to an agent waiting for an answer, so its prompt can be answered, until the conversations start moving.
+--now restarts it at once, cutting the turns in progress. A role that cannot resume (Gemini CLI, or one that
+never had a turn) starts over with its role's brief, an agent that cannot restart keeps its account and is
+listed as skipped, and the orchestrator is told that its team restarted. AGENT= with no account is the agent's
+system login. Naming the account the team already runs on cancels a change that waits. Without --run,
+--workspace or --worktree it is the run of the workspace this runs in, else the shown one; an agent of that run
+cannot change its own team's account. --json prints the answer: `state` is waiting, restarted (with --now: the
+panes, the skipped ones, the cut turns and the roles that started over), unchanged or cancelled.
+
+Examples:
+  cornercase flow account --worktree fix-login --account claude=personal
+  cornercase flow account --run 12 --account claude=work --account codex= --now";
 pub(in crate::cli) const FLOW_MESSAGES_HELP: &str =
     "It prints what the orchestrator and the roles of the run sent each other, as the Flow panel's arrows show it:
 the orchestrator's sends, and the keys it pressed, the screens it read and the waits it made, with the text

@@ -42,18 +42,24 @@ pub(crate) use requests::{
     running_now,
 };
 pub(crate) use requests::{
-    answered, request, use_account_login, use_account_login_tab, use_account_restart, use_account_switch, use_accounts,
-    use_agent_folds, use_bot_about, use_bot_about_read, use_bot_asks, use_bot_chat_apps, use_bot_follow,
-    use_bot_memory, use_bot_routines, use_bot_secrets, use_bot_setup, use_bots, use_build_folders,
-    use_close_agent_tabs, use_close_unlock, use_flow_close_when_merged, use_flow_free_builds, use_flow_issue_prompt,
-    use_flow_personas, use_flow_run_view, use_flow_sync, use_focus_bot, use_focus_reveal, use_fresh_branches,
-    use_host_events, use_issue_names, use_issues, use_machine_hide, use_machine_shown, use_machine_start,
-    use_machine_usage, use_mode_default, use_notices, use_open_into, use_persona_catalogue, use_placed_start,
-    use_plugin_run_view, use_popup_terminal, use_queue_results, use_queue_routines, use_queue_undo, use_recap,
-    use_search_settings, use_settings_search, use_surface_patches, use_todo_panel, use_tunnel_hold, use_tunnel_machine,
-    use_tunnel_orders, use_tunnel_reverse, use_view, use_view_bot,
+    answered, offers_flow_run_merged, request, use_account_login, use_account_login_tab, use_account_restart,
+    use_account_switch, use_accounts, use_agent_folds, use_bot_about, use_bot_about_read, use_bot_asks,
+    use_bot_chat_apps, use_bot_follow, use_bot_memory, use_bot_routines, use_bot_secrets, use_bot_setup, use_bots,
+    use_build_folders, use_close_agent_bound, use_close_agent_keep, use_close_agent_tabs, use_close_unlock,
+    use_flow_account, use_flow_close_when_merged, use_flow_free_builds, use_flow_issue_prompt, use_flow_personas,
+    use_flow_run_view, use_flow_sync, use_focus_bot, use_focus_reveal, use_fresh_branches, use_host_events,
+    use_issue_names, use_issues, use_machine_hide, use_machine_shown, use_machine_start, use_machine_usage,
+    use_mode_default, use_notices, use_open_into, use_persona_catalogue, use_placed_start, use_plugin_run_view,
+    use_popup_terminal, use_queue_results, use_queue_routines, use_queue_undo, use_recap, use_search_settings,
+    use_settings_search, use_surface_patches, use_todo_panel, use_tunnel_hold, use_tunnel_machine, use_tunnel_orders,
+    use_tunnel_reverse, use_view, use_view_bot,
 };
-pub(crate) use requests::{check_boot, use_boot, use_machine_boot};
+pub(crate) use requests::{
+    check_boot, use_boot, use_cli_tls, use_issue_list_all_projects, use_issue_search, use_machine_auto,
+    use_machine_boot, use_machine_room, use_mark_seen, use_paste_then_send, use_paste_undo, use_pending_question,
+    use_queue_when_free, use_read_messages, use_section_folds, use_start_folded, use_start_issue_prompt,
+    use_view_no_claim,
+};
 pub(crate) use requests::{hinted, input_ended, reader_gone_within, use_remote, used_remote, watched};
 pub(crate) use requests::{line_done, share, unshare};
 pub(crate) use server_process::{Found, find, find_or_start, running, wait_for_exit};

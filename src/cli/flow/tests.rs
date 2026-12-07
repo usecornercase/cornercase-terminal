@@ -140,7 +140,7 @@ fn ordering_says_the_order_the_flows_are_in() {
 
 mod runs {
     use super::*;
-    use crate::control::{BackSpec, FlowSpec, RoleSpec, RoleState, RunFile, StageSpec, StepInfo};
+    use crate::control::{AccountChange, BackSpec, FlowSpec, RoleSpec, RoleState, RunFile, StageSpec, StepInfo};
 
     fn spec() -> FlowSpec {
         let role = |name: &str| RoleSpec { name: name.into(), agent: "claude".into(), ..RoleSpec::default() };
@@ -233,6 +233,21 @@ mod runs {
     }
 
     #[test]
+    fn a_role_says_its_account_and_a_change_that_waits_says_where_the_team_goes() {
+        let mut waiting = run();
+        waiting.roles[1].account = Some("work".into());
+        let accounts = [("claude".to_string(), "personal".to_string())].into_iter().collect();
+        waiting.account_change = Some(AccountChange { accounts, state: "waiting".into(), since: String::new() });
+
+        let text = runs_text_at(&FlowRuns { runs: vec![waiting], ..FlowRuns::default() });
+
+        assert!(text.contains("  coder         pane 13    idle on work\n"), "{text}");
+        assert!(text.contains("  orchestrator  pane 12    working\n"), "{text}");
+        assert!(text.contains("  restarts on claude: personal once its team is idle\n"), "{text}");
+        assert!(!runs_text_at(&FlowRuns { runs: vec![run()], ..FlowRuns::default() }).contains("restarts on"));
+    }
+
+    #[test]
     fn several_exited_roles_are_brought_back_together() {
         let runs = FlowRuns { runs: vec![exited(run(), &["coder", "orchestrator"])], ..FlowRuns::default() };
 
@@ -310,6 +325,31 @@ mod runs {
         assert!(runs_text_at(&FlowRuns { runs: vec![opted], ..FlowRuns::default() }).ends_with(line));
     }
 
+    #[rstest::rstest]
+    #[case::closing(true, true, false, None, "  pull request merged: closing its agents\n")]
+    #[case::freeing(
+        true,
+        true,
+        true,
+        None,
+        "  pull request merged: closing its agents and freeing their worktrees' build folders\n"
+    )]
+    #[case::not_opted_in(true, false, false, None, "  pull request merged\n")]
+    #[case::not_merged(false, true, false, None, "  closes its agents once its pull request merges\n")]
+    #[case::kept_and_merged_nothing_will_close_it(true, true, true, Some("closed"), "  pull request merged\n")]
+    fn a_merged_run_says_so_and_whether_it_is_closing_its_agents(
+        #[case] merged: bool,
+        #[case] close_when_merged: bool,
+        #[case] free_builds: bool,
+        #[case] kept: Option<&str>,
+        #[case] line: &str,
+    ) {
+        let state = RunState { close_when_merged, free_builds, merged, state: kept.map(Into::into), ..run() };
+        let text = runs_text_at(&FlowRuns { runs: vec![state], ..FlowRuns::default() });
+        assert!(text.ends_with(line), "{text}");
+        assert_eq!(text.contains("closes its agents once"), !merged && close_when_merged);
+    }
+
     #[test]
     fn a_run_that_frees_its_builds_says_so() {
         let both = RunState { close_when_merged: true, free_builds: true, ..run() };
@@ -323,7 +363,7 @@ mod runs {
     #[case::on(
         true,
         true,
-        "the agents of workspace 7 close once its pull request merges and none of them works, freeing their worktrees' build folders\n"
+        "the agents of workspace 7 close once its pull request merges and none of them works, or, for a pull request seen open, 10 minutes after the merge is seen (a shell in the team's tabs or someone typing can delay it), freeing their worktrees' build folders\n"
     )]
     #[case::again(
         true,
@@ -333,20 +373,20 @@ mod runs {
     fn the_toggle_says_it_frees_the_builds(#[case] on: bool, #[case] changed: bool, #[case] says: &str) {
         let set =
             CloseWhenMergedSet { run: 9, project: 2, workspace: 7, close_when_merged: on, free_builds: true, changed };
-        assert_eq!(closes_line(&set), says);
+        assert_eq!(closes_line(&set, true), says);
     }
 
     #[test]
     fn the_note_of_a_run_that_frees_its_builds_says_so() {
         let info = RunInfo { workspace: 8, close_when_merged: true, free_builds: true, ..RunInfo::default() };
-        assert!(closing_note(&info, false).contains("build folders are freed"));
+        assert!(closing_note(&info, false, true).contains("build folders are freed"));
     }
 
     #[rstest::rstest]
     #[case::on(
         true,
         true,
-        "the agents of workspace 7 close once its pull request merges and none of them works, keeping their worktrees' build folders\n"
+        "the agents of workspace 7 close once its pull request merges and none of them works, or, for a pull request seen open, 10 minutes after the merge is seen (a shell in the team's tabs or someone typing can delay it), keeping their worktrees' build folders\n"
     )]
     #[case::on_again(true, false, "the agents of workspace 7 already close once its pull request merges\n")]
     #[case::off(false, true, "the agents of workspace 7 stay open after its pull request merges\n")]
@@ -354,14 +394,35 @@ mod runs {
     fn the_toggle_says_what_it_did(#[case] on: bool, #[case] changed: bool, #[case] says: &str) {
         let set =
             CloseWhenMergedSet { run: 9, project: 2, workspace: 7, close_when_merged: on, free_builds: false, changed };
-        assert_eq!(closes_line(&set), says);
+        assert_eq!(closes_line(&set, true), says);
+    }
+
+    #[rstest::rstest]
+    #[case::bounded(true, true)]
+    #[case::older_server(false, false)]
+    fn only_a_server_that_closes_a_working_team_is_promised_the_ten_minutes(#[case] bounded: bool, #[case] says: bool) {
+        let set = CloseWhenMergedSet { workspace: 7, close_when_merged: true, changed: true, ..Default::default() };
+        let info = RunInfo { workspace: 8, close_when_merged: true, ..RunInfo::default() };
+        for text in [closes_line(&set, bounded), closing_note(&info, false, bounded)] {
+            assert_eq!(text.contains("10 minutes"), says, "{text}");
+            assert!(text.contains("close once its pull request merges and none of them works"), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_run_started_on_a_machine_is_never_promised_the_ten_minutes() {
+        let info = RunInfo { workspace: 8, close_when_merged: true, ..RunInfo::default() };
+        let there = closing_note(&info, true, true);
+        assert!(!there.contains("10 minutes"), "{there}");
+        assert!(there.contains("close once its pull request merges and none of them works"), "{there}");
+        assert!(closing_note(&info, false, true).contains("10 minutes"));
     }
 
     #[test]
     fn the_note_of_a_run_that_closes_when_merged_names_its_workspace() {
         let info = RunInfo { workspace: 8, close_when_merged: true, ..RunInfo::default() };
-        assert!(closing_note(&info, false).contains("`cornercase agents reopen --workspace 8`"));
-        let there = closing_note(&info, true);
+        assert!(closing_note(&info, false, true).contains("`cornercase agents reopen --workspace 8`"));
+        let there = closing_note(&info, true, true);
         assert!(!there.contains("agents reopen") && there.contains('▶'), "{there}");
     }
 

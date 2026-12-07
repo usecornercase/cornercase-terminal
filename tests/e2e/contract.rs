@@ -110,7 +110,10 @@ fn assert_features_and_streams(contract: &Value) {
         .into_iter()
         .chain(["todo-panel", "agent-folds", "changes", "close-agent-tabs", "queue-undo"])
         .chain(["focus-reveal", "files", "queue-routines", "queue-results", "tunnel-orders"])
-        .chain(["tunnel-reverse", "machine-tunnels", "tunnel-hold-ended", "merged-builds"])
+        .chain(["tunnel-reverse", "machine-tunnels", "tunnel-hold-ended", "merged-builds", "section-folds"])
+        .chain(["pending-question", "view-no-claim", "mark-seen", "read-messages", "last-message-events"])
+        .chain(["cli-tls", "status-since", "paste-then-send", "paste-undo", "issue-search"])
+        .chain(["issue-list-all-projects", "close-agent-keep", "close-agent-bound", "start-folded"])
     {
         assert!(has_feature(contract, feature), "{feature}: {contract}");
     }

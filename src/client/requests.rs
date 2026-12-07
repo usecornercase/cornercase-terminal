@@ -27,6 +27,7 @@ pub(crate) use shared::{line_done, share, unshare};
 pub(crate) use watch::{input_ended, reader_gone_within, watched};
 
 const STALE_BOOT: &str = "stale-boot";
+const NO_ROOM: &str = "no-room";
 
 static VIEW: OnceLock<u64> = OnceLock::new();
 static STRUCTURED: OnceLock<u32> = OnceLock::new();
@@ -71,11 +72,7 @@ pub(crate) fn check_boot() -> Result<()> {
 
 pub(crate) fn use_machine_boot() -> Result<()> {
     require("machine-boot", "would ignore --boot with --machine and act on whatever has that id on the machine now")?;
-    if shared::active() {
-        shared::set_contract();
-    } else {
-        let _ = STRUCTURED.set(control::contract::CONTRACT);
-    }
+    structured_errors();
     Ok(())
 }
 
@@ -105,6 +102,17 @@ pub(crate) fn use_focus_reveal() -> Result<()> {
 
 pub(crate) fn use_close_agent_tabs() -> Result<()> {
     require("close-agent-tabs", "would remove an agent's own worktree when it closes the agent")
+}
+
+pub(crate) fn use_close_agent_keep() -> Result<()> {
+    require("close-agent-keep", "cannot keep an agent it closes: it would close it for good")
+}
+
+pub(crate) fn use_close_agent_bound() -> Result<()> {
+    require(
+        "close-agent-bound",
+        "cannot close only what was confirmed: it would close whatever the agent has started since",
+    )
 }
 
 pub(crate) fn use_recap() -> Result<()> {
@@ -171,6 +179,14 @@ pub(crate) fn use_flow_issue_prompt() -> Result<()> {
     require("flow-issue-prompt", "cannot start a flow on an issue with a prompt of your own")
 }
 
+pub(crate) fn use_start_issue_prompt() -> Result<()> {
+    require("start-issue-prompt", "cannot start an agent on an issue with words of your own")
+}
+
+pub(crate) fn use_start_folded() -> Result<()> {
+    require("start-folded", "cannot start an agent with its agents collapsed")
+}
+
 pub(crate) fn use_todo_panel() -> Result<()> {
     require("todo-panel", "cannot edit, uncheck, reorder or restore TODO items")
 }
@@ -199,8 +215,16 @@ pub(crate) fn use_flow_run_view() -> Result<()> {
     require("flow-run-view", "cannot start a flow in a view")
 }
 
+pub(crate) fn use_flow_account() -> Result<()> {
+    require("flow-account", "cannot change the accounts of a running flow")
+}
+
 pub(crate) fn use_flow_close_when_merged() -> Result<()> {
     require("flow-close-when-merged", "cannot close a flow's agents once its pull request merges")
+}
+
+pub(crate) fn offers_flow_run_merged() -> bool {
+    require("flow-run-merged", "does not close a merged flow run's team that still works").is_ok()
 }
 
 pub(crate) fn use_flow_personas() -> Result<()> {
@@ -247,6 +271,46 @@ pub(crate) fn use_agent_folds() -> Result<()> {
     require("agent-folds", "cannot collapse or expand an agent's children")
 }
 
+pub(crate) fn use_section_folds() -> Result<()> {
+    require("section-folds", "cannot collapse or expand a sidebar section")
+}
+
+pub(crate) fn use_pending_question() -> Result<()> {
+    require("pending-question", "cannot read what a waiting agent asks")
+}
+
+pub(crate) fn use_read_messages() -> Result<()> {
+    require("read-messages", "cannot read an agent's conversation")
+}
+
+pub(crate) fn use_view_no_claim() -> Result<()> {
+    require("view-no-claim", "cannot open a view that leaves its tab's size alone: the view would resize the tab")
+}
+
+pub(crate) fn use_cli_tls() -> Result<()> {
+    require("cli-tls", "cannot replace the phone app's certificate")
+}
+
+pub(crate) fn use_mark_seen() -> Result<()> {
+    require("mark-seen", "cannot take only the done mark off: it would mark the agent as pending review")
+}
+
+pub(crate) fn use_paste_then_send() -> Result<()> {
+    require("paste-then-send", "cannot let a send follow a pasted file: it would hold it as for a person's draft")
+}
+
+pub(crate) fn use_paste_undo() -> Result<()> {
+    require("paste-undo", "cannot take a pasted file back: it would refuse the request as a paste without a file")
+}
+
+pub(crate) fn use_issue_search() -> Result<()> {
+    require("issue-search", "cannot search the trackers or page their lists: it would list the first page unfiltered")
+}
+
+pub(crate) fn use_issue_list_all_projects() -> Result<()> {
+    require("issue-list-all-projects", "cannot list every project's issues at once: it would list one project's")
+}
+
 pub(crate) fn use_accounts() -> Result<()> {
     require("accounts", "has no account profiles")
 }
@@ -277,6 +341,30 @@ pub(crate) fn use_stats_cached() -> Result<()> {
 
 pub(crate) fn use_machine_start() -> Result<()> {
     require("machine-start", "cannot start agents, workspaces or flows on another machine")
+}
+
+pub(crate) fn use_queue_when_free() -> Result<()> {
+    require("queue-when-free", "cannot queue work until a machine has room")
+}
+
+pub(crate) fn use_machine_auto() -> Result<()> {
+    require("machine-auto", "cannot pick a machine by its free memory")?;
+    structured_errors();
+    Ok(())
+}
+
+pub(crate) fn use_machine_room() -> Result<()> {
+    require("machine-room", "cannot check a machine's free memory before starting a flow there")?;
+    structured_errors();
+    Ok(())
+}
+
+fn structured_errors() {
+    if shared::active() {
+        shared::set_contract();
+    } else {
+        let _ = STRUCTURED.set(control::contract::CONTRACT);
+    }
 }
 
 pub(crate) fn use_open_into() -> Result<()> {
@@ -540,6 +628,7 @@ pub(crate) fn answered(text: &str) -> Result<Value> {
     match serde_json::from_str(text) {
         Ok(Heard::Ok(value)) => Ok(value),
         Ok(Heard::Error(Failure::Structured { code, message })) if code == STALE_BOOT => Err(Error::StaleBoot(message)),
+        Ok(Heard::Error(Failure::Structured { code, message })) if code == NO_ROOM => Err(Error::NoRoom(message)),
         Ok(Heard::Error(Failure::Legacy(message) | Failure::Structured { message, .. })) => {
             Err(Error::Control(message))
         }

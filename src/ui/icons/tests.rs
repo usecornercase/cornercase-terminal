@@ -9,7 +9,7 @@ fn codes(glyph: &str) -> impl Iterator<Item = u32> + '_ {
 
 #[test]
 fn the_symbols_subset_holds_every_glyph() {
-    let panel = [&NERD.menu, &NERD.changes, &NERD.files, &NERD.todo, &NERD.search, &NERD.filter, &NERD.names]
+    let panel = [&NERD.menu, &NERD.changes, &NERD.files, &NERD.todo, &NERD.search, &NERD.filter]
         .into_iter()
         .chain([&NERD.said, &NERD.full_screen, &NERD.restore])
         .copied()

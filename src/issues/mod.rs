@@ -314,10 +314,28 @@ impl Account {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct Listed {
     pub(crate) account: Option<Account>,
     pub(crate) issues: Vec<Issue>,
+    pub(crate) next: Option<String>,
+    pub(crate) local: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Page {
+    pub(crate) search: String,
+    pub(crate) after: Option<String>,
+}
+
+impl Page {
+    pub(crate) fn plain(&self) -> bool {
+        self.search.is_empty() && self.after.is_none()
+    }
+}
+
+pub(crate) fn bad_page(source: Source) -> Error {
+    Error::Api(format!("that is not a page of a {} list: pass the `next` an earlier list gave", source.name()))
 }
 
 pub(crate) enum Client {
@@ -343,15 +361,15 @@ impl Client {
         }
     }
 
-    pub(crate) fn list(&self, query: &Query) -> Result<Listed> {
+    pub(crate) fn list(&self, query: &Query, page: &Page) -> Result<Listed> {
         match self {
-            Self::Github { gh, dir } => Ok(Listed { account: None, issues: github::list(gh, dir, query)? }),
-            Self::Gitlab(api) => api.list(query),
-            Self::Shortcut { base, token } => shortcut::Api { base, token }.list(query),
-            Self::Linear { url, token } => linear::Api { url, token }.list(query),
-            Self::Jira(api) => api.list(query),
-            Self::Plane(api) => api.list(query),
-            Self::Asana(api) => api.list(query),
+            Self::Github { gh, dir } => github::list(gh, dir, query, page),
+            Self::Gitlab(api) => api.list(query, page),
+            Self::Shortcut { base, token } => shortcut::Api { base, token }.list(query, page),
+            Self::Linear { url, token } => linear::Api { url, token }.list(query, page),
+            Self::Jira(api) => api.list(query, page),
+            Self::Plane(api) => api.list(query, page),
+            Self::Asana(api) => api.list(query, page),
         }
     }
 
@@ -382,20 +400,23 @@ impl Client {
 
 pub(crate) fn filter<'a>(issues: impl IntoIterator<Item = &'a Issue>, query: &str) -> Vec<&'a Issue> {
     let needle = query.trim().to_lowercase();
-    issues
+    issues.into_iter().filter(|issue| found_in(issue, &needle)).collect()
+}
+
+pub(crate) fn found_in(issue: &Issue, needle: &str) -> bool {
+    [issue.key.as_str(), &issue.title, &issue.author, &issue.state]
         .into_iter()
-        .filter(|issue| {
-            [issue.key.as_str(), &issue.title, &issue.author, &issue.state]
-                .into_iter()
-                .chain(issue.labels.iter().map(String::as_str))
-                .chain(issue.assignees.iter().map(String::as_str))
-                .any(|key| key.to_lowercase().contains(&needle))
-        })
-        .collect()
+        .chain(issue.labels.iter().map(String::as_str))
+        .chain(issue.assignees.iter().map(String::as_str))
+        .any(|key| key.to_lowercase().contains(needle))
+}
+
+pub(crate) fn newest_first(issue: &Issue) -> std::cmp::Reverse<i64> {
+    std::cmp::Reverse(parse_time(&issue.updated_at).unwrap_or(0))
 }
 
 pub(crate) fn sort_by_updated(issues: &mut [&Issue]) {
-    issues.sort_by_key(|issue| std::cmp::Reverse(parse_time(&issue.updated_at).unwrap_or(0)));
+    issues.sort_by_key(|issue| newest_first(issue));
 }
 
 pub(crate) fn branch(issue: &Issue) -> String {
@@ -475,6 +496,15 @@ pub(crate) fn prompt(template: &str, issue: &Issue, branch: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+pub(crate) fn prompt_with(template: &str, issue: &Issue, branch: &str, words: Option<&str>) -> String {
+    let filled = prompt(template, issue, branch);
+    let Some(words) = words.map(str::trim).filter(|words| !words.is_empty()) else {
+        return filled;
+    };
+    let filled = filled.trim_end();
+    if filled.is_empty() { words.to_string() } else { format!("{filled}\n\n{words}") }
 }
 
 pub(crate) fn meta(issue: &Issue, now: i64) -> String {

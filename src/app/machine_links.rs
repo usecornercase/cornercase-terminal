@@ -25,6 +25,7 @@ use crate::settings::Page;
 
 pub(super) mod acting;
 mod agents;
+mod bar;
 mod card;
 pub(super) mod checks;
 mod clicks;
@@ -67,6 +68,7 @@ pub(crate) enum MachineEvent {
     Repo { project: u64, repo: Option<Repo> },
     Stats { link: u64, result: std::result::Result<View, String> },
     Usage { link: u64, result: std::result::Result<Plans, String> },
+    Memory { link: u64, result: std::result::Result<machines::memory::MemoryInfo, String> },
     Acted(acting::Acted),
     Followed(Followed),
     Read(Box<panels::FileRead>),
@@ -121,6 +123,8 @@ pub(super) struct Machines {
     pub(super) flows: super::flow_sync::Syncing,
     pub(super) ports: ports::RemotePorts,
     pub(super) tunnels: tunnels::ThereTunnels,
+    pub(super) memory: super::machine_memory::MemoryState,
+    pub(super) host_name: fn() -> Option<String>,
 }
 
 impl Machines {
@@ -148,6 +152,8 @@ impl Machines {
             flows: super::flow_sync::Syncing::default(),
             ports: ports::RemotePorts::default(),
             tunnels: tunnels::ThereTunnels::default(),
+            memory: super::machine_memory::MemoryState::default(),
+            host_name: crate::host::name::known,
         }
     }
 
@@ -328,6 +334,7 @@ impl App {
             MachineEvent::Repo { project, repo } => self.repo_read(project, repo),
             MachineEvent::Stats { link, result } => self.machine_answered(link, result),
             MachineEvent::Usage { link, result } => self.machine_answered(link, result),
+            MachineEvent::Memory { link, result } => self.memory_answered(link, result),
             MachineEvent::Acted(acted) => self.acted(acted),
             MachineEvent::Followed(followed) => self.remote_followed(followed),
             MachineEvent::Read(read) => self.remote_file_read(*read),
@@ -469,7 +476,8 @@ impl App {
             let held = self.machines.held.iter().find(|held| !unheld && held.destination == machine.destination);
             let error = held.and_then(|held| self.machines.reason(held));
             let retry_at = held.and_then(Held::retry_at);
-            Info { retry_at, ..Info::of(machine, held.map(|held| &held.status), problem, error) }
+            let memory = held.and_then(Self::held_memory);
+            Info { retry_at, memory, ..Info::of(machine, held.map(|held| &held.status), problem, error) }
         })
         .collect()
     }
@@ -478,11 +486,14 @@ impl App {
         if !matches!(&self.overlay, Some(Overlay::Settings(s)) if s.page == Page::Machines) {
             return;
         }
+        self.refresh_memory(super::machine_memory::REFRESH);
         let infos = self.machine_infos();
-        let on = self.window_on();
+        let (on, here, host_name) = (self.window_on(), self.here_memory(), (self.machines.host_name)());
         if let Some(Overlay::Settings(s)) = &mut self.overlay {
             s.take_machines(infos);
             s.on = on;
+            s.here_memory = here;
+            s.host_name = host_name;
             s.now = SystemTime::now();
         }
     }

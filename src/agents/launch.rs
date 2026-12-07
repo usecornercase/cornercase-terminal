@@ -184,6 +184,12 @@ impl Launch {
         self.spec.trusted
     }
 
+    #[cfg(test)]
+    #[cfg(unix)]
+    pub(crate) fn prompt(&self) -> Option<&str> {
+        self.spec.prompt.as_deref()
+    }
+
     pub(crate) fn holds(&self, now: Instant) -> bool {
         self.resume.is_some_and(|until| now < until) && self.parked.is_none()
     }

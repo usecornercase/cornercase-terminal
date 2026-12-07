@@ -192,10 +192,7 @@ pub(super) fn in_status(app: &mut App, id: u64) -> wire::PaneInfo {
 #[test]
 fn send_refuses_an_agent_showing_a_panel_and_says_when_a_forced_prompt_was_not_taken() {
     let mut agent = Agent::new();
-    let id = agent.start(None);
-    agent.until("its input box is seen", |a| pane(a, id).input_seen.is_some());
-    done(now(&mut agent.app, None, press_keys(id, &["p", "a", "n", "e", "l", "enter"])));
-    agent.until("the panel shows", |a| pane_screen(a, id).contains("Shell details"));
+    let id = showing_a_panel(&mut agent);
 
     let shown = in_status(&mut agent.app, id).dialog;
     let refused = error(now(&mut agent.app, None, send_text(id, "next step", true, false)));
@@ -214,6 +211,41 @@ fn send_refuses_an_agent_showing_a_panel_and_says_when_a_forced_prompt_was_not_t
     assert_eq!((shown, in_status(&mut agent.app, id).dialog), (true, false));
     assert!(refused.contains("shows a dialog, a panel or its shell mode"), "{refused}");
     assert!(unconfirmed.starts_with("not confirmed: the prompt may not have been submitted"), "{unconfirmed}");
+}
+
+pub(super) fn showing_a_panel(agent: &mut Agent) -> u64 {
+    let id = agent.start(None);
+    agent.until("its input box is seen", |a| pane(a, id).input_seen.is_some());
+    done(now(&mut agent.app, None, press_keys(id, &["p", "a", "n", "e", "l", "enter"])));
+    agent.until("the panel shows", |a| pane_screen(a, id).contains("Shell details"));
+    id
+}
+
+fn asking(agent: &mut Agent) -> u64 {
+    let id = agent.start(Some("please ask"));
+    agent.finish();
+    agent.refreshing("the agent asks", |a| pane(a, id).agent.status() == Some(activity::Status::Waiting));
+    id
+}
+
+#[rstest::rstest]
+#[case::a_panel(showing_a_panel, "shows a dialog, a panel or its shell mode")]
+#[case::a_waiting_agent(asking, "waiting for an answer")]
+fn a_send_after_a_paste_is_still_refused(#[case] shown: fn(&mut Agent) -> u64, #[case] refusal: &str) {
+    let mut agent = Agent::new();
+    let id = shown(&mut agent);
+    agent.app.projects.pane_by_mut(id).expect("the pane").typed_file(7);
+    let send = wire::SendText {
+        pane: Some(id),
+        text: Some("next step".into()),
+        enter: true,
+        after_paste: vec![7],
+        ..wire::SendText::default()
+    };
+
+    let message = error(now(&mut agent.app, None, Command::Send(send)));
+
+    assert!(message.contains(refusal), "{message}");
 }
 
 #[test]
@@ -294,9 +326,7 @@ fn events_tell_each_change_of_what_the_agent_does() {
 #[test]
 fn send_refuses_an_agent_waiting_for_an_answer() {
     let mut agent = Agent::new();
-    let id = agent.start(Some("please ask"));
-    agent.finish();
-    agent.refreshing("the agent asks", |a| pane(a, id).agent.status() == Some(activity::Status::Waiting));
+    let id = asking(&mut agent);
 
     let message = error(now(&mut agent.app, None, send_text(id, "yes", true, false)));
 
@@ -570,7 +600,7 @@ mod pending_review {
     use super::*;
 
     fn mark(pane: u64, reviewed: bool) -> Command {
-        Command::Mark(wire::Mark { pane: Some(pane), tab: None, reviewed })
+        Command::Mark(wire::Mark { pane: Some(pane), tab: None, reviewed, seen: false })
     }
 
     fn reported(agent: &mut Agent, id: u64) -> Option<String> {
@@ -605,6 +635,37 @@ mod pending_review {
         );
     }
 
+    fn since(agent: &mut Agent, id: u64) -> (Option<String>, Option<SystemTime>) {
+        let info = in_status(&mut agent.app, id);
+        (info.status, info.since.as_deref().and_then(crate::time::Stamp::parse))
+    }
+
+    #[test]
+    fn status_says_since_when_a_pane_has_its_status() {
+        let (mut agent, id) = finished();
+
+        done(now(&mut agent.app, None, mark(id, false)));
+        let (marked, first) = since(&mut agent, id);
+        agent.refreshing("a refresh in sight", |_| true);
+        let after_a_look = since(&mut agent, id);
+        done(now(&mut agent.app, None, mark(id, true)));
+        let (reviewed, then) = since(&mut agent, id);
+
+        assert_eq!((marked.as_deref(), first.is_some()), (Some("pending"), true));
+        assert_eq!(after_a_look, (marked, first));
+        assert_eq!(reviewed.as_deref(), Some("idle"));
+        assert!(then.zip(first).is_some_and(|(then, first)| then >= first), "{then:?} after {first:?}");
+    }
+
+    #[test]
+    fn a_pane_without_an_agent_has_no_since() {
+        let mut agent = Agent::new();
+        agent.start(None);
+        let shell = done(now(&mut agent.app, None, new_tab(None))).ids.pane.expect("the shell's pane");
+
+        assert_eq!(in_status(&mut agent.app, shell).since, None);
+    }
+
     #[test]
     fn a_pane_without_an_agent_cannot_be_marked() {
         let mut agent = Agent::new();
@@ -612,8 +673,11 @@ mod pending_review {
         let shell = done(now(&mut agent.app, None, new_tab(None))).ids.pane.expect("the shell's pane");
 
         let message = error(now(&mut agent.app, None, mark(shell, false)));
+        let seen = Command::Mark(wire::Mark { pane: Some(shell), seen: true, ..wire::Mark::default() });
+        let unseen = error(now(&mut agent.app, None, seen));
 
         assert!(message.contains("nothing to mark"), "{message}");
+        assert!(unseen.contains("nothing to mark"), "{unseen}");
     }
 
     #[test]

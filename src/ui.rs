@@ -35,6 +35,7 @@ pub(crate) mod remote_access;
 mod remote_card;
 mod remote_tab;
 mod rows;
+mod sections;
 mod sidebar;
 mod star;
 mod stats;
@@ -74,7 +75,9 @@ pub(crate) use bots::run::RunBlock;
 pub(crate) use bots::{BotEntry, BotsView, bot_menu, bot_rows, marks_width};
 pub(crate) use chrome::ChangesButton;
 pub use chrome::MORE_LABEL;
-pub(crate) use chrome::{help_button, machine_button, more_button, plugin_buttons, recap_button, worktrees_button};
+pub(crate) use chrome::{
+    help_button, machine_button, more_button, plugin_buttons, queue_button, recap_button, worktrees_button,
+};
 pub(crate) use dialog::context::{ContextView, Fill, Row, Section, Slice, context_notes};
 pub(crate) use dialog::flows::{
     FlowPreview, Flows, FlowsHit, flows_hit, flows_pick_rows, flows_preview, flows_row_at, flows_text, flows_wide,
@@ -170,6 +173,7 @@ pub use rows::row_close_button;
 #[cfg(test)]
 pub(crate) use rows::row_menu_button;
 pub(crate) use rows::{MIN_MENU_ROW_WIDTH, ROW_MENU_ICON, Rows, more_above};
+pub(crate) use sections::{SectionTags, section_title};
 pub use sidebar::{NEW_BUTTON, SidebarRow, close_button, new_project_button, sidebar_rows};
 pub(crate) use sidebar::{ProjectEntry, SidebarHit, active_row, entry_row, machine_rows, project_rows, sidebar_hit};
 #[cfg(test)]
@@ -200,7 +204,7 @@ use crate::agents::activity::Status;
 use crate::config::Sidebar;
 use crate::plugins::manifest::Face;
 use crate::project::group::GroupEntry;
-use crate::state::Widths;
+use crate::state::{self, Sections, Widths};
 
 use agents_section::draw_agents;
 use chrome::{
@@ -262,6 +266,8 @@ pub(crate) struct View<'a> {
     pub(crate) hover: Option<Position>,
     pub(crate) widths: Widths,
     pub(crate) sidebar: Sidebar,
+    pub(crate) folded: Sections,
+    pub(crate) section_tags: Vec<(state::Section, SectionTags)>,
     pub(crate) resizing: Option<Border>,
     pub(crate) light: bool,
     pub(crate) muted: Color,
@@ -299,6 +305,7 @@ pub(crate) struct View<'a> {
     pub(crate) no_tab: NoTab,
     pub(crate) tab_bar: Option<tab_bar::TabBar>,
     pub(crate) plugin_buttons: Vec<Face>,
+    pub(crate) queue_waiting: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -334,6 +341,10 @@ impl View<'_> {
 
     fn bots_page(&self) -> bool {
         self.bots.as_ref().is_some_and(|bots| bots.page)
+    }
+
+    fn tags_of(&self, section: state::Section) -> Option<SectionTags> {
+        self.section_tags.iter().find_map(|&(listed, tags)| (listed == section).then_some(tags))
     }
 
     fn lobby(&self) -> Option<Lobby> {
@@ -416,7 +427,9 @@ impl View<'_> {
 }
 
 fn draw_main(f: &mut Frame, view: &View, areas: &Areas) {
-    if let Some(bar) = view.tab_bar.as_ref().filter(|_| view.has_project && !areas.tab_bar.is_empty()) {
+    if let Some(bar) =
+        view.tab_bar.as_ref().filter(|_| (view.has_project || view.remote_project) && !areas.tab_bar.is_empty())
+    {
         tab_bar::draw(f, view, bar, areas.tab_bar);
     }
     draw_tab_or_empty(f, view, areas);
@@ -476,7 +489,7 @@ fn draw_chrome(f: &mut Frame, view: &View, areas: &Areas) {
     } else {
         draw_column_border(f, view.line(), areas.projects_border);
         draw_column_border(f, view.line(), areas.workspaces_border);
-        draw_separator(f, view.line(), areas.stack_border);
+        draw_separator(f, view.line(), areas.stack_line);
         draw_borders(f, view, areas);
         draw_search_bar(f, view, areas.search);
         activity::draw(f, view, areas.activity);
@@ -502,6 +515,7 @@ fn screen_of(view: &View) -> Screen {
         plugins: !view.plugin_buttons.is_empty(),
         machine: view.machine.is_some(),
         bots,
+        folded: view.folded,
     }
 }
 

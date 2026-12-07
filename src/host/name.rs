@@ -1,8 +1,27 @@
-use std::sync::OnceLock;
+use std::sync::{Once, OnceLock};
+
+static NAME: OnceLock<Option<String>> = OnceLock::new();
+static WARMING: Once = Once::new();
+
+pub(crate) fn warm() {
+    known();
+}
 
 pub(crate) fn computer() -> Option<String> {
-    static NAME: OnceLock<Option<String>> = OnceLock::new();
     NAME.get_or_init(imp::read).clone()
+}
+
+pub(crate) fn known() -> Option<String> {
+    if let Some(name) = NAME.get() {
+        return name.clone();
+    }
+    if !imp::SLOW {
+        return computer();
+    }
+    WARMING.call_once(|| {
+        std::thread::spawn(computer);
+    });
+    None
 }
 
 fn machine_name(computer: Option<String>, hostname: &str) -> Option<String> {
@@ -21,6 +40,7 @@ mod imp {
     use crate::process;
 
     const WITHIN: Duration = Duration::from_secs(2);
+    pub(super) const SLOW: bool = true;
 
     fn run(program: &str, args: &[&str]) -> Option<String> {
         let output = process::output_within(Command::new(program).args(args), WITHIN).ok()??;
@@ -38,6 +58,8 @@ mod imp {
 mod imp {
     use super::machine_name;
 
+    pub(super) const SLOW: bool = false;
+
     pub(super) fn read() -> Option<String> {
         let hostname = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default();
         machine_name(None, &hostname)
@@ -48,6 +70,8 @@ mod imp {
 mod imp {
     use super::machine_name;
 
+    pub(super) const SLOW: bool = false;
+
     pub(super) fn read() -> Option<String> {
         machine_name(std::env::var("COMPUTERNAME").ok(), "")
     }
@@ -55,6 +79,8 @@ mod imp {
 
 #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 mod imp {
+    pub(super) const SLOW: bool = false;
+
     pub(super) fn read() -> Option<String> {
         None
     }

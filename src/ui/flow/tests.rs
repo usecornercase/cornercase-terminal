@@ -687,6 +687,7 @@ mod panel {
             active: Some(1),
             not_run: Vec::new(),
             lead: true,
+            ..Heading::default()
         };
         let rows = vec![
             FileRow { name: "coder-1.md".into(), size: "2 KB".into(), age: "2h".into() },
@@ -923,5 +924,6 @@ mod panel {
     }
 }
 
+mod accounts;
 mod exited;
 mod personas;

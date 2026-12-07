@@ -29,10 +29,14 @@ fn search_page(nodes: &str, next: Option<&str>) -> String {
 }
 
 fn listed(query: &Query, jql: &str, pages: Vec<Route>) -> (Listed, FakeHttp) {
+    listed_page(query, jql, &Page::default(), pages)
+}
+
+fn listed_page(query: &Query, jql: &str, page: &Page, pages: Vec<Route>) -> (Listed, FakeHttp) {
     let mut routes = vec![("GET /rest/api/3/myself", 200, MYSELF.to_string())];
     routes.extend(pages);
     let server = FakeHttp::start(routes);
-    let listed = api(&server, jql).list(query).expect("list");
+    let listed = api(&server, jql).list(query, page).expect("list");
     (listed, server)
 }
 
@@ -137,8 +141,40 @@ mod list {
             ("GET /rest/api/3/myself", 200, MYSELF.to_string()),
             ("GET /rest/api/3/search/jql", 400, error.to_string()),
         ]);
-        let err = api(&server, "=").list(&Query::default()).err().map(|e| e.to_string());
+        let err = api(&server, "=").list(&Query::default(), &Page::default()).err().map(|e| e.to_string());
         assert_eq!(err.as_deref(), Some("Jira answered: Error in the JQL Query: Expecting a field name."));
+    }
+
+    #[test]
+    fn a_search_is_a_text_clause_with_its_quotes_escaped() {
+        let jql = jql(&Query::default(), "", r#"say "hi""#);
+        assert_eq!(jql, r#"statusCategory != Done AND text ~ "say \"hi\"" ORDER BY updated DESC"#);
+    }
+
+    fn nodes(from: u64) -> String {
+        let nodes: Vec<String> = (from..from + 50).map(|n| format!(r#"{{"key":"SHOP-{n}","fields":{{}}}}"#)).collect();
+        nodes.join(",")
+    }
+
+    #[test]
+    fn a_page_starts_at_its_token_and_next_is_the_token_at_the_limit() {
+        let pages = vec![
+            ("GET /rest/api/3/search/jql", 200, search_page(&nodes(1), Some("tok-2"))),
+            ("GET /rest/api/3/search/jql", 200, search_page(&nodes(51), Some("tok-3"))),
+        ];
+        let page = Page { search: String::new(), after: Some("tok-1".into()) };
+
+        let (listed, server) = listed_page(&Query::default(), "", &page, pages);
+
+        assert!(server.request(1).contains("nextPageToken=tok-1"), "{}", server.request(1));
+        assert_eq!((listed.issues.len(), listed.next.as_deref()), (LIMIT, Some("tok-3")));
+    }
+
+    #[test]
+    fn the_last_page_has_no_next() {
+        let last = r#"{"issues":[],"nextPageToken":"tok-9","isLast":true}"#.to_string();
+        let (listed, _server) = listed(&Query::default(), "", vec![("GET /rest/api/3/search/jql", 200, last)]);
+        assert_eq!(listed.next, None);
     }
 }
 

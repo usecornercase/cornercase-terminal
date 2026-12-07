@@ -174,6 +174,7 @@ fn every_request_is_decided_once() {
 #[case::worktrees("free-builds", "a bot cannot remove a worktree")]
 #[case::own("agents-forget", "a bot closes only the tabs and panes it started")]
 #[case::accounts("profile-use", "a bot cannot change your accounts")]
+#[case::flow_account("flow-account", "a bot cannot change your accounts")]
 #[case::pair("config-pair", "a bot cannot pair a device")]
 #[case::forum("forum-server", "a bot cannot change cornercase's settings")]
 #[case::tunnels("tunnel-hold", "a bot cannot open or close a tunnel")]

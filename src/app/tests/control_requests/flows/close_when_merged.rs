@@ -64,7 +64,10 @@ fn the_request_sets_and_clears_it_and_says_whether_it_changed() {
     assert!(listed(&app).runs[0].close_when_merged);
     assert!(!toggle(&mut app, id, false).changed);
 
+    let now = Instant::now();
+    (app.runs.first_mut().merged_since, app.runs.first_mut().merged_seen) = (Some(now), Some(now));
     let off = toggle(&mut app, id, true);
+    assert_eq!((app.runs.all()[0].merged_since, app.runs.all()[0].merged_seen), (None, None));
     assert_eq!((off.close_when_merged, off.changed), (false, true));
     assert!(!listed(&app).runs[0].close_when_merged);
     assert!(!toggle(&mut app, id, true).changed);

@@ -83,6 +83,7 @@ pub(super) struct Turn {
     pub(super) started: Instant,
     pub(super) steps: usize,
     pub(super) briefed: crate::bots::Briefed,
+    pub(super) account: Option<String>,
 }
 
 pub(super) struct Run {
@@ -93,6 +94,7 @@ pub(super) struct Run {
     pub(super) clock: String,
     pub(super) running: Running,
     pub(super) stopping: bool,
+    pub(super) account: Option<String>,
 }
 
 pub(super) struct Live {

@@ -48,23 +48,44 @@ fn without_null_opt_in(value: &Value) -> Value {
 }
 
 fn left_out(command: &str, key: &str, value: &Value) -> bool {
+    if value == &Value::Bool(false) {
+        return unset_flag(command, key);
+    }
     match key {
         "machine" => value.is_null() && ON_A_MACHINE.contains(&command),
         "files" => command == "clone" && value.as_array().is_some_and(Vec::is_empty),
-        "placed" => value == &Value::Bool(false) && matches!(command, "start" | "start-with"),
         "into" => value.is_null() && command == "open",
-        "cached" => value == &Value::Bool(false) && command == "stats",
         "fresh" => value.is_null() && matches!(command, "start" | "start-with" | "new-workspace" | "flow-run"),
         "bot" => value.is_null() && matches!(command, "view" | "view-set"),
+        "after_paste" => command == "send" && value.as_array().is_some_and(Vec::is_empty),
+        "undo" => value.is_null() && command == "paste-file",
+        "query" | "after" => value.is_null() && command == "issue-list",
+        "tabs" | "stops" => value.is_null() && command == "close-agent",
+        "item" | "section" => value.is_null() && matches!(command, "collapse" | "expand"),
         "machine_boot" => {
             value.is_null()
                 && matches!(command, "start" | "start-with" | "new-workspace" | "flow-run" | "focus-machine")
         }
-        "close_when_merged" => value == &Value::Bool(false) && command == "flow-run",
-        "free_builds" => value == &Value::Bool(false) && matches!(command, "flow-run" | "flow-close-when-merged"),
         "direction" => {
             value.is_null() && matches!(command, "tunnel-open" | "tunnel-close" | "tunnel-forget" | "tunnel-hold")
         }
+        _ => false,
+    }
+}
+
+fn unset_flag(command: &str, key: &str) -> bool {
+    match key {
+        "placed" => matches!(command, "start" | "start-with"),
+        "folded" => matches!(command, "start" | "start-with" | "flow-run"),
+        "cached" => command == "stats",
+        "no_claim" => matches!(command, "view" | "view-set"),
+        "seen" => command == "mark",
+        "all_projects" => command == "issue-list",
+        "keep" => command == "close-agent",
+        "new_certificate" => command == "config-pair",
+        "close_when_merged" | "ignore_memory" => command == "flow-run",
+        "free_builds" => matches!(command, "flow-run" | "flow-close-when-merged"),
+        "now" => command == "flow-account",
         _ => false,
     }
 }

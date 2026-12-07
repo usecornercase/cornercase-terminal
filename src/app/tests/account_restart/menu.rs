@@ -67,7 +67,13 @@ fn a_flow_member_s_accounts_are_disabled_and_say_why() {
     click_pill(&mut setup.app, pane, 0);
     assert_eq!(
         menu_labels(&setup.app),
-        ["  System", "  personal", "✓ work", "it is the coder of a flow run", "manage accounts…"]
+        [
+            "  System",
+            "  personal",
+            "✓ work",
+            "it is the coder of a flow run: change its account in the Flow panel",
+            "manage accounts…"
+        ]
     );
     assert_eq!(menu_disabled(&setup.app), [true, true, true, true, false]);
     let term = setup.app.projects.pane_by(pane).expect("the pane");

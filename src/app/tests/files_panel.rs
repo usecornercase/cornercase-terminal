@@ -352,8 +352,8 @@ pub(in crate::app::tests) fn results(view: &panel::View) -> Vec<panel::Found> {
 }
 
 fn search(app: &mut App, rx: &Receiver<AppEvent>, mode: files::Mode, query: &str) {
-    let button = if mode == files::Mode::Name { panel::mode_button } else { panel::field };
-    let pos = button(panel_area(app)).as_position();
+    let area = panel_area(app);
+    let pos = if mode == files::Mode::Name { panel::mode_button(area, mode) } else { panel::field(area) }.as_position();
     click(app, pos);
     type_text(app, query);
     settle(app, rx, "the search answers", |v| !results(v).is_empty());
@@ -369,6 +369,32 @@ fn a_name_search_finds_the_file_and_enter_opens_it() {
     send_key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
     settle(&mut app, &rx, "the file opens", |v| !lines(v).is_empty());
     assert_eq!(file(&app).path, "src/main.rs");
+}
+
+#[test]
+fn the_switch_goes_back_to_text_with_the_query_kept() {
+    let repo = repo();
+    let (mut app, rx) = opened(&repo);
+    search(&mut app, &rx, files::Mode::Name, "main");
+    let workspace = app.project().and_then(Project::workspace).map(|w| w.id).expect("a workspace");
+    let text = panel::mode_button(panel_area(&app), files::Mode::Text).as_position();
+
+    click(&mut app, text);
+    settle(&mut app, &rx, "the text results come", |v| {
+        results(v).iter().any(|r| matches!(r, panel::Found::Line { .. }))
+    });
+
+    assert_eq!(app.panels.files.mode(workspace), files::Mode::Text);
+    assert_eq!(view(&app).bar.query, "main");
+
+    app.panels.files.query_mut(workspace).focused = false;
+    click(&mut app, text);
+
+    let query = app.panels.files.query(workspace).expect("a query");
+    assert_eq!(
+        (app.panels.files.mode(workspace), query.text.as_str(), query.focused),
+        (files::Mode::Text, "main", true)
+    );
 }
 
 #[rstest::rstest]

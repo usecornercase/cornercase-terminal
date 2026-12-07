@@ -151,6 +151,9 @@ pub(crate) enum Hit {
     Stop,
     Message(u64),
     Folder,
+    Account(usize),
+    AccountNow,
+    AccountCancel,
 }
 
 pub(crate) fn role_colour(index: usize) -> Color {

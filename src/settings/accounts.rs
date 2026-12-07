@@ -38,6 +38,21 @@ impl Listed {
 }
 
 impl Settings {
+    pub(crate) fn refuse(&mut self, text: String) {
+        self.notice = Some(text.clone());
+        self.refusal = Some(text);
+    }
+
+    pub(crate) fn refusal(&self) -> Option<&str> {
+        self.refusal.as_deref().filter(|text| self.notice.as_deref() == Some(*text))
+    }
+
+    pub(crate) fn select_row(&mut self, row: &Row) {
+        if let Some(i) = self.rows().iter().position(|other| other == row) {
+            self.select(i);
+        }
+    }
+
     pub(super) fn account_rows(&self) -> Vec<Row> {
         let mut rows = Vec::new();
         if !self.accounts.info.tokens.is_empty() {
