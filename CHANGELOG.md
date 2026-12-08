@@ -2,6 +2,15 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.22
+
+- **Starting a flow says when this computer has no room for it.** cornercase already checked the memory of your other machines before a flow started there; now it checks this computer too. When there is less room than the flow needs, the Start a flow dialog says so in red (`needs 6 GB, 2.1 GB free here (8 GB reserved by 2 runs)`) and offers two buttons in place of **start**: **when there is room** puts the run in the queue, with its prompt, branch, workspace name and accounts, and it starts here once there is room; **start anyway** starts it now. What a flow needs is its `memory`, or **a start needs** in Settings › Machines (4 GB unless you change it).
+- **`cornercase flow run` warns when there is no room here.** The run still starts and the exit status is still 0, with a warning on standard error: `this computer has 1 GB free and the flow needs 4 GB; it starts anyway: --when-free waits for room, --ignore-memory skips this check`. A later release may refuse it instead, with status 8, so a script that must start its run should pass `--ignore-memory`, which no longer needs `--machine`.
+- **`cornercase flow run --when-free`** starts the run if it fits and nothing else waits for room, and otherwise queues it for this computer and prints `queued ID`. `cornercase queue add --when free --machine 'this computer'` waits for this computer only.
+- **The queue's form says where a waiting entry starts.** An entry that waits for one computer now shows `starts on this computer when it has room, in turn`, or your machine's name, instead of `starts on the machine with room, in turn`.
+- Plain agents, empty workspaces, routines and entries with a time start as before, and so does everything when this computer's memory cannot be read.
+- **For programs**: `when_free` in `flow-run` (answered `{"queued", "reason"}` when the run was queued), `warning` in its answer, `workspace_name` and `this computer` in the queue's `add` and `edit`, and the feature `flow-when-free` in `cornercase contract`.
+
 ## 0.14.21
 
 - **A Claude Code session with a name no longer reads as showing a dialog.** Claude Code writes a session's name into the top line of its input box (`──────────── Mando ─`), and cornercase did not recognise that box: for as long as the session kept its name, `cornercase status` said `dialog open` (`dialog: true` in the JSON) with nothing but the input box on screen, and `cornercase send` refused the pane unless `--force`. The box is now recognised with a name in its top line, so `status`, `send`, a text held while you type, `paste-file --undo` and the feedback survey's check work in a named session as in any other.
