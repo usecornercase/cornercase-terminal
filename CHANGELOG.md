@@ -2,6 +2,10 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.23
+
+- **For programs**: a structured request (one with `contract` or `boot`) that writes out an optional field as `false` or `null`, such as `flow-run`'s `close_when_merged` or `free_builds`, a plugin action's `item` or a `flow-import`'s `synced_from`, is no longer refused with `unknown-field`: every field a request knows is accepted, whatever its value, the same as leaving it out. A key the request does not know is still refused, with its path.
+
 ## 0.14.21
 
 - **A Claude Code session with a name no longer reads as showing a dialog.** Claude Code writes a session's name into the top line of its input box (`──────────── Mando ─`), and cornercase did not recognise that box: for as long as the session kept its name, `cornercase status` said `dialog open` (`dialog: true` in the JSON) with nothing but the input box on screen, and `cornercase send` refused the pane unless `--force`. The box is now recognised with a name in its top line, so `status`, `send`, a text held while you type, `paste-file --undo` and the feedback survey's check work in a named session as in any other.
