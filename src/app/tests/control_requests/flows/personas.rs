@@ -21,8 +21,18 @@ fn started(team: &mut Team) -> RunInfo {
     }
 }
 
+fn told_through_its_system_prompt(order: &[String], dir: &Path, copy: &Path) {
+    let flag = format!("--append-system-prompt-file {}", copy.display());
+    let started = format!("start --dangerously-skip-permissions --model sonnet {flag} --add-dir {}", dir.display());
+    assert!(order.contains(&started), "{started} is missing from {order:#?}");
+    assert_eq!(order.iter().filter(|line| line.contains("--append-system-prompt-file")).count(), 1, "{order:#?}");
+    let reviewer = &order[position(order, "got Review it.")];
+    assert!(reviewer.contains(&format!("Your system prompt holds the persona `{}`", copy.display())), "{reviewer}");
+    assert!(!reviewer.contains("read it again"), "{reviewer}");
+}
+
 #[test]
-fn a_role_reads_its_persona_from_the_run_folder_where_the_run_keeps_a_copy() {
+fn a_claude_role_gets_the_run_folders_copy_of_its_persona_as_its_system_prompt() {
     let mut team = Team::new();
     let library = with_a_persona(&team);
     let run = started(&mut team);
@@ -32,8 +42,7 @@ fn a_role_reads_its_persona_from_the_run_folder_where_the_run_keeps_a_copy() {
     let dir = run.run_dir.expect("the run's folder");
     let copy = dir.join("personas").join("engineering-code-reviewer.md");
     assert_eq!(std::fs::read_to_string(&copy).expect("the copy"), REVIEWER);
-    let reviewer = &order[position(&order, "got Review it.")];
-    assert!(reviewer.contains(&format!("read the persona `{}`", copy.display())), "{reviewer}");
+    told_through_its_system_prompt(&order, &dir, &copy);
     let coder = &order[position(&order, "got Write it.")];
     assert!(!coder.contains("persona"), "{coder}");
     let brief = &order[position(&order, "got You are the orchestrator")];
@@ -62,4 +71,35 @@ fn a_run_whose_persona_is_gone_does_not_start() {
         "{refused:?}"
     );
     assert!(team.app.runs.all().is_empty());
+}
+
+#[test]
+fn a_restored_claude_role_resumes_with_its_persona_as_its_system_prompt() {
+    let mut team = Team::new();
+    with_a_persona(&team);
+    let run = started(&mut team);
+    team.until_got(3);
+    let mut saved = team.app.state();
+    let workspace = saved.projects[0].workspaces.iter_mut().find(|w| w.run.is_some()).expect("the run is saved");
+    for (i, tab) in workspace.tabs.iter_mut().enumerate() {
+        tab.panes[0].agent =
+            Some(AgentState { kind: "claude".into(), conversation: format!("c{i}"), mode: None, account: None });
+    }
+    std::fs::write(team.log.path().join("order"), "").expect("empty the log");
+    let (mut again, rx) = new_app(team.config.path().join("config.json"));
+
+    assert!(again.restore(&saved, AREA));
+
+    let log = team.log.path().to_path_buf();
+    until_logged(&mut again, &rx, "the reviewer resumes", || {
+        read_order(&log).iter().any(|line| line.ends_with("--resume c2"))
+    });
+    let dir = run.run_dir.expect("the run's folder");
+    let copy = dir.join("personas").join("engineering-code-reviewer.md");
+    let resumed = format!(
+        "start --dangerously-skip-permissions --model sonnet --append-system-prompt-file {} --add-dir {} --resume c2",
+        copy.display(),
+        dir.display()
+    );
+    assert!(team.order().contains(&resumed), "{resumed} is missing from {:#?}", team.order());
 }

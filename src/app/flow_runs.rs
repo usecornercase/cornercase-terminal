@@ -668,11 +668,11 @@ impl App {
         let mut team = Vec::new();
         for (role, member) in roles.iter().zip(&run.members).skip(1) {
             let branch = seats.iter().find(|tree| tree.role == role.name).map(|tree| tree.branch.as_str());
-            let spec = self.flow_spec(role, brief::member(role, branch, dir), dir);
+            let spec = self.flow_spec(role, brief::member(&self.config, role, branch, dir), dir);
             self.agents.launches.add(Launch::new(member.pane, spec, now));
             team.push(member.pane);
         }
-        let members = brief::Team { members: &run.members, trees: seats };
+        let members = brief::Team { members: &run.members, trees: seats, config: &self.config };
         let task = if run.summary { queue::outcome::closing(&run.task) } else { run.task.clone() };
         let spec = self.flow_spec(&roles[0], brief::brief(&run.flow, &task, branch, members, dir), dir);
         let mut launch = Launch::new(run.members[0].pane, spec, now);

@@ -85,6 +85,19 @@ impl Known {
         }
     }
 
+    pub(crate) fn system_prompt_file(self) -> Option<&'static str> {
+        match self {
+            Self::Claude => claude::SYSTEM_PROMPT_FILE,
+            Self::Codex => codex::SYSTEM_PROMPT_FILE,
+            Self::Gemini => gemini::SYSTEM_PROMPT_FILE,
+            Self::Opencode => opencode::SYSTEM_PROMPT_FILE,
+            Self::Grok => grok::SYSTEM_PROMPT_FILE,
+            Self::Cursor => cursor::SYSTEM_PROMPT_FILE,
+            Self::Copilot => copilot::SYSTEM_PROMPT_FILE,
+            Self::Vibe => vibe::SYSTEM_PROMPT_FILE,
+        }
+    }
+
     pub(crate) fn account(self) -> Option<super::AccountHome> {
         match self {
             Self::Claude => claude::ACCOUNT,
