@@ -4,6 +4,7 @@ mod input_box {
     use crate::agents::Known;
 
     const RULE: &str = "────────────────────────────────────────";
+    const NAMED: &str = "──────────────────────────────── Mando ─";
     const FOOTER: &str = "  ⏵⏵ auto mode on · 1 shell · ← for agents";
 
     fn screen(lines: &[&str]) -> String {
@@ -24,6 +25,22 @@ mod input_box {
     #[case::the_prompt_history(&["  ❯ 49s ago  !sleep 300", "  ╭──────╮", "  │ ⌕ Filter history… │"], Some(false))]
     #[case::a_past_prompt_in_the_transcript(&["", "❯ fix the login", "", "● Fixed."], Some(false))]
     #[case::its_shell_mode(&[RULE, "! sleep 300", RULE, "  ! for shell mode"], Some(false))]
+    #[case::named_and_empty(&["● Done.", "", NAMED, "❯\u{a0}", RULE, FOOTER], Some(true))]
+    #[case::named_with_text(&[NAMED, "❯\u{a0}add tests", "  and run them", RULE, FOOTER], Some(true))]
+    #[case::a_name_with_spaces_and_other_letters(
+        &["────────────────────── Diseño de la señal ─", "❯\u{a0}", RULE, FOOTER],
+        Some(true)
+    )]
+    #[case::a_name_with_a_longer_rule_after_it(&["──────────────────── Mando ──────────", "❯\u{a0}", RULE], Some(true))]
+    #[case::a_named_rule_without_the_marker_under_it(
+        &[NAMED, "  Showing detailed transcript · ctrl+o to toggle"],
+        Some(false)
+    )]
+    #[case::a_named_rule_higher_up(&[NAMED, "", "❯ fix the login", "", "● Fixed."], Some(false))]
+    #[case::a_name_after_a_short_rule(&["─── Mando ─", "❯\u{a0}", RULE], Some(false))]
+    #[case::a_name_that_ends_its_rule(&["──────────────────────────────── Mando", "❯\u{a0}", RULE], Some(false))]
+    #[case::a_name_stuck_to_its_rule(&["────────────────────────────────Mando─", "❯\u{a0}", RULE], Some(false))]
+    #[case::a_gap_without_a_name(&["────────────────────────────────  ─", "❯\u{a0}", RULE], Some(false))]
     fn claudes_box_is_its_marker_right_under_a_rule(#[case] lines: &[&str], #[case] expected: Option<bool>) {
         assert_eq!(Known::Claude.input_box(|| screen(lines)), expected);
     }
@@ -97,6 +114,12 @@ mod survey {
     }
 
     #[test]
+    fn is_seen_above_a_box_with_the_sessions_name() {
+        let named = [QUESTION, OPTIONS, "", "──────────────────────────────── Mando ─", "❯\u{a0}", RULE, FOOTER];
+        assert!(Known::Claude.survey(&named.join("\n")));
+    }
+
+    #[test]
     fn needs_the_input_box_under_it() {
         let panel = [QUESTION, OPTIONS, "", RULE, "  Shell details", "  x to stop"].join("\n");
         assert!(!Known::Claude.survey(&panel));
@@ -130,6 +153,11 @@ mod adds_directory {
         format!("❯ claude --add-dir /x\n{ADD_DIR}")
     }
 
+    fn quoted_above_a_named_box() -> String {
+        let named = format!("{} Mando ─", "─".repeat(92));
+        QUOTED.replacen(&"─".repeat(100), &named, 1)
+    }
+
     #[rstest]
     #[case::as_is(ADD_DIR.to_string())]
     #[case::yes_marked(yes_marked())]
@@ -144,6 +172,7 @@ mod adds_directory {
     #[case::folder_question(FOLDER.to_string())]
     #[case::bypass_consent(CONSENT.to_string())]
     #[case::quoted_above_the_box(QUOTED.to_string())]
+    #[case::quoted_above_a_named_box(quoted_above_a_named_box())]
     #[case::options_alone("❯ No, exit\n  Yes, add it\n Enter to confirm · Esc to cancel".to_string())]
     fn is_nothing_else(#[case] screen: String) {
         assert!(!super::super::adds_directory(&screen));
@@ -169,6 +198,7 @@ mod draft {
     use crate::agents::Known;
 
     pub(super) const RULE: &str = "────────────────────────────────────────";
+    pub(super) const NAMED: &str = "──────────────────────────────── Mando ─";
     const DIM: char = '~';
 
     pub(super) fn lines(rows: &[&str]) -> Vec<(String, String)> {
@@ -184,6 +214,11 @@ mod draft {
     #[case::a_second_line(&[RULE, "❯\u{a0}", "  and run them", RULE], Some(true))]
     #[case::text_under_the_bottom_rule(&[RULE, "❯\u{a0}", RULE, "  ⏵⏵ auto mode on"], Some(false))]
     #[case::no_box(&["  Shell details", "  x to stop"], None)]
+    #[case::a_named_box_empty(&["● Done.", NAMED, "❯\u{a0}", RULE], Some(false))]
+    #[case::a_named_box_with_a_dim_suggestion(&[NAMED, "❯\u{a0}~~~~~~~~~~~~~~~", RULE], Some(false))]
+    #[case::a_named_box_with_typed_text(&[NAMED, "❯\u{a0}add tests", RULE], Some(true))]
+    #[case::a_typed_line_that_looks_like_a_named_rule(&[RULE, "❯\u{a0}", NAMED, RULE], Some(true))]
+    #[case::a_named_rule_without_the_marker_under_it(&[NAMED, "  Shell details", "  x to stop"], None)]
     fn is_text_in_the_box_that_is_not_dim(#[case] rows: &[&str], #[case] expected: Option<bool>) {
         assert_eq!(Known::Claude.draft(|| lines(rows)), expected);
     }
@@ -197,7 +232,7 @@ mod draft {
 mod pasted {
     use rstest::rstest;
 
-    use super::draft::{RULE, lines};
+    use super::draft::{NAMED, RULE, lines};
     use crate::agents::Known;
 
     const TYPED: &str = "/tmp/a/notes.txt ";
@@ -227,6 +262,8 @@ mod pasted {
     #[case::text_on_a_later_row(&[RULE, "❯\u{a0}[Image #1]", "  more", RULE], (1, 0), 1, None)]
     #[case::the_cursor_under_the_box(&[RULE, "❯\u{a0}[Image #1]", RULE, ""], (3, 0), 1, None)]
     #[case::no_box(&["  Shell details", "  x to stop"], (1, 0), 1, None)]
+    #[case::an_attachment_in_a_named_box(&[NAMED, "❯\u{a0}[Image #1]", RULE], (1, 0), 1, Some(1))]
+    #[case::the_path_in_a_named_box(&[NAMED, "❯\u{a0}/tmp/a/notes.txt", RULE], (1, 1), 1, Some(KEYS))]
     fn is_the_backspaces_that_erase_the_paste_at_the_end_of_the_box(
         #[case] rows: &[&str],
         #[case] at: (usize, usize),
