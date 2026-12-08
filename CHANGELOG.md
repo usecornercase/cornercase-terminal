@@ -2,7 +2,7 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
-## 0.14.22
+## 0.14.24
 
 - **A Claude Code role in a flow keeps its persona after a compaction.** Claude Code now starts with the persona as part of its system prompt (`--append-system-prompt-file`, on the run's copy), so it stays when its context is compacted, and also when the role resumes after a restart, a reopen or an account change. Its prompt no longer asks it to read the file and read it again after a compaction.
 - The other agents (Codex, Gemini CLI, opencode, Grok Build, Cursor CLI, GitHub Copilot CLI and Vibe CLI) have no flag that adds a file to their system prompt, so they keep reading the persona from the run's folder as before.
