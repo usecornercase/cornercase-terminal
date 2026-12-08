@@ -645,7 +645,7 @@ mod the_queue {
 
         auto.drive();
 
-        assert_ne!(auto.listed(id)["state"], json!("pending"));
+        assert_eq!(auto.listed(id)["state"], json!("starting"));
         assert_eq!(auto.relayed("start"), [] as [Value; 0]);
     }
 
