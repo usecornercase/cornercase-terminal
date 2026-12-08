@@ -3,10 +3,11 @@ use std::path::Path;
 
 use super::run::{Member, RoleWorktree};
 use super::{End, Flow, ORCHESTRATOR, Role, Stage};
+use crate::config::Config;
 
 pub(super) const WAIT_FIRST: &str = "Wait for the orchestrator's first message before doing anything.";
 
-pub(crate) fn member(role: &Role, branch: Option<&str>, dir: Option<&Path>) -> String {
+pub(crate) fn member(config: &Config, role: &Role, branch: Option<&str>, dir: Option<&Path>) -> String {
     let prompt = role.prompt.trim();
     let prompt = prompt.strip_suffix(WAIT_FIRST).map_or(prompt, str::trim_end);
     let mut told = match (role.edits, branch) {
@@ -28,29 +29,34 @@ pub(crate) fn member(role: &Role, branch: Option<&str>, dir: Option<&Path>) -> S
         ),
     };
     if let Some(dir) = dir {
-        told.push_str(&persona(role, dir));
+        told.push_str(&persona(config, role, dir));
         told.push_str(&answers(role, dir));
     }
     if prompt.is_empty() { format!("{told} {WAIT_FIRST}") } else { format!("{prompt}\n\n{told} {WAIT_FIRST}") }
 }
 
-fn persona(role: &Role, dir: &Path) -> String {
+fn persona(config: &Config, role: &Role, dir: &Path) -> String {
     role.persona().map_or_else(String::new, |id| {
-        format!(
-            " Before you start on the first work you are sent, read the persona `{}` and follow it in how you work, \
-             and read it again if your context is compacted. This role and the orchestrator's messages come first \
-             where they differ.",
-            super::folder::persona(dir, id).display()
-        )
+        let read =
+            follow(config, role, &super::folder::persona(dir, id), "Before you start on the first work you are sent");
+        format!(" {read} This role and the orchestrator's messages come first where they differ.")
     })
 }
 
-fn own_persona(role: &Role, dir: Option<&Path>) -> String {
+fn own_persona(config: &Config, role: &Role, dir: Option<&Path>) -> String {
     let (Some(id), Some(dir)) = (role.persona(), dir) else { return String::new() };
+    let read = follow(config, role, &super::folder::persona(dir, id), "Before your first step");
+    format!("\n## Persona\n\n{read} The plan and the rules below come first where they differ.\n")
+}
+
+fn follow(config: &Config, role: &Role, path: &Path, before: &str) -> String {
+    if role.persona_flag(config).is_some() {
+        return format!("Your system prompt holds the persona `{}`: follow it in how you work.", path.display());
+    }
     format!(
-        "\n## Persona\n\nBefore your first step, read the persona `{}` and follow it in how you work, and read it \
-         again if your context is compacted. The plan and the rules below come first where they differ.\n",
-        super::folder::persona(dir, id).display()
+        "{before}, read the persona `{}` and follow it in how you work, and read it again if your context is \
+         compacted.",
+        path.display()
     )
 }
 
@@ -96,10 +102,11 @@ const END_WHEN: &str = "once every stage after the last change has run on it, an
 pub(crate) struct Team<'a> {
     pub(crate) members: &'a [Member],
     pub(crate) trees: &'a [RoleWorktree],
+    pub(crate) config: &'a Config,
 }
 
 pub(crate) fn brief(flow: &Flow, task: &str, branch: &str, team: Team, dir: Option<&Path>) -> String {
-    let Team { members, trees } = team;
+    let Team { members, trees, config } = team;
     let pane = |role: &str| members.iter().find(|m| m.role == role).map(|m| m.pane);
     let mut out = format!(
         "You are the orchestrator of a team of coding agents that cornercase started for the flow \"{}\", all in \
@@ -127,7 +134,7 @@ pub(crate) fn brief(flow: &Flow, task: &str, branch: &str, team: Team, dir: Opti
     if !notes.is_empty() {
         let _ = write!(out, "\n## Notes\n\n{}\n", notes.join("\n\n"));
     }
-    out.push_str(&own_persona(&flow.orchestrator, dir));
+    out.push_str(&own_persona(config, &flow.orchestrator, dir));
     if let Some(dir) = dir {
         out.push_str(&files(dir));
     }

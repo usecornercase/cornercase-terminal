@@ -358,7 +358,7 @@ impl App {
     pub(in crate::app) fn launch_fresh_orchestrator(&mut self, run: &Run, pane: u64, place: &Place, stands: &str) {
         let dir = run.dir.as_deref();
         let branch = crate::git::branch(&place.path).unwrap_or_default();
-        let everyone = brief::Team { members: &run.members, trees: &place.trees };
+        let everyone = brief::Team { members: &run.members, trees: &place.trees, config: &self.config };
         let mut prompt = brief::brief(&run.flow, &run.task, &branch, everyone, dir);
         prompt.push_str(stands);
         let spec = self.flow_spec(&run.flow.orchestrator, prompt, dir);
@@ -375,6 +375,6 @@ impl App {
     ) -> Launch {
         let (trees, dir) = at;
         let branch = trees.iter().find(|tree| tree.role == role.name).map(|tree| tree.branch.as_str());
-        Launch::new(pane, self.flow_spec(role, brief::member(role, branch, dir), dir), Instant::now())
+        Launch::new(pane, self.flow_spec(role, brief::member(&self.config, role, branch, dir), dir), Instant::now())
     }
 }
