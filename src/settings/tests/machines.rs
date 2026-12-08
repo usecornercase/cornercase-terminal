@@ -340,7 +340,7 @@ mod the_memory_a_start_needs {
         let (label, value, note, _) = text(&s, &Row::DefaultMemory);
 
         assert_eq!((label.as_str(), value.as_str()), ("a start needs", "4GB"));
-        assert!(note.contains("auto and the queue"), "{note}");
+        assert!(note.contains("auto, the queue and flows here"), "{note}");
     }
 
     #[test]
