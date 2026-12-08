@@ -9,6 +9,7 @@ use super::args::{
 };
 use super::{note, print_json, print_out, quietly, read_limited, read_prompt, stream_json, workspace};
 use crate::client::{self, answer, ask, confirm};
+use crate::control::persona::PersonasSent;
 use crate::control::{
     self, CloseWhenMergedSet, Exported, FlowBacklog, FlowDefaultSet, FlowInfo, FlowMessage, FlowOrdered, FlowRemoved,
     FlowRuns, FlowSaved, FlowSpec, Flows, Imported, RoleInfo, RunEdge, RunFiles, RunInfo, RunState, contract,
@@ -139,10 +140,8 @@ fn queued(value: &serde_json::Value) -> Option<(u64, &str)> {
 }
 
 fn print_run(run: &RunInfo, on_machine: bool, bounded: bool) -> Result<()> {
-    if let Some(text) = &run.note {
-        note(&format!("{text}\n"));
-    }
-    if let Some(text) = folder_note(run) {
+    let personas = run.personas.iter().flat_map(PersonasSent::parts);
+    for text in run.note.iter().cloned().chain(folder_note(run)).chain(personas) {
         note(&format!("{text}\n"));
     }
     if run.close_when_merged {

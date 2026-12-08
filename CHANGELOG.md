@@ -2,14 +2,19 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.23
+
+- **For programs**: a structured request (one with `contract` or `boot`) that writes out an optional field as `false` or `null`, such as `flow-run`'s `close_when_merged` or `free_builds`, a plugin action's `item` or a `flow-import`'s `synced_from`, is no longer refused with `unknown-field`: a field the request knows is never refused as unknown, whatever its value. A key the request does not know is still refused, with its path.
+
 ## 0.14.22
 
-- **Starting a flow says when this computer has no room for it.** cornercase already checked the memory of your other machines before a flow started there; now it checks this computer too. When there is less room than the flow needs, the Start a flow dialog says so in red (`needs 6 GB, 2.1 GB free here (8 GB reserved by 2 runs)`) and offers two buttons in place of **start**: **when there is room** puts the run in the queue, with its prompt, branch, workspace name and accounts, and it starts here once there is room; **start anyway** starts it now. What a flow needs is its `memory`, or **a start needs** in Settings › Machines (4 GB unless you change it).
-- **`cornercase flow run` warns when there is no room here.** The run still starts and the exit status is still 0, with a warning on standard error: `this computer has 1 GB free and the flow needs 4 GB; it starts anyway: --when-free waits for room, --ignore-memory skips this check`. A later release may refuse it instead, with status 8, so a script that must start its run should pass `--ignore-memory`, which no longer needs `--machine`.
-- **`cornercase flow run --when-free`** starts the run if it fits and nothing else waits for room, and otherwise queues it for this computer and prints `queued ID`. `cornercase queue add --when free --machine 'this computer'` waits for this computer only.
-- **The queue's form says where a waiting entry starts.** An entry that waits for one computer now shows `starts on this computer when it has room, in turn`, or your machine's name, instead of `starts on the machine with room, in turn`.
-- Plain agents, empty workspaces, routines and entries with a time start as before, and so does everything when this computer's memory cannot be read.
-- **For programs**: `when_free` in `flow-run` (answered `{"queued", "reason"}` when the run was queued), `warning` in its answer, `workspace_name` and `this computer` in the queue's `add` and `edit`, and the feature `flow-when-free` in `cornercase contract`.
+- **Personas go with your flows to your machines.** `flow sync` (and **sync** / **sync all** in Settings → Flows) now sends the personas a flow follows along with it, so the flow no longer lands on the machine unable to run. A persona the machine lacks is imported there first; one it already has with the same text is left alone; and one it has under the same id with a different text is **never replaced**: the result names it, and the flow follows the machine's copy until you replace it there with `persona import --replace`.
+- `flow run --machine` does the same for the flow it starts there: the personas that flow follows and the machine lacks are sent first, and the command says what it sent or kept.
+- A machine on a cornercase without personas still gets your flows, as before, and the result says the personas were not sent.
+- `cornercase flow sync` prints what became of the personas under each machine, and exits with status 1 when a persona could not be sent, since a flow that follows it would be refused there.
+- **Search the persona catalogue.** On the Personas page's import, type to filter the list by name, description, id or division; Esc clears the filter. Checking a division while filtered checks only the personas shown.
+- **Division icons and colours.** The catalogue shows each division in the colour its `divisions.json` gives, and, when the window draws Nerd Font icons, with its icon (agency-agents' divisions all have one).
+- **For programs**: the `flow-sync` answer and a relayed `flow-run` answer carry `personas` (`sent`, `same`, `differ`, `failed`, `error`) when a flow follows some, and `persona import --catalogue --json` gives each division its `color`.
 
 ## 0.14.21
 
