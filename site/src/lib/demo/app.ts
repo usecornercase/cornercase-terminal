@@ -3734,7 +3734,7 @@ export class App {
       return [
         { id: 'here', section: '', label: '  ▭ this computer', value: c.computerName, note: `the demo, in your browser · ${memoryShown(HERE_MEMORY.available)} free of ${memoryShown(HERE_MEMORY.total)}` },
         { id: 'addMachine', section: '', label: '+ add machine', value: '', note: 'another computer you reach with ssh' },
-        { id: 'defaultMemory', section: 'Free memory', label: 'a start needs', value: c.defaultMemory, note: 'what auto and the queue count on, unless a flow says' },
+        { id: 'defaultMemory', section: 'Free memory', label: 'a start needs', value: c.defaultMemory, note: 'what auto, the queue and flows here count on, unless a flow says' },
       ];
     }
     if (page === PAGE.remote) {

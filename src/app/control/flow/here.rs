@@ -4,6 +4,8 @@ use std::time::Instant;
 use ratatui::layout::Rect;
 use serde_json::{Value, json};
 
+use crate::accounts;
+use crate::agents::Known;
 use crate::app::App;
 use crate::app::control::{Handled, malformed, none};
 use crate::app::flow_runs::{Starting, Tight};
@@ -31,6 +33,13 @@ fn warning(short: &Short) -> String {
     format!("{sentence}; it starts anyway: --when-free waits for room, --ignore-memory skips this check")
 }
 
+fn queued_accounts(starting: &Starting) -> BTreeMap<String, String> {
+    let flow = &starting.flow;
+    let team = |kind: &Known| std::iter::once(&flow.orchestrator).chain(&flow.roles).any(|r| r.agent == kind.name());
+    let own_login = accounts::supported().filter(team).map(|kind| (kind.name().to_string(), String::new()));
+    own_login.chain(starting.accounts.chosen()).collect()
+}
+
 impl App {
     pub(in crate::app::control) fn run_here(
         &mut self,
@@ -39,8 +48,10 @@ impl App {
         starting: Starting,
         (area, now): (Rect, Instant),
     ) -> Handled {
-        let (tight, short) = (starting.tight, self.short_here(&starting.flow, now));
+        let (tight, here) = (starting.tight, self.here_candidate(now));
+        let short = here.short(self.memory_of(&starting.flow));
         if tight == Tight::Queue
+            && here.memory.is_some()
             && let Some(reason) = self.waits_here(short.as_ref())
         {
             let id = self.queue_run(project, starting, area)?;
@@ -79,7 +90,7 @@ impl App {
             zone: self.window_zone(),
             when: Some("free".into()),
             machine: Some(HERE.into()),
-            accounts: self.queued_accounts(&starting),
+            accounts: queued_accounts(&starting),
             flow: Some(starting.flow.name),
             project: Some(project),
             prompt: Some(starting.task),
@@ -92,13 +103,5 @@ impl App {
         let answer = self.add_queue_request(None, None, None, &add)?;
         let id = answer.as_ref().and_then(|answer| answer.get("id")).and_then(Value::as_u64);
         id.ok_or_else(|| "the run could not be queued".into())
-    }
-
-    fn queued_accounts(&self, starting: &Starting) -> BTreeMap<String, String> {
-        let flow = &starting.flow;
-        let team = |kind: &str| std::iter::once(&flow.orchestrator).chain(&flow.roles).any(|role| role.agent == kind);
-        let selected = self.config.selected_accounts().keys().filter(|kind| team(kind));
-        let own_login: BTreeMap<String, String> = selected.map(|kind| (kind.clone(), String::new())).collect();
-        own_login.into_iter().chain(starting.accounts.chosen()).collect()
     }
 }

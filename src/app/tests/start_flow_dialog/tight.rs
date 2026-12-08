@@ -96,6 +96,43 @@ mod the_line {
     }
 }
 
+mod the_diagram {
+    use super::*;
+
+    const FITS: Rect = Rect { x: 0, y: 0, width: 50, height: 30 };
+    const TOO_NARROW: Rect = Rect { width: 44, ..FITS };
+
+    fn over_the_list() -> Setup {
+        let mut s = opened(true);
+        button(&mut s.app, FITS, dialog::DIAGRAM);
+        cramp(&mut s.app);
+        s.app.refresh(Instant::now());
+        assert_eq!(line(&s.app), Some(LINE));
+        s
+    }
+
+    #[test]
+    fn keeps_its_way_back_to_the_list_when_the_room_goes() {
+        let mut s = over_the_list();
+        assert!(view(&s.app, FITS).diagram);
+
+        button(&mut s.app, FITS, dialog::FORM);
+
+        assert!(!view(&s.app, FITS).diagram);
+    }
+
+    #[test]
+    fn gives_way_to_the_list_when_its_way_back_does_not_fit() {
+        let mut s = over_the_list();
+        let shown = view(&s.app, TOO_NARROW);
+        assert_eq!((shown.diagram, shown.buttons.as_slice()), (false, [WHEN_FREE, ANYWAY].as_slice()));
+
+        click_flow_in(&mut s.app, TOO_NARROW, "Cross review", 0);
+
+        assert_eq!(selected(&s.app), "Cross review");
+    }
+}
+
 mod start_anyway {
     use super::*;
 

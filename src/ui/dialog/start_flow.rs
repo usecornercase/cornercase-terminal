@@ -126,12 +126,12 @@ pub(crate) fn start_workspace(area: Rect, shape: Shape) -> Rect {
     start_rows(area, shape)[5]
 }
 
-pub(crate) fn start_buttons_row(area: Rect, shape: Shape) -> Rect {
-    start_rows(area, shape)[9]
+pub(crate) fn start_width(area: Rect) -> u16 {
+    form_inner(flows_area(area)).width
 }
 
 pub(crate) fn start_buttons(area: Rect, shape: Shape, labels: &[&str]) -> Vec<Rect> {
-    issue_buttons_in(start_buttons_row(area, shape), labels)
+    issue_buttons_in(start_rows(area, shape)[9], labels)
 }
 
 fn account_row(area: Rect, shape: Shape, n: usize) -> Rect {

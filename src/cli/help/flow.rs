@@ -94,7 +94,8 @@ passes --ignore-memory, which skips the check. With --when-free the run is queue
 only, and so it is when other work already waits for room: it prints `queued ID`, the entry `queue list`
 shows, and why on stderr. With room, and nothing waiting, it starts at once. It needs a server that knows
 the `flow-when-free` feature and takes no --machine (that is `queue add --when free --machine`), --focus,
---close-when-merged or --folded, which the queue does not keep. Memory that cannot be read is not checked.
+--close-when-merged or --folded, which the queue does not keep. Memory that cannot be read is not checked:
+the run starts at once, with --when-free too.
 
 Examples:
   cornercase flow run Quick --prompt 'Fix the login form'

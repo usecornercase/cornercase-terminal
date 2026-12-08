@@ -6,7 +6,7 @@ use rstest::rstest;
 use super::*;
 use crate::agents::Known;
 use crate::flows::builtin;
-use crate::flows::dialog::DIAGRAM;
+use crate::flows::dialog::{DIAGRAM, FORM};
 
 const ROOM: Room = Room { width: 30, height: 4, wide: true, buttons: 110 };
 
@@ -688,9 +688,27 @@ mod without_room {
         assert_eq!(tight().buttons(room), buttons);
     }
 
+    #[rstest]
+    #[case::every_one_just_fits(58, &[EDIT, FORM, CANCEL, WHEN_FREE, ANYWAY], true)]
+    #[case::no_room_for_edit(57, &[FORM, CANCEL, WHEN_FREE, ANYWAY], true)]
+    #[case::no_room_for_cancel(50, &[FORM, WHEN_FREE, ANYWAY], true)]
+    #[case::the_way_back_just_fits(42, &[FORM, WHEN_FREE, ANYWAY], true)]
+    #[case::no_room_for_the_way_back(41, &[WHEN_FREE, ANYWAY], false)]
+    fn the_diagram_shows_only_with_its_way_back(#[case] width: usize, #[case] buttons: &[&str], #[case] shown: bool) {
+        let mut s = tight();
+        s.diagram = true;
+
+        assert_eq!(s.buttons(narrow(width)), buttons);
+        assert_eq!(s.diagram_on_top(narrow(width)), shown);
+    }
+
     #[test]
     fn a_narrow_row_with_room_keeps_every_button() {
-        assert_eq!(start().buttons(narrow(10)), [EDIT, DIAGRAM, CANCEL, START]);
+        let mut s = start();
+        assert_eq!(s.buttons(narrow(10)), [EDIT, DIAGRAM, CANCEL, START]);
+        s.diagram = true;
+        assert_eq!(s.buttons(narrow(10)), [EDIT, FORM, CANCEL, START]);
+        assert!(s.diagram_on_top(narrow(10)));
     }
 
     #[test]

@@ -126,6 +126,7 @@ pub(crate) struct Choices {
 pub(crate) struct Form {
     pub(crate) id: Option<u64>,
     pub(crate) label: Option<String>,
+    pub(crate) machine: Option<String>,
     pub(crate) prompt: Editor,
     pub(crate) when: Combo,
     pub(crate) clock: Editor,
@@ -157,6 +158,7 @@ impl Form {
         Self {
             id: None,
             label: None,
+            machine: None,
             prompt: Editor::default(),
             when: When::In.combo(),
             clock: Editor::new("09:00"),

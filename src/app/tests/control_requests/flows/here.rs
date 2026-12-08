@@ -142,6 +142,45 @@ fn memory_that_cannot_be_read_neither_warns_nor_queues() {
     assert_eq!((answer.get("queued"), team.app.runs.all().len()), (None, 2));
 }
 
+fn wait_on(team: &mut Team, machine: &str) -> u64 {
+    let add = QueueAdd {
+        zone: "UTC".into(),
+        when: Some("free".into()),
+        machine: Some(machine.into()),
+        flow: Some("Pair".into()),
+        prompt: Some("Fix the logout".into()),
+        project: Some(team.app.projects[0].id),
+        ..QueueAdd::default()
+    };
+    let answer = team.app.add_queue_request(None, None, None, &add).expect("queued").expect("an answer");
+    answer["id"].as_u64().expect("an id")
+}
+
+#[rstest]
+#[case::any_machine("auto", "starts on the machine with room, in turn")]
+#[case::this_computer("this computer", "starts on this computer when it has room, in turn")]
+fn the_queue_form_says_where_a_waiting_entry_starts(#[case] machine: &str, #[case] hint: &str) {
+    let mut team = cramped();
+    let id = wait_on(&mut team, machine);
+
+    team.app.new_queue_form(Some(id));
+
+    let screen = render(&mut team.app, AREA).backend().to_string();
+    assert!(screen.contains(hint), "{screen}");
+}
+
+#[test]
+fn memory_that_cannot_be_read_never_puts_a_run_behind_the_line() {
+    let mut team = cramped();
+    wait_on(&mut team, "auto");
+    team.app.machines.memory.read = || Err(std::io::Error::other("no reading"));
+
+    let answer = given(&mut team, waiting());
+
+    assert_eq!((answer.get("queued"), team.app.runs.all().len()), (None, 1));
+    assert_eq!(team.app.panels.queued.queue().waiting().len(), 1);
+}
+
 mod waiting_for_room {
     use super::*;
 
@@ -250,12 +289,20 @@ mod waiting_for_room {
     }
 
     #[rstest]
-    #[case::the_selected_one(None, "work")]
-    #[case::a_chosen_one(Some("home"), "home")]
-    #[case::its_own_login(Some(""), "")]
-    fn keeps_the_accounts_of_when_it_was_asked(#[case] chosen: Option<&str>, #[case] kept: &str) {
+    #[case::the_selected_one(Some("work"), None, "work")]
+    #[case::a_chosen_one(Some("work"), Some("home"), "home")]
+    #[case::its_own_login(Some("work"), Some(""), "")]
+    #[case::its_own_login_by_default(None, None, "")]
+    #[case::its_own_login_chosen_and_by_default(None, Some(""), "")]
+    fn keeps_the_accounts_of_when_it_was_asked(
+        #[case] selected: Option<&str>,
+        #[case] chosen: Option<&str>,
+        #[case] kept: &str,
+    ) {
         let mut team = cramped();
         with_accounts(&mut team);
+        team.app.config.active_accounts =
+            selected.map(|name| ("claude".to_string(), name.to_string())).into_iter().collect();
         let accounts = chosen.map(|name| ("claude".to_string(), name.to_string())).into_iter().collect();
 
         let entry = queued(&mut team, wire::FlowRun { accounts, ..waiting() });

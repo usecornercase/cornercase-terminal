@@ -55,7 +55,7 @@ impl App {
 
     pub(super) fn start_text(&mut self, area: Rect) -> Option<(FieldArea, &mut Editor)> {
         let start = self.start_flow()?;
-        let text = ui::start_prompt(area, shape(start));
+        let text = ui::start_prompt(area, shape(start, area));
         let top = start.prompt.scroll();
         Some((FieldArea { text, width: usize::from(text.width), top, scrolls: true }, &mut start.prompt))
     }
@@ -96,11 +96,12 @@ impl App {
             start.scroll_accounts(delta, COMBO_ROWS);
             return;
         }
-        let preview = ui::start_preview(area, shape(start)).map(ui::preview_body).filter(|body| body.contains(pos));
+        let preview =
+            ui::start_preview(area, shape(start, area)).map(ui::preview_body).filter(|body| body.contains(pos));
         if let (Some(body), Some(saved)) = (preview, start.selected()) {
             let most = ui::flow::max_scroll(&plan(&saved.flow), body);
             start.scroll_preview(delta, most);
-        } else if ui::start_prompt(area, shape(start)).contains(pos) {
+        } else if ui::start_prompt(area, shape(start, area)).contains(pos) {
             let room = room(start, area);
             start.scroll_prompt(delta, room);
         } else {
@@ -200,21 +201,21 @@ impl App {
     }
 }
 
-fn shape(start: &Start) -> ui::StartShape {
-    ui::StartShape::new(start.flows.len(), start.warnings().len(), start.selected().is_some(), start.diagram)
+fn frame(area: Rect) -> Room {
+    Room { wide: ui::flows_wide(area), buttons: usize::from(ui::start_width(area)), ..Room::default() }
+}
+
+fn shape(start: &Start, area: Rect) -> ui::StartShape {
+    let diagram = start.diagram_on_top(frame(area));
+    ui::StartShape::new(start.flows.len(), start.warnings().len(), start.selected().is_some(), diagram)
         .with_accounts(start.shown_accounts().len())
         .with_workspace(start.issue.is_some())
         .with_run_on(start.run_on.is_some())
 }
 
 fn room(start: &Start, area: Rect) -> Room {
-    let prompt = ui::start_prompt(area, shape(start));
-    Room {
-        width: usize::from(prompt.width),
-        height: usize::from(prompt.height),
-        wide: ui::flows_wide(area),
-        buttons: usize::from(ui::start_buttons_row(area, shape(start)).width),
-    }
+    let prompt = ui::start_prompt(area, shape(start, area));
+    Room { width: usize::from(prompt.width), height: usize::from(prompt.height), ..frame(area) }
 }
 
 pub(super) fn start_flow_view(start: &Start, area: Rect) -> ui::Overlay {
@@ -240,7 +241,7 @@ pub(super) fn start_flow_view(start: &Start, area: Rect) -> ui::Overlay {
         buttons: start.buttons(room),
         preview: start.selected().map(|saved| saved.flow.clone()),
         personas: start.personas.clone(),
-        diagram: start.diagram,
+        diagram: start.diagram_on_top(room),
         accounts: shown
             .iter()
             .map(|i| ui::StartAccount {

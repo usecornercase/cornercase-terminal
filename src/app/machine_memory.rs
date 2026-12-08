@@ -52,7 +52,7 @@ impl App {
         flow.memory_needed().unwrap_or_else(|| self.config.default_memory())
     }
 
-    fn here_candidate(&self, now: Instant) -> Candidate {
+    pub(super) fn here_candidate(&self, now: Instant) -> Candidate {
         Candidate::here((self.machines.memory.read)().ok(), self.own_taken(now))
     }
 

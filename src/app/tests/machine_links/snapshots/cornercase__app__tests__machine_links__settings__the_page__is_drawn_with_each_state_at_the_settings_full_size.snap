@@ -17,7 +17,7 @@ expression: every_state().shown(WIDE)
 "  │   + add machine             another computer you reach with ssh                                                                          │  "
 "  │                                                                                                                                          │  "
 "  │ Free memory                                                                                                                              │  "
-"  │   a start needs             4GB  what auto and the queue count on, unless a flow says                                                    │  "
+"  │   a start needs             4GB  what auto, the queue and flows here count on, unless a flow says                                        │  "
 "  │                                                                                                                                          │  "
 "  │                                                                                                                                          │  "
 "  │                                                                                                                                          │  "
