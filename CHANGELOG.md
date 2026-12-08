@@ -2,6 +2,10 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.21
+
+- **A Claude Code session with a name no longer reads as showing a dialog.** Claude Code writes a session's name into the top line of its input box (`──────────── Mando ─`), and cornercase did not recognise that box: for as long as the session kept its name, `cornercase status` said `dialog open` (`dialog: true` in the JSON) with nothing but the input box on screen, and `cornercase send` refused the pane unless `--force`. The box is now recognised with a name in its top line, so `status`, `send`, a text held while you type, `paste-file --undo` and the feedback survey's check work in a named session as in any other.
+
 ## 0.14.20
 
 - **An account in use is no longer removed.** Settings › Accounts, `cornercase account remove` and the `account-remove` request now refuse an account that an open pane, a workspace's closed agents, a queued agent, a bot, a profile, the recap or the default uses, and name them (``the claude account `work` is in use, so nothing was removed: panes 3 (shop › main) and 7 (shop › fix-login) use it; it is the default``), with the command that frees each one for that agent. In Settings › Accounts the message is shorter and red, and the cursor stays on the account. Before, agents running on the account kept writing while its folder was deleted: the removal failed halfway and left the account without its memory, settings, plugins and history, still listed and marked `(in use)`. A profile or the default that names an account is no longer cleared silently by its removal: change it first. A queued start meant for another machine does not hold this computer's account of the same name.

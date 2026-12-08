@@ -113,8 +113,18 @@ fn rule(line: &str) -> bool {
     line.chars().count() >= RULE_MIN && line.chars().all(|c| c == RULE)
 }
 
+fn named_rule(line: &str) -> bool {
+    let line = line.trim();
+    let after = line.trim_start_matches(RULE);
+    let label = after.trim_end_matches(RULE);
+    let name = label.strip_prefix(' ').and_then(|rest| rest.strip_suffix(' '));
+    line.chars().take_while(|c| *c == RULE).count() >= RULE_MIN
+        && label.len() < after.len()
+        && name.is_some_and(|name| name.chars().any(|c| !c.is_whitespace()))
+}
+
 fn box_rule(lines: &[&str]) -> Option<usize> {
-    lines.windows(2).rposition(|pair| rule(pair[0]) && pair[1].starts_with(INPUT_MARK))
+    lines.windows(2).rposition(|pair| (rule(pair[0]) || named_rule(pair[0])) && pair[1].starts_with(INPUT_MARK))
 }
 
 fn survey_options(line: &str) -> bool {
