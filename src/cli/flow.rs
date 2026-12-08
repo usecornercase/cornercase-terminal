@@ -9,6 +9,7 @@ use super::args::{
 };
 use super::{note, print_json, print_out, quietly, read_limited, read_prompt, stream_json, workspace};
 use crate::client::{self, answer, ask, confirm};
+use crate::control::persona::PersonasSent;
 use crate::control::{
     self, CloseWhenMergedSet, Exported, FlowBacklog, FlowDefaultSet, FlowInfo, FlowMessage, FlowOrdered, FlowRemoved,
     FlowRuns, FlowSaved, FlowSpec, Flows, Imported, RoleInfo, RunEdge, RunFiles, RunInfo, RunState, contract,
@@ -123,16 +124,18 @@ fn flow_run(run: args::FlowRunArgs) -> Result<()> {
     }
     super::warn(&value);
     let run: RunInfo = answer(value)?;
-    if let Some(text) = &run.note {
-        note(&format!("{text}\n"));
-    }
-    if let Some(text) = folder_note(&run) {
+    run_notes_of(&run, on_machine, bounded);
+    print_out(&started(&run))
+}
+
+fn run_notes_of(run: &RunInfo, on_machine: bool, bounded: bool) {
+    let personas = run.personas.iter().flat_map(PersonasSent::parts);
+    for text in run.note.iter().cloned().chain(folder_note(run)).chain(personas) {
         note(&format!("{text}\n"));
     }
     if run.close_when_merged {
-        note(&format!("{}\n", closing_note(&run, on_machine, bounded)));
+        note(&format!("{}\n", closing_note(run, on_machine, bounded)));
     }
-    print_out(&started(&run))
 }
 
 fn flow_export(export: args::FlowExportArgs) -> Result<()> {

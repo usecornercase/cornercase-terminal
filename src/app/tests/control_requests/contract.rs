@@ -294,6 +294,12 @@ mod opting_in {
     #[case::not_freeing_builds_when_merged(
         r#"{"contract":1,"command":"flow-close-when-merged","args":{"workspace":9999,"off":false,"free_builds":false}}"#
     )]
+    #[case::no_item_for_a_plugin(
+        r#"{"contract":1,"command":"plugin-run","args":{"plugin":"a","action":"b","revision":1,"item":null}}"#
+    )]
+    #[case::no_flow_it_was_synced_from(
+        r#"{"contract":1,"command":"flow-import","args":{"text":"x","place":"yours","check":true,"synced_from":null}}"#
+    )]
     #[case::an_issue_list_without_a_search_a_page_or_every_project(
         r#"{"contract":1,"command":"issue-list","args":{"project":9999,"query":null,"after":null,"all_projects":false}}"#
     )]
