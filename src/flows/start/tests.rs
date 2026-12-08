@@ -652,7 +652,7 @@ mod personas {
 
 mod without_room {
     use super::*;
-    use crate::flows::start::{ANYWAY, WHEN_FREE};
+    use crate::flows::start::{ANYWAY, QUEUE, WHEN_FREE};
 
     const LINE: &str = "needs 6 GB, 2.1 GB free here";
 
@@ -683,7 +683,9 @@ mod without_room {
     #[case::no_room_for_edit(narrow(60), &[DIAGRAM, CANCEL, WHEN_FREE, ANYWAY])]
     #[case::no_room_for_the_diagram(narrow(53), &[CANCEL, WHEN_FREE, ANYWAY])]
     #[case::no_room_for_cancel(narrow(43), &[WHEN_FREE, ANYWAY])]
-    #[case::the_two_choices_always_stay(narrow(10), &[WHEN_FREE, ANYWAY])]
+    #[case::the_two_choices_just_fit(narrow(35), &[WHEN_FREE, ANYWAY])]
+    #[case::no_room_for_the_long_label(narrow(34), &[QUEUE, ANYWAY])]
+    #[case::the_two_choices_always_stay(narrow(10), &[QUEUE, ANYWAY])]
     fn the_two_choices_take_the_place_of_start(#[case] room: Room, #[case] buttons: &[&str]) {
         assert_eq!(tight().buttons(room), buttons);
     }
@@ -723,6 +725,7 @@ mod without_room {
     #[rstest]
     #[case::anyway(ANYWAY, false)]
     #[case::when_there_is_room(WHEN_FREE, true)]
+    #[case::queue(QUEUE, true)]
     fn each_choice_says_when_it_starts(#[case] label: &str, #[case] expected: bool) {
         let mut s = tight();
         type_text(&mut s, "Fix it");

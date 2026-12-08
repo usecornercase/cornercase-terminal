@@ -3,6 +3,7 @@ use crate::flows::dialog::{CANCEL, DIAGRAM, EDIT, FORM};
 
 pub(crate) const ANYWAY: &str = "start anyway";
 pub(crate) const WHEN_FREE: &str = "when there is room";
+pub(crate) const QUEUE: &str = "queue";
 const ENTER_STARTS: &str = "enter starts the flow";
 const ENTER_ANYWAY: &str = "enter starts it anyway";
 const DROPPED: [&str; 3] = [EDIT, DIAGRAM, CANCEL];
@@ -26,6 +27,9 @@ impl Start {
                 break;
             }
             buttons.retain(|label| *label != dropped);
+        }
+        if row_width(&buttons) > room.buttons {
+            return vec![QUEUE, ANYWAY];
         }
         buttons
     }

@@ -1,7 +1,7 @@
 use super::accounts::with_accounts;
 use super::running::with_claude;
 use super::*;
-use crate::flows::start::{ANYWAY, WHEN_FREE};
+use crate::flows::start::{ANYWAY, QUEUE, WHEN_FREE};
 use crate::os::memory::Memory;
 use crate::queue::{State, Task};
 use crate::text::GB;
@@ -197,6 +197,46 @@ mod start_anyway {
         );
 
         assert_eq!(line(&s.app), Some(LINE));
+    }
+}
+
+mod a_window_too_narrow_for_both_labels {
+    use super::*;
+
+    const NARROW: Rect = Rect { x: 0, y: 0, width: 36, height: 30 };
+
+    fn asked() -> (Setup, [TempDir; 2]) {
+        let mut s = cramped();
+        let dirs = with_claude(&mut s);
+        type_in(&mut s.app, "Fix the login form", NARROW);
+        (s, dirs)
+    }
+
+    fn click_first_cell(app: &mut App, choice: usize) {
+        let view = view(app, NARROW);
+        let buttons = ui::start_buttons(NARROW, view.shape(), &view.buttons);
+        click_in(app, buttons[buttons.len() - 2 + choice].as_position(), NARROW);
+    }
+
+    #[test]
+    fn starts_the_run_from_the_first_cell_of_start_anyway() {
+        let (mut s, _dirs) = asked();
+
+        click_first_cell(&mut s.app, 1);
+
+        assert_eq!(s.app.panels.queued.queue().entries, []);
+        assert!(start(&s.app).waiting);
+    }
+
+    #[test]
+    fn queues_the_run_from_the_short_label() {
+        let (mut s, _dirs) = asked();
+        assert_eq!(view(&s.app, NARROW).buttons, [QUEUE, ANYWAY]);
+
+        click_first_cell(&mut s.app, 0);
+
+        assert!(s.app.overlay.is_none());
+        assert_eq!(queued(&s.app).machine.as_deref(), Some("this computer"));
     }
 }
 

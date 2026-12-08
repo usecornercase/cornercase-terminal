@@ -15,7 +15,7 @@ mod run_on;
 mod tight;
 
 pub(crate) use run_on::There;
-pub(crate) use tight::{ANYWAY, WHEN_FREE};
+pub(crate) use tight::{ANYWAY, QUEUE, WHEN_FREE};
 
 pub(crate) const START: &str = "start";
 const ACCOUNT_HINT: &str = "only this run: the default stays · enter opens the list";
@@ -315,7 +315,7 @@ impl Start {
                 .map_or(Action::None, |saved| Action::Edit(saved.origin.clone(), saved.flow.name.clone())),
             CANCEL => Action::Close,
             START | ANYWAY => self.start(),
-            WHEN_FREE => self.start_as(true),
+            WHEN_FREE | QUEUE => self.start_as(true),
             DIAGRAM | FORM => {
                 self.diagram = !self.diagram;
                 Action::None
