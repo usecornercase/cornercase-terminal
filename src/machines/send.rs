@@ -66,6 +66,7 @@ impl Send {
     pub(crate) fn hearing(&self) -> fn(&str) -> Result<Value, Refusal> {
         match self {
             Self::FlowList(_) => run_on::heard_flows,
+            Self::FlowRun(_) => act::heard_run,
             _ => act::heard,
         }
     }

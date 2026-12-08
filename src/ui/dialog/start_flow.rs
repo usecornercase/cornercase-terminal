@@ -13,7 +13,7 @@ use super::run_on::RunOnRow;
 use super::{INPUT_PROMPT, Note, draw_input, form_inner, pick_background};
 use crate::editor::Editor;
 use crate::flows::Flow;
-use crate::flows::start::{Focus, Item, START};
+use crate::flows::start::{ANYWAY, Focus, Item, START};
 use crate::list::Combo;
 use crate::text::truncate_right;
 use crate::ui::View;
@@ -126,8 +126,12 @@ pub(crate) fn start_workspace(area: Rect, shape: Shape) -> Rect {
     start_rows(area, shape)[5]
 }
 
+pub(crate) fn start_buttons_row(area: Rect, shape: Shape) -> Rect {
+    start_rows(area, shape)[9]
+}
+
 pub(crate) fn start_buttons(area: Rect, shape: Shape, labels: &[&str]) -> Vec<Rect> {
-    issue_buttons_in(start_rows(area, shape)[9], labels)
+    issue_buttons_in(start_buttons_row(area, shape), labels)
 }
 
 fn account_row(area: Rect, shape: Shape, n: usize) -> Rect {
@@ -363,7 +367,8 @@ pub(in crate::ui) fn draw_start_flow(f: &mut Frame, view: &View, start: &StartFl
     cursor = draw_start_names(f, view, start, [branch, workspace]).or(cursor);
     draw_warnings(f, &start.warnings, warning_rows);
     draw_hint(f, view, start.note.as_ref(), &start.hint, note);
-    draw_buttons(f, view, &start_buttons(area, shape, &start.buttons), &start.buttons, START);
+    let submit = if start.buttons.contains(&ANYWAY) { ANYWAY } else { START };
+    draw_buttons(f, view, &start_buttons(area, shape, &start.buttons), &start.buttons, submit);
     if draw_start_accounts(f, view, start, area) {
         cursor = None;
     }

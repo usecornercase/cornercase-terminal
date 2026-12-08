@@ -79,6 +79,8 @@ mod usage;
 mod views;
 mod worktrees;
 
+const MEMORY_ENV: &str = "CORNERCASE_MEMORY";
+const ROOMY: &str = "64GB,48GB";
 const ROWS: u16 = 24;
 const COLS: u16 = 100;
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -177,6 +179,7 @@ impl Session {
     fn command_of(&self, bin: &std::path::Path) -> std::process::Command {
         let mut cmd = std::process::Command::new(bin);
         cmd.env(SOCKET_ENV, self.socket())
+            .env(MEMORY_ENV, ROOMY)
             .env_remove(NESTED_ENV)
             .env_remove(PANE_ENV)
             .env_remove(REMOTE_ENV)
@@ -475,6 +478,7 @@ impl Harness {
         cmd.env(SOCKET_ENV, session.socket());
         cmd.env(CLAUDE_DIR_ENV, session.claude_dir());
         cmd.env("SSH_CONNECTION", "e2e");
+        cmd.env(MEMORY_ENV, ROOMY);
         cmd.env_remove(NESTED_ENV);
         cmd.env_remove(PANE_ENV);
         cmd.env_remove(REMOTE_ENV);

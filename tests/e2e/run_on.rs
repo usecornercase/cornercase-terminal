@@ -6,7 +6,6 @@ use super::*;
 
 const URL: &str = "https://github.com/acme/shop.git";
 const ANOTHER_RUN: &str = "1-1";
-const MEMORY_ENV: &str = "CORNERCASE_MEMORY";
 const VIEW: &str = r#"{"number":7,"title":"Fix the login","state":"OPEN","labels":[],"assignees":[],"author":{"login":"ana"},"updatedAt":"","url":"https://github.com/acme/shop/issues/7","body":"It breaks","comments":[]}"#;
 
 struct OnVps {

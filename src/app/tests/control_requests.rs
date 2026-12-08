@@ -669,6 +669,7 @@ mod events;
 #[cfg(unix)]
 mod files;
 mod flow_in_a_view;
+mod flow_room;
 mod flow_sharing;
 mod flow_sync;
 #[cfg(unix)]

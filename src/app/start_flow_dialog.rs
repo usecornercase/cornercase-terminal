@@ -19,6 +19,9 @@ use crate::project::Hierarchy;
 use crate::ui::{self, StartHit};
 
 mod run_on;
+mod tight;
+
+use run_on::Run;
 
 impl App {
     pub(super) fn start_flow_in(&self, project: u64) -> Option<Start> {
@@ -40,6 +43,7 @@ impl App {
         self.screen.nav = None;
         let back = self.overlay.take().filter(|o| matches!(o, Overlay::Issues(_))).map(Box::new);
         self.overlay = Some(Overlay::StartFlow { start: Box::new(start), back });
+        self.follow_start_tight();
     }
 
     fn start_flow(&mut self) -> Option<&mut Start> {
@@ -67,6 +71,7 @@ impl App {
         let room = room(start, area);
         let action = start.key(key, room);
         self.start_flow_act(action, area);
+        self.follow_start_tight();
     }
 
     pub(super) fn start_flow_paste(&mut self, text: &str, area: Rect) {
@@ -77,27 +82,35 @@ impl App {
     }
 
     pub(super) fn start_flow_mouse(&mut self, ev: MouseEvent, pos: Position, area: Rect) {
+        match wheel(ev.kind) {
+            Some(delta) => self.start_flow_wheel(delta, pos, area),
+            None if ev.kind == MouseEventKind::Down(MouseButton::Left) => self.start_flow_click(pos, area),
+            None => return,
+        }
+        self.follow_start_tight();
+    }
+
+    fn start_flow_wheel(&mut self, delta: isize, pos: Position, area: Rect) {
+        let Some(start) = self.start_flow() else { return };
+        if start.accounts_open() {
+            start.scroll_accounts(delta, COMBO_ROWS);
+            return;
+        }
+        let preview = ui::start_preview(area, shape(start)).map(ui::preview_body).filter(|body| body.contains(pos));
+        if let (Some(body), Some(saved)) = (preview, start.selected()) {
+            let most = ui::flow::max_scroll(&plan(&saved.flow), body);
+            start.scroll_preview(delta, most);
+        } else if ui::start_prompt(area, shape(start)).contains(pos) {
+            let room = room(start, area);
+            start.scroll_prompt(delta, room);
+        } else {
+            start.scroll_list(delta.signum());
+        }
+    }
+
+    fn start_flow_click(&mut self, pos: Position, area: Rect) {
         let Some(start) = self.start_flow() else { return };
         let room = room(start, area);
-        if let Some(delta) = wheel(ev.kind) {
-            if start.accounts_open() {
-                start.scroll_accounts(delta, COMBO_ROWS);
-                return;
-            }
-            let preview = ui::start_preview(area, shape(start)).map(ui::preview_body).filter(|body| body.contains(pos));
-            if let (Some(body), Some(saved)) = (preview, start.selected()) {
-                let most = ui::flow::max_scroll(&plan(&saved.flow), body);
-                start.scroll_preview(delta, most);
-            } else if ui::start_prompt(area, shape(start)).contains(pos) {
-                start.scroll_prompt(delta, room);
-            } else {
-                start.scroll_list(delta.signum());
-            }
-            return;
-        }
-        if ev.kind != MouseEventKind::Down(MouseButton::Left) {
-            return;
-        }
         let ui::Overlay::StartFlow(view) = start_flow_view(start, area) else { return };
         let hit = match ui::start_hit(area, &view, pos) {
             Some(StartHit::Row(i)) => Hit::Row(i),
@@ -130,6 +143,7 @@ impl App {
             Some(why) => start.failed(why),
             None => self.overlay = None,
         }
+        self.follow_start_tight();
         true
     }
 
@@ -148,27 +162,40 @@ impl App {
                 let project = self.start_flow().map(|start| start.project);
                 self.open_flows(project, Some((&origin, &name)));
             }
-            Action::Start { flow, task, branch, workspace, accounts }
-                if self.start_flow().is_some_and(|start| start.machine().is_some()) =>
-            {
-                self.start_flow_there(run_on::Run { name: flow.name, task, branch, workspace, accounts });
+            Action::Start { flow, task, branch, workspace, accounts, later } => {
+                self.start_flow_run(Run { flow, task, branch, workspace, accounts }, later, area);
             }
-            Action::Start { flow, task, branch, workspace, accounts } => {
-                let Some(project) = self.start_flow().map(|start| start.project) else { return };
-                let accounts = self.requested_accounts(None, &accounts).map_err(String::from);
-                let started = accounts.and_then(|accounts| {
-                    let mut starting = Starting::new(*flow, task, branch.clone(), accounts);
-                    starting.name = workspace;
-                    self.start_run(project, starting, area)
-                });
-                let opened = started.is_ok() && self.run_open_on(project, &branch);
-                match (started, self.start_flow()) {
-                    (Ok(()), _) if opened => self.overlay = None,
-                    (Ok(()), Some(start)) => start.waiting = true,
-                    (Err(why), Some(start)) => start.notice = Some(why),
-                    (_, None) => {}
-                }
-            }
+        }
+    }
+
+    fn start_flow_run(&mut self, run: Run, later: bool, area: Rect) {
+        let Some(start) = self.start_flow() else { return };
+        let project = start.project;
+        if start.machine().is_some() {
+            self.start_flow_there(run);
+        } else if later {
+            self.start_flow_later(project, run, area);
+        } else if !self.start_flow_lost_room() {
+            self.start_flow_now(project, run, area);
+        }
+    }
+
+    fn starting_of(&self, run: Run) -> Result<Starting, String> {
+        let accounts = self.requested_accounts(None, &run.accounts)?;
+        let mut starting = Starting::new(*run.flow, run.task, run.branch, accounts);
+        starting.name = run.workspace;
+        Ok(starting)
+    }
+
+    fn start_flow_now(&mut self, project: u64, run: Run, area: Rect) {
+        let branch = run.branch.clone();
+        let started = self.starting_of(run).and_then(|starting| self.start_run(project, starting, area));
+        let opened = started.is_ok() && self.run_open_on(project, &branch);
+        match (started, self.start_flow()) {
+            (Ok(()), _) if opened => self.overlay = None,
+            (Ok(()), Some(start)) => start.waiting = true,
+            (Err(why), Some(start)) => start.notice = Some(why),
+            (_, None) => {}
         }
     }
 }
@@ -182,7 +209,12 @@ fn shape(start: &Start) -> ui::StartShape {
 
 fn room(start: &Start, area: Rect) -> Room {
     let prompt = ui::start_prompt(area, shape(start));
-    Room { width: usize::from(prompt.width), height: usize::from(prompt.height), wide: ui::flows_wide(area) }
+    Room {
+        width: usize::from(prompt.width),
+        height: usize::from(prompt.height),
+        wide: ui::flows_wide(area),
+        buttons: usize::from(ui::start_buttons_row(area, shape(start)).width),
+    }
 }
 
 pub(super) fn start_flow_view(start: &Start, area: Rect) -> ui::Overlay {

@@ -104,6 +104,16 @@ pub(crate) fn heard(text: &str) -> Result<Value, Refusal> {
     heard_with(text, cleaned)
 }
 
+pub(crate) fn heard_run(text: &str) -> Result<Value, Refusal> {
+    heard_with(text, |value| {
+        let mut value = cleaned(value);
+        if let Some(answer) = value.as_object_mut() {
+            answer.remove(WARNING);
+        }
+        value
+    })
+}
+
 pub(crate) fn heard_with(text: &str, clean: fn(Value) -> Value) -> Result<Value, Refusal> {
     match serde_json::from_str::<Structured>(text) {
         Ok(Structured::Ok(value)) => Ok(clean(value)),

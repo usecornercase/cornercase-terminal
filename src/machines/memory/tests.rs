@@ -309,3 +309,63 @@ fn a_reading_is_known_only_with_a_total(#[case] sent: serde_json::Value, #[case]
 
     assert_eq!(info.memory(), memory);
 }
+
+mod running_short {
+    use super::*;
+
+    fn holding(available: u64, reserved: u64) -> Candidate {
+        let memory = Memory { total: 16 * GB, available };
+        Candidate::here(Some(memory), Taken { reserved, growing: 0 })
+    }
+
+    #[test]
+    fn says_what_is_needed_free_and_reserved() {
+        let short = holding(12 * GB, 12 * GB).short(6 * GB);
+
+        assert_eq!(short, Some(Short { needs: 6 * GB, free: 4 * GB, reserved: 12 * GB, total: 16 * GB }));
+    }
+
+    #[test]
+    fn never_reserves_more_than_there_is() {
+        let short = holding(12 * GB, 40 * GB).short(6 * GB).expect("no room");
+
+        assert_eq!((short.free, short.reserved), (0, 16 * GB));
+    }
+
+    #[rstest]
+    #[case::with_room(holding(8 * GB, 0))]
+    #[case::with_exactly_enough(holding(6 * GB, 0))]
+    #[case::with_its_memory_unknown(Candidate::here(None, Taken { reserved: 32 * GB, growing: 32 * GB }))]
+    #[case::with_an_old_reading(there("torre", GB, 61))]
+    fn is_never_said_of_a_computer(#[case] candidate: Candidate) {
+        assert_eq!(candidate.short(6 * GB), None);
+    }
+
+    #[rstest]
+    #[case::with_runs(8 * GB, "this computer has 2 GB free and the flow needs 6 GB (8 GB of its 16 GB reserved by unfinished runs)")]
+    #[case::without_runs(0, "this computer has 2 GB free and the flow needs 6 GB")]
+    fn is_a_sentence_about_the_computer(#[case] reserved: u64, #[case] said: &str) {
+        let short = holding(2 * GB, reserved).short(6 * GB).expect("no room");
+
+        assert_eq!(short.sentence(HERE), said);
+    }
+
+    #[rstest]
+    #[case::without_runs((0, 0), "needs 6 GB, 2.1 GB free here")]
+    #[case::with_one((4 * GB, 1), "needs 6 GB, 2.1 GB free here (4 GB reserved by 1 run)")]
+    #[case::with_two((8 * GB, 2), "needs 6 GB, 2.1 GB free here (8 GB reserved by 2 runs)")]
+    fn is_a_line_in_the_dialog(#[case] runs: (u64, usize), #[case] line: &str) {
+        let short = holding(2 * GB + GB / 10, 0).short(6 * GB).expect("no room");
+
+        assert_eq!(short.here(runs), line);
+    }
+
+    #[rstest]
+    #[case::as_it_is_shown("this computer", true)]
+    #[case::in_any_case(" This Computer ", true)]
+    #[case::a_machine("vps", false)]
+    #[case::auto("auto", false)]
+    fn knows_this_computer_by_its_name(#[case] machine: &str, #[case] here: bool) {
+        assert_eq!(is_here(machine), here);
+    }
+}

@@ -76,6 +76,9 @@ fn flow_run_features(run: &args::FlowRunArgs) -> Result<bool> {
     if run.free_builds {
         client::use_flow_free_builds()?;
     }
+    if run.when_free {
+        client::use_flow_when_free()?;
+    }
     machine_room(run)?;
     Ok(run.close_when_merged && client::offers_flow_run_merged())
 }
@@ -116,23 +119,36 @@ fn flow_run(run: args::FlowRunArgs) -> Result<()> {
         fresh: super::fresh(&run.fresh)?,
         folded: super::folded(run.folded)?,
         ignore_memory: run.ignore_memory,
+        when_free: run.when_free,
     };
     let value = ask("flow run", control::Command::FlowRun(request))?;
     if run.create.print.json {
         return print_json(&value);
     }
+    if let Some((id, reason)) = queued(&value) {
+        note(&format!("{reason}\n"));
+        return print_out(&format!("queued {id}\n"));
+    }
     super::warn(&value);
-    let run: RunInfo = answer(value)?;
+    print_run(&answer(value)?, on_machine, bounded)
+}
+
+fn queued(value: &serde_json::Value) -> Option<(u64, &str)> {
+    let reason = value.get("reason").and_then(serde_json::Value::as_str).unwrap_or_default();
+    Some((value.get("queued")?.as_u64()?, reason))
+}
+
+fn print_run(run: &RunInfo, on_machine: bool, bounded: bool) -> Result<()> {
     if let Some(text) = &run.note {
         note(&format!("{text}\n"));
     }
-    if let Some(text) = folder_note(&run) {
+    if let Some(text) = folder_note(run) {
         note(&format!("{text}\n"));
     }
     if run.close_when_merged {
-        note(&format!("{}\n", closing_note(&run, on_machine, bounded)));
+        note(&format!("{}\n", closing_note(run, on_machine, bounded)));
     }
-    print_out(&started(&run))
+    print_out(&started(run))
 }
 
 fn flow_export(export: args::FlowExportArgs) -> Result<()> {

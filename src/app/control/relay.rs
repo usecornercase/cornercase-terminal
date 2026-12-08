@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use serde_json::Value;
 
-use super::{Asked, Handled, Pending, Stage, malformed};
+use super::{Asked, Handled, Pending, Stage, malformed, warned};
 use crate::app::App;
 use crate::app::machine_links::RemoteItem;
 use crate::app::machine_links::relay::{Sent, Then};
@@ -61,14 +61,7 @@ impl App {
             Stage::Relay(relaying) => self.relayed_reply(relaying, result),
             _ => result,
         };
-        let reply = match (warning, reply) {
-            (Some(warning), Ok(Value::Object(mut answer))) => {
-                answer.entry("warning").or_insert(Value::String(warning));
-                Ok(Value::Object(answer))
-            }
-            (_, reply) => reply,
-        };
-        self.refuse_or_answer(pending.client, reply);
+        self.refuse_or_answer(pending.client, warned(warning, reply));
     }
 
     fn relayed_reply(&mut self, relaying: Relaying, result: Result<Value, Refusal>) -> Result<Value, Refusal> {

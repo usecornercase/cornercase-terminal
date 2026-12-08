@@ -243,6 +243,10 @@ pub(crate) fn use_flow_free_builds() -> Result<()> {
     require("flow-free-builds", "cannot free a flow's builds once its pull request merges")
 }
 
+pub(crate) fn use_flow_when_free() -> Result<()> {
+    require("flow-when-free", "cannot queue a flow until this computer has room")
+}
+
 pub(crate) fn use_fresh_branches() -> Result<()> {
     require("fresh-branches", "cannot make a new branch from the up-to-date default branch")
 }

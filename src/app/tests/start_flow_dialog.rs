@@ -91,6 +91,8 @@ fn selected(app: &App) -> String {
     start(app).selected().map(|saved| saved.flow.name.clone()).unwrap_or_default()
 }
 
+mod tight;
+
 mod entries {
     use super::*;
 
@@ -283,7 +285,7 @@ mod preview {
 mod running {
     use super::*;
 
-    fn with_claude(s: &mut Setup) -> [TempDir; 2] {
+    pub(super) fn with_claude(s: &mut Setup) -> [TempDir; 2] {
         let (worktrees, bin) = (TempDir::new(), TempDir::new());
         let fake = bin.path().join("claude");
         crate::test_util::write_executable(&fake, "#!/bin/sh\nexec sleep 60\n");
@@ -430,7 +432,7 @@ mod accounts {
     use super::*;
     use crate::accounts;
 
-    fn with_accounts(s: &mut Setup) {
+    pub(super) fn with_accounts(s: &mut Setup) {
         let dir = s.config.path().join("accounts");
         for name in ["home", "work"] {
             accounts::add(&dir, Known::Claude, name, None).expect("the account");

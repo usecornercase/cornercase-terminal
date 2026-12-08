@@ -2,7 +2,7 @@ use std::os::unix::fs::PermissionsExt;
 
 use super::*;
 use crate::agents::AgentState;
-use crate::app::flow_runs::{Made, Starting};
+use crate::app::flow_runs::{Made, Starting, Tight};
 use crate::control::RunInfo;
 use crate::flows::{Back, Flow, ORCHESTRATOR, Role, Stage, store};
 use crate::paths;
@@ -626,6 +626,7 @@ fn a_run_never_opens_in_a_workspace_or_project_that_is_going(
         folded: false,
         summary: false,
         bot: None,
+        tight: Tight::Warn,
     };
 
     let refused = team.app.open_run(workspace_at(&team.app, 0, 0), starting, AREA, false).expect_err("refused");
@@ -738,6 +739,7 @@ mod accounts;
 mod close_when_merged;
 mod feed;
 mod flow_account;
+mod here;
 mod manage;
 mod memory;
 mod own_worktrees;

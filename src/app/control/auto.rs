@@ -156,7 +156,7 @@ impl App {
     pub(in crate::app) fn flow_needs(&self, project: u64, name: &str) -> Result<u64, String> {
         let p = self.projects.project_index(project).ok_or_else(|| none("project", project).message)?;
         let (flow, _) = pick(&self.flow_listing(Some(&self.projects[p].path)), name)?;
-        Ok(flow.memory_needed().unwrap_or_else(|| self.config.default_memory()))
+        Ok(self.memory_of(&flow))
     }
 
     fn auto_go(&mut self, asked: Asked, wanted: Wanted, project: u64) -> Handled {

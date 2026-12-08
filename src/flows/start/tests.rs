@@ -1,13 +1,14 @@
 use std::path::PathBuf;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use rstest::rstest;
 
 use super::*;
 use crate::agents::Known;
 use crate::flows::builtin;
 use crate::flows::dialog::DIAGRAM;
 
-const ROOM: Room = Room { width: 30, height: 4, wide: true };
+const ROOM: Room = Room { width: 30, height: 4, wide: true, buttons: 110 };
 
 fn listing() -> Listing {
     let mut builtins = builtin::flows(&[Known::Claude, Known::Codex], Some(Known::Claude));
@@ -269,7 +270,10 @@ mod starting {
     fn start_hands_over_the_flow_the_prompt_and_the_branch() {
         let mut s = ready();
         s.select(2);
-        let Action::Start { flow, task, branch, workspace, accounts } = s.press(START) else { panic!("not started") };
+        let Action::Start { flow, task, branch, workspace, accounts, later } = s.press(START) else {
+            panic!("not started")
+        };
+        assert!(!later);
         assert_eq!((flow.name.as_str(), task.as_str(), branch.as_str()), ("Quick", "Add dark mode", "add-dark-mode"));
         assert_eq!(workspace, None, "only a flow from an issue names its workspace");
         assert!(accounts.is_empty(), "without accounts the run takes the accounts in use");
@@ -643,5 +647,79 @@ mod personas {
         let labels = vec![("reviewer".to_string(), "👁️ Code Reviewer".to_string())];
         let s = Start::new(7, "web-shop".into(), true, following("reviewer")).with_personas(labels);
         assert!(!line_of_mine(&s).1);
+    }
+}
+
+mod without_room {
+    use super::*;
+    use crate::flows::start::{ANYWAY, WHEN_FREE};
+
+    const LINE: &str = "needs 6 GB, 2.1 GB free here";
+
+    fn tight() -> Start {
+        let mut s = start();
+        s.tight = Some(LINE.into());
+        s
+    }
+
+    fn narrow(buttons: usize) -> Room {
+        Room { wide: false, buttons, ..ROOM }
+    }
+
+    #[test]
+    fn the_line_comes_before_the_other_warnings() {
+        let mut s = tight();
+        s.repo = false;
+
+        let warnings = s.warnings();
+
+        assert_eq!(warnings[0], LINE);
+        assert!(warnings[1].contains("is not the root of a git repository"), "{warnings:?}");
+    }
+
+    #[rstest]
+    #[case::wide(ROOM, &[EDIT, CANCEL, WHEN_FREE, ANYWAY])]
+    #[case::every_one_just_fits(narrow(61), &[EDIT, DIAGRAM, CANCEL, WHEN_FREE, ANYWAY])]
+    #[case::no_room_for_edit(narrow(60), &[DIAGRAM, CANCEL, WHEN_FREE, ANYWAY])]
+    #[case::no_room_for_the_diagram(narrow(53), &[CANCEL, WHEN_FREE, ANYWAY])]
+    #[case::no_room_for_cancel(narrow(43), &[WHEN_FREE, ANYWAY])]
+    #[case::the_two_choices_always_stay(narrow(10), &[WHEN_FREE, ANYWAY])]
+    fn the_two_choices_take_the_place_of_start(#[case] room: Room, #[case] buttons: &[&str]) {
+        assert_eq!(tight().buttons(room), buttons);
+    }
+
+    #[test]
+    fn a_narrow_row_with_room_keeps_every_button() {
+        assert_eq!(start().buttons(narrow(10)), [EDIT, DIAGRAM, CANCEL, START]);
+    }
+
+    #[test]
+    fn enter_says_it_starts_anyway() {
+        let mut s = tight();
+        s.focus = Focus::Branch;
+        assert_eq!(s.hint(), "the run's worktree and branch · enter starts it anyway");
+        s.tight = None;
+        assert_eq!(s.hint(), "the run's worktree and branch · enter starts the flow");
+    }
+
+    #[rstest]
+    #[case::anyway(ANYWAY, false)]
+    #[case::when_there_is_room(WHEN_FREE, true)]
+    fn each_choice_says_when_it_starts(#[case] label: &str, #[case] expected: bool) {
+        let mut s = tight();
+        type_text(&mut s, "Fix it");
+
+        let Action::Start { later, branch, .. } = s.press(label) else { panic!("not started") };
+
+        assert_eq!((later, branch.as_str()), (expected, "fix-it"));
+    }
+
+    #[test]
+    fn waiting_for_room_needs_a_prompt_too() {
+        let mut s = tight();
+
+        assert_eq!(s.press(WHEN_FREE), Action::None);
+
+        assert_eq!(s.notice.as_deref(), Some("say what the team should do in the prompt"));
     }
 }

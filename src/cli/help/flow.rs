@@ -87,6 +87,15 @@ feature. With --machine, --boot BOOT is the `boot` of that machine's entry in `s
 --project was read in: when that machine's server restarted since, nothing is sent there and the exit
 status is 4, and so it is when it restarted after its last report. It needs the `machine-boot` feature.
 
+Without --machine the run starts on this computer, which is checked the same way. When it has less room
+than the flow needs the run starts anyway, the exit status is 0 and a warning on stderr says what it needs
+and what is free; a later release may refuse it instead, with exit status 8, so a script that must start it
+passes --ignore-memory, which skips the check. With --when-free the run is queued instead, on this computer
+only, and so it is when other work already waits for room: it prints `queued ID`, the entry `queue list`
+shows, and why on stderr. With room, and nothing waiting, it starts at once. It needs a server that knows
+the `flow-when-free` feature and takes no --machine (that is `queue add --when free --machine`), --focus,
+--close-when-merged or --folded, which the queue does not keep. Memory that cannot be read is not checked.
+
 Examples:
   cornercase flow run Quick --prompt 'Fix the login form'
   cornercase flow run 'Bug, test first' --prompt-file bug.md --worktree fix-crash --json
@@ -94,7 +103,8 @@ Examples:
   cornercase flow run Quick --issue '#482' --project 2 --machine vps
   cornercase flow run 'Full issue' --issue '#482' --close-when-merged
   cornercase flow run 'Full issue' --issue '#482' --close-when-merged --free-builds
-  cornercase flow run 'Full issue' --issue '#482' --folded";
+  cornercase flow run 'Full issue' --issue '#482' --folded
+  cornercase flow run 'Full issue' --issue '#482' --when-free";
 pub(in crate::cli) const FLOW_EXPORT_HELP: &str =
     "It prints the flow as TOML, the file a flow is kept in, so a teammate can read its prompts, variables
 and arguments before importing it. A name is looked up as `flow run` does. Variables a flow sets are

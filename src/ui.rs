@@ -140,7 +140,8 @@ pub(crate) use dialog::share_settings::{
     ShareHit, ShareSettings, share_settings_hit, share_settings_list, share_settings_text,
 };
 pub(crate) use dialog::start_flow::{
-    AccountField as StartAccount, Shape as StartShape, StartFlow, StartHit, start_hit, start_preview, start_prompt,
+    AccountField as StartAccount, Shape as StartShape, StartFlow, StartHit, start_buttons_row, start_hit,
+    start_preview, start_prompt,
 };
 #[cfg(test)]
 #[cfg(unix)]

@@ -263,6 +263,7 @@ impl App {
             self.clients.events.snapshots.mark_changed();
         }
         self.refresh_machines_page();
+        self.follow_start_tight();
         self.follow_stream();
         self.drop_late_typed(now);
         self.drop_late_awaited(now);
