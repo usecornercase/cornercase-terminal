@@ -12,8 +12,6 @@ const OPT_IN: [&str; 2] = ["contract", "boot"];
 
 const NULLABLE: [&str; 5] = ["contract", "boot", "view", "bot", "bot_run"];
 
-const ON_A_MACHINE: [&str; 6] = ["start", "start-with", "new-workspace", "flow-run", "stats", "usage"];
-
 pub(super) struct Parsed {
     pub(super) structured: bool,
     pub(super) request: Result<Request, Refusal>,
@@ -36,58 +34,11 @@ pub(super) fn parse(text: &str, unavailable: &[(&str, &str)]) -> Parsed {
 }
 
 fn without_null_opt_in(value: &Value) -> Value {
-    let command = control::command_name(value).unwrap_or_default();
     let mut value = value.clone();
     if let Value::Object(map) = &mut value {
         map.retain(|key, inner| !(inner.is_null() && NULLABLE.contains(&key.as_str())));
-        if let Some(Value::Object(args)) = map.get_mut("args") {
-            args.retain(|key, inner| !left_out(command, key, inner));
-        }
     }
     value
-}
-
-fn left_out(command: &str, key: &str, value: &Value) -> bool {
-    if value == &Value::Bool(false) {
-        return unset_flag(command, key);
-    }
-    match key {
-        "machine" => value.is_null() && ON_A_MACHINE.contains(&command),
-        "files" => command == "clone" && value.as_array().is_some_and(Vec::is_empty),
-        "into" => value.is_null() && command == "open",
-        "fresh" => value.is_null() && matches!(command, "start" | "start-with" | "new-workspace" | "flow-run"),
-        "bot" => value.is_null() && matches!(command, "view" | "view-set"),
-        "after_paste" => command == "send" && value.as_array().is_some_and(Vec::is_empty),
-        "undo" => value.is_null() && command == "paste-file",
-        "query" | "after" => value.is_null() && command == "issue-list",
-        "tabs" | "stops" => value.is_null() && command == "close-agent",
-        "item" | "section" => value.is_null() && matches!(command, "collapse" | "expand"),
-        "machine_boot" => {
-            value.is_null()
-                && matches!(command, "start" | "start-with" | "new-workspace" | "flow-run" | "focus-machine")
-        }
-        "direction" => {
-            value.is_null() && matches!(command, "tunnel-open" | "tunnel-close" | "tunnel-forget" | "tunnel-hold")
-        }
-        _ => false,
-    }
-}
-
-fn unset_flag(command: &str, key: &str) -> bool {
-    match key {
-        "placed" => matches!(command, "start" | "start-with"),
-        "folded" => matches!(command, "start" | "start-with" | "flow-run"),
-        "cached" => command == "stats",
-        "no_claim" => matches!(command, "view" | "view-set"),
-        "seen" => command == "mark",
-        "all_projects" => command == "issue-list",
-        "keep" => command == "close-agent",
-        "new_certificate" => command == "config-pair",
-        "close_when_merged" | "ignore_memory" => command == "flow-run",
-        "free_builds" => matches!(command, "flow-run" | "flow-close-when-merged"),
-        "now" => command == "flow-account",
-        _ => false,
-    }
 }
 
 pub(super) fn read(value: Value, structured: bool, unavailable: &[(&str, &str)]) -> Result<Request, Refusal> {
