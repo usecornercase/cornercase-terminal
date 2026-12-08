@@ -2,9 +2,15 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
-## 0.14.23
+## 0.14.22
 
-- **For programs**: a structured request (one with `contract` or `boot`) that writes out an optional field as `false` or `null`, such as `flow-run`'s `close_when_merged` or `free_builds`, a plugin action's `item` or a `flow-import`'s `synced_from`, is no longer refused with `unknown-field`: every field a request knows is accepted, whatever its value, the same as leaving it out. A key the request does not know is still refused, with its path.
+- **Personas go with your flows to your machines.** `flow sync` (and **sync** / **sync all** in Settings → Flows) now sends the personas a flow follows along with it, so the flow no longer lands on the machine unable to run. A persona the machine lacks is imported there first; one it already has with the same text is left alone; and one it has under the same id with a different text is **never replaced**: the result names it, and the flow follows the machine's copy until you replace it there with `persona import --replace`.
+- `flow run --machine` does the same for the flow it starts there: the personas that flow follows and the machine lacks are sent first, and the command says what it sent or kept.
+- A machine on a cornercase without personas still gets your flows, as before, and the result says the personas were not sent.
+- `cornercase flow sync` prints what became of the personas under each machine, and exits with status 1 when a persona could not be sent, since a flow that follows it would be refused there.
+- **Search the persona catalogue.** On the Personas page's import, type to filter the list by name, description, id or division; Esc clears the filter. Checking a division while filtered checks only the personas shown.
+- **Division icons and colours.** The catalogue shows each division in the colour its `divisions.json` gives, and, when the window draws Nerd Font icons, with its icon (agency-agents' divisions all have one).
+- **For programs**: the `flow-sync` answer and a relayed `flow-run` answer carry `personas` (`sent`, `same`, `differ`, `failed`, `error`) when a flow follows some, and `persona import --catalogue --json` gives each division its `color`.
 
 ## 0.14.21
 
