@@ -397,6 +397,14 @@ impl Role {
         chosen(self.persona.as_ref())
     }
 
+    pub(crate) fn persona_flag(&self, config: &Config) -> Option<&'static str> {
+        let kind = Known::of(&self.agent)?;
+        let flag = self.persona().and(kind.system_prompt_file())?;
+        let named = |arg: &String| arg.strip_prefix(flag).is_some_and(|rest| rest.is_empty() || rest.starts_with('='));
+        let shared = agents::args(config, kind.name());
+        (!self.args.iter().chain(&shared).any(named)).then_some(flag)
+    }
+
     pub(crate) fn summary(&self) -> String {
         let agent = if self.agent.trim().is_empty() { "no agent" } else { self.agent.trim() };
         std::iter::once(agent)
@@ -460,6 +468,7 @@ fn parts(config: &Config, role: &Role, dir: Option<&Path>) -> Option<(Known, Vec
     }
     let mut args = agents::with_effort(name, agents::with_model(name, args, picked), effort);
     args.extend(own);
+    args.extend(native_persona(config, role, dir).into_iter().flatten());
     if let (Some(flag), Some(dir)) = (kind.add_dir(), dir.and_then(Path::to_str)) {
         args.push(flag.to_string());
         args.push(dir.to_string());
@@ -471,6 +480,11 @@ fn parts(config: &Config, role: &Role, dir: Option<&Path>) -> Option<(Known, Vec
     }
     words.push(agents::command(config, name));
     Some((kind, words, args))
+}
+
+fn native_persona(config: &Config, role: &Role, dir: Option<&Path>) -> Option<[String; 2]> {
+    let (flag, id, dir) = (role.persona_flag(config)?, role.persona()?, dir?);
+    Some([flag.to_string(), folder::persona(dir, id).display().to_string()])
 }
 
 fn chosen(value: Option<&String>) -> Option<&str> {
