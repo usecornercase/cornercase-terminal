@@ -451,7 +451,7 @@ fn notice_row(config: &Config, row: &Row) -> (String, String, String, bool) {
         Row::PressureNotice => (
             "pressure notice",
             switch(config.pressure_notice),
-            "a notice when memory or CPU is critical, naming the heaviest pane if any",
+            "when memory or CPU is critical; names the heaviest pane if any",
         ),
         _ => ("sound for subagents", switch(config.sound_subagents), "agents started by another agent or by a flow"),
     };
