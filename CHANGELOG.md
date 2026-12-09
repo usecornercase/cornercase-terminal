@@ -2,6 +2,15 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.26
+
+- **cornercase says when your computer struggles for memory or CPU.** Not how much is used, but whether work is waiting for it: while it lasts, a button joins the `More ▴` row, `memory high` in yellow or `cpu critical` in red, and a click opens Processes sorted by what is short, the heaviest pane first. In the icon bar it is a warning sign above the machine and Help.
+- A short spike draws nothing: memory shows after 20 seconds, the CPU after a minute, and both go a minute after the pressure ends. Busy cores alone are not pressure; only work that waits is.
+- **When a level turns critical, cornercase names the pane behind it**, once per episode, in a toast and a desktop notification: `memory is critical on this computer: web-shop › fix-login › claude uses 5.2 GB`. Settings › **pressure notice** turns that notice off; the button stays.
+- It reads what each system offers: pressure stall information on Linux, the kernel's memory pressure and paging on macOS, and available memory, the commit limit and the processor queue on Windows.
+- **Your machines say theirs too**: a linked machine's row in Settings › Machines and in `cornercase machines` adds ` · memory high` while it struggles, from the same reading as its free memory.
+- **For programs**: `here.pressure` and each machine's `pressure` in `machines` (`normal`, `high`, `critical` or `unknown` for `memory` and `cpu`), a `pressure` notice on `events --notices` with `resource` and `level` and, when it turns critical, the heaviest pane, and the feature `pressure` in `cornercase contract`.
+
 ## 0.14.25
 
 - **Starting a flow says when this computer has no room for it.** cornercase already checked the memory of your other machines before a flow started there; now it checks this computer too. When there is less room than the flow needs, the Start a flow dialog says so in red (`needs 6 GB, 2.1 GB free here (8 GB reserved by 2 runs)`) and offers two buttons in place of **start**: **when there is room** puts the run in the queue, with its prompt, branch, workspace name and accounts, and it starts here once there is room; **start anyway** starts it now. What a flow needs is its `memory`, or **a start needs** in Settings › Machines (4 GB unless you change it).
