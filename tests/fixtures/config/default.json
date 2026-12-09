@@ -71,6 +71,7 @@
   "sound_waiting": "",
   "sound_done": "",
   "sound_subagents": false,
+  "pressure_notice": true,
   "check_updates": true,
   "star_prompt": true,
   "tour": true,
