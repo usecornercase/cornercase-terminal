@@ -21,6 +21,10 @@ const KIND: &str = "pressure";
 
 type Change = (Resource, Level, Level);
 
+fn critical(resource: Resource) -> String {
+    pressure::sentence(resource, Level::High, Level::Critical)
+}
+
 pub(super) struct PressureState {
     pub(super) read: Reader,
     probe: Probe,
@@ -92,6 +96,9 @@ impl App {
 
     fn pressure_changed(&mut self, resource: Resource, from: Level, to: Level) {
         log::info!("pressure", "level", resource = resource.name(), from = from.name(), to = to.name());
+        if from == Level::Critical && self.machines.pressure.episode(resource).supersede() {
+            self.publish_pressure(resource, Level::Critical, &critical(resource), Vec::new());
+        }
         if self.machines.pressure.episode(resource).tell(to) {
             self.find_heaviest(resource);
         } else if pressure::told(from, to) {
@@ -115,8 +122,9 @@ impl App {
             log::debug!("pressure", "heaviest too late", resource = resource.name());
             return;
         }
+        self.machines.pressure.episode(resource).deliver();
         let heaviest = result.ok().and_then(|sample| self.heaviest(resource, &sample));
-        let critical = pressure::sentence(resource, Level::High, Level::Critical);
+        let critical = critical(resource);
         let (text, panes) = match heaviest {
             Some((pane, amount)) => (format!("{critical}: {} uses {amount}", self.process_place(pane)), vec![pane]),
             None => (critical, Vec::new()),

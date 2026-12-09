@@ -253,7 +253,14 @@ mod episode {
 
     fn tells(levels: &[Level]) -> usize {
         let mut episode = Episode::default();
-        levels.iter().filter(|level| episode.tell(**level)).count()
+        let told = |level: &&Level| {
+            let tells = episode.tell(**level);
+            if tells {
+                episode.deliver();
+            }
+            tells
+        };
+        levels.iter().filter(told).count()
     }
 
     #[rstest]
@@ -264,6 +271,27 @@ mod episode {
     #[case::high_tells_nothing(&[Level::High, Level::High], 0)]
     fn tell(#[case] levels: &[Level], #[case] count: usize) {
         assert_eq!(tells(levels), count);
+    }
+
+    #[test]
+    fn a_notice_superseded_before_it_was_delivered_is_told_again() {
+        let mut episode = Episode::default();
+        assert!(episode.tell(Level::Critical));
+
+        assert!(episode.supersede());
+        assert!(!episode.tell(Level::High));
+        assert!(episode.tell(Level::Critical));
+    }
+
+    #[test]
+    fn a_delivered_notice_is_not_superseded_nor_told_again() {
+        let mut episode = Episode::default();
+        assert!(episode.tell(Level::Critical));
+        episode.deliver();
+
+        assert!(!episode.supersede());
+        assert!(!episode.tell(Level::High));
+        assert!(!episode.tell(Level::Critical));
     }
 }
 

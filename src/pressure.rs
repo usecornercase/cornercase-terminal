@@ -261,7 +261,8 @@ impl Gauge {
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Episode {
-    told: bool,
+    pending: bool,
+    delivered: bool,
     number: u64,
 }
 
@@ -272,17 +273,27 @@ impl Episode {
 
     pub(crate) fn tell(&mut self, shown: Level) -> bool {
         match shown {
-            Level::Critical if !self.told => {
-                self.told = true;
+            Level::Critical if !self.pending && !self.delivered => {
+                self.pending = true;
                 self.number = self.number.wrapping_add(1);
                 true
             }
             Level::Normal | Level::Unknown => {
-                self.told = false;
+                self.pending = false;
+                self.delivered = false;
                 false
             }
             _ => false,
         }
+    }
+
+    pub(crate) fn deliver(&mut self) {
+        self.pending = false;
+        self.delivered = true;
+    }
+
+    pub(crate) fn supersede(&mut self) -> bool {
+        std::mem::take(&mut self.pending)
     }
 }
 

@@ -237,16 +237,44 @@ mod a_critical_level {
     }
 
     #[test]
-    fn whose_heaviest_pane_answers_after_the_level_changed_is_not_told() {
+    fn whose_heaviest_pane_answers_after_the_level_changed_is_told_first_without_it() {
         let mut watched = Watched::empty();
         watched.for_seconds(25, memory_critical).for_seconds(5, unread);
         watched.heaviest_answered();
 
         assert!(watched.app.messages.toast.is_none());
         assert_eq!(watched.app.outbox.take_notifications(), Vec::new());
-        let told = watched.told();
-        assert_eq!(told.len(), 1, "{told:?}");
-        assert_eq!(told[0].3, Some(Level::Unknown));
+        let levels: Vec<_> = watched.told().into_iter().map(|(text, panes, _, level)| (text, panes, level)).collect();
+        assert_eq!(
+            levels,
+            vec![
+                (CRITICAL.to_string(), Vec::new(), Some(Level::Critical)),
+                ("memory can no longer be read on this computer".to_string(), Vec::new(), Some(Level::Unknown)),
+            ]
+        );
+    }
+
+    #[test]
+    fn whose_notice_was_superseded_tells_it_when_critical_comes_back() {
+        let mut watched = Watched::empty();
+        watched.for_seconds(25, memory_critical).for_seconds(65, memory_high);
+        watched.heaviest_answered();
+        assert_eq!(watched.app.pressure_shown(), Some((Resource::Memory, Level::High)));
+        assert!(watched.app.messages.toast.is_none());
+        let levels: Vec<_> = watched.told().into_iter().map(|told| told.3).collect();
+        assert_eq!(levels, [Some(Level::Critical), Some(Level::High)]);
+
+        watched.for_seconds(25, memory_critical);
+        watched.heaviest_answered();
+
+        let toast = watched.app.messages.toast.take().expect("a toast");
+        assert_eq!(toast.message, CRITICAL);
+        assert_eq!(watched.app.outbox.take_notifications().len(), 1);
+        assert_eq!(watched.told().len(), 1);
+
+        watched.for_seconds(65, memory_high).for_seconds(25, memory_critical);
+        assert!(watched.app.messages.toast.is_none());
+        assert_eq!(watched.app.outbox.take_notifications(), Vec::new());
     }
 }
 
