@@ -69,6 +69,7 @@ impl Default for Probe {
     }
 }
 
+#[cfg(not(target_os = "linux"))]
 fn cores() -> f64 {
     std::thread::available_parallelism().map_or(1.0, |cores| f64::from(u32::try_from(cores.get()).unwrap_or(u32::MAX)))
 }
@@ -111,6 +112,17 @@ fn cpu_ticks(stat: &str) -> Option<(u64, u64)> {
     let ticks: Vec<u64> = line.split_whitespace().take(8).map(str::parse).collect::<Result<_, _>>().ok()?;
     let idle = ticks.get(3)?.saturating_add(ticks.get(4).copied().unwrap_or(0));
     Some((idle, ticks.iter().fold(0_u64, |sum, tick| sum.saturating_add(*tick))))
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn online_cpus(stat: &str) -> Option<f64> {
+    let count = stat
+        .lines()
+        .filter(|line| {
+            line.strip_prefix("cpu").and_then(|rest| rest.chars().next()).is_some_and(|c| c.is_ascii_digit())
+        })
+        .count();
+    (count > 0).then(|| f64::from(u32::try_from(count).unwrap_or(u32::MAX)))
 }
 
 #[cfg(any(target_os = "linux", test))]
@@ -171,7 +183,7 @@ mod imp {
     use std::time::Instant;
 
     use super::{
-        CpuSignal, MemorySignal, Room, busy_of_ticks, cores, cpu_ticks, load1, psi, queue, rate, vmstat_field,
+        CpuSignal, MemorySignal, Room, busy_of_ticks, cpu_ticks, load1, online_cpus, psi, queue, rate, vmstat_field,
         waiting_of_load,
     };
     use crate::os::memory::meminfo;
@@ -213,10 +225,11 @@ mod imp {
             if let Some((some10, _)) = file("/proc/pressure/cpu").as_deref().and_then(psi) {
                 return Some(CpuSignal::Stall { some10 });
             }
-            let ticks = cpu_ticks(&file("/proc/stat")?)?;
+            let stat = file("/proc/stat")?;
+            let ticks = cpu_ticks(&stat)?;
             let before = self.ticks.replace(ticks)?;
             let load = load1(&file("/proc/loadavg")?)?;
-            queue(busy_of_ticks(before, ticks), waiting_of_load(load, cores()))
+            queue(busy_of_ticks(before, ticks), waiting_of_load(load, online_cpus(&stat)?))
         }
     }
 }

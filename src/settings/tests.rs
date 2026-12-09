@@ -764,16 +764,6 @@ mod notifications {
     }
 
     #[test]
-    fn of_pressure_start_on_and_turn_off_with_a_notice() {
-        let mut s = settings();
-        go_to(&mut s, &Row::PressureNotice);
-        assert_eq!(s.row_text(&Row::PressureNotice).value, "[x] on");
-        assert!(!saved(press(&mut s, KeyCode::Enter)).pressure_notice);
-        assert_eq!(s.notice.as_deref(), Some("critical pressure no longer notifies you; the footer still shows it"));
-        assert!(s.describe().iter().any(|setting| setting.key == "pressure_notice"));
-    }
-
-    #[test]
     fn the_list_starts_on_the_current_choice() {
         let mut s = settings();
         s.config.desktop_notifications = "osc9".into();

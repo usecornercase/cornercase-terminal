@@ -76,8 +76,8 @@ pub(crate) use bots::{BotEntry, BotsView, bot_menu, bot_rows, marks_width};
 pub(crate) use chrome::ChangesButton;
 pub use chrome::MORE_LABEL;
 pub(crate) use chrome::{
-    help_button, machine_button, more_button, plugin_buttons, pressure_button, pressure_label, queue_button,
-    recap_button, worktrees_button,
+    help_button, machine_button, more_button, plugin_buttons, pressure_button, queue_button, recap_button,
+    worktrees_button,
 };
 pub(crate) use dialog::context::{ContextView, Fill, Row, Section, Slice, context_notes};
 pub(crate) use dialog::flows::{

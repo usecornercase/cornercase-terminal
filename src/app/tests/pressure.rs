@@ -96,8 +96,7 @@ impl Watched {
     }
 
     fn button(&self) -> Rect {
-        let label = self.app.pressure_shown().map(|(resource, level)| ui::pressure_label(resource, level));
-        ui::pressure_button(app_areas(&self.app).more, 0, label.as_deref())
+        ui::pressure_button(app_areas(&self.app).more, self.app.pressure_shown()).0
     }
 }
 

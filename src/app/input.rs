@@ -471,11 +471,11 @@ impl App {
         let machine =
             self.machine_label().map(|label| ui::machine_button(areas.machine, &label, self.machine_tunnels()).0);
         let waiting = self.panels.queued.queue().waiting().len();
-        let pressure = self.pressure_shown().map(|(resource, level)| ui::pressure_label(resource, level));
+        let pressure = self.pressure_shown();
         [
             (ui::help_button(areas.more), ui::ActivityItem::Help),
-            (ui::queue_button(areas.more, waiting), ui::ActivityItem::Queue),
-            (ui::pressure_button(areas.more, waiting, pressure.as_deref()), ui::ActivityItem::Pressure),
+            (ui::queue_button(areas.more, waiting, pressure), ui::ActivityItem::Queue),
+            (ui::pressure_button(areas.more, pressure).0, ui::ActivityItem::Pressure),
             (ui::more_button(areas.more), ui::ActivityItem::More),
             (ui::recap_button(areas.worktrees), ui::ActivityItem::Recap),
             (machine.unwrap_or_default(), ui::ActivityItem::Machine),

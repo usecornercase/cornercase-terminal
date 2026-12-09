@@ -4,7 +4,7 @@ Every pull request that changes the app adds a section here for its new version.
 
 ## 0.14.26
 
-- **cornercase says when your computer struggles for memory or CPU.** Not how much is used, but whether work is waiting for it: while it lasts, a button joins the `More ▴` row, `memory high` in yellow or `cpu critical` in red, and a click opens Processes sorted by what is short, the heaviest pane first. In the icon bar it is a warning sign above the machine and Help.
+- **cornercase says when your computer struggles for memory or CPU.** Not how much is used, but whether work is waiting for it: while it lasts, a button joins the `More ▴` row, `memory high` in yellow or `cpu critical` in red, and a click opens Processes sorted by what is short, the heaviest pane first. In a narrow sidebar it reads `mem critical`, and it takes the place of `queue 3` when both don't fit (the count stays in the `More ▴` menu). In the icon bar it is a warning sign above the machine and Help.
 - A short spike draws nothing: memory shows after 20 seconds, the CPU after a minute, and both go a minute after the pressure ends. Busy cores alone are not pressure; only work that waits is.
 - **When a level turns critical, cornercase names the pane behind it**, once per episode, in a toast and a desktop notification: `memory is critical on this computer: web-shop › fix-login › claude uses 5.2 GB`. Settings › **pressure notice** turns that notice off; the button stays.
 - It reads what each system offers: pressure stall information on Linux, the kernel's memory pressure and paging on macOS, and available memory, the commit limit and the processor queue on Windows.

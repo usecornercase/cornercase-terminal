@@ -14,6 +14,15 @@ const STAT: &str = "cpu  10132153 290696 3084719 46828483 16683 0 25195 0 175628
                     cpu0 1393280 32966 572056 13343292 6130 0 17875 0 23933 0\n\
                     intr 199292\n";
 const LOADAVG: &str = "12.00 8.50 4.20 9/1234 56789\n";
+
+fn sixteen_cores() -> String {
+    let cores = (0..16).fold(String::new(), |mut cores, core| {
+        cores.push_str(&format!("cpu{core} 100 0 50 10 0 0 0 0\n"));
+        cores
+    });
+    format!("cpu  1600 0 800 160 0 0 0 0\n{cores}intr 1\n")
+}
+
 const VMSTAT: &str = "pgfault 99887766\npgmajfault 4321\npgmajfault_s 1\n";
 
 mod psi_files {
@@ -45,6 +54,15 @@ mod proc_files {
     #[test]
     fn cpu_ticks_need_the_line_of_every_core() {
         assert_eq!(cpu_ticks("cpu0 1 2 3 4 5 6 7 8\n"), None);
+    }
+
+    #[rstest]
+    #[case::one_line_per_core(STAT, Some(1.0))]
+    #[case::sixteen_cores(&sixteen_cores(), Some(16.0))]
+    #[case::only_the_sum("cpu  1 2 3 4\n", None)]
+    #[case::a_name_that_only_starts_alike("cpufreq 1\n", None)]
+    fn online_cpus_count_the_lines_of_each_core(#[case] stat: &str, #[case] count: Option<f64>) {
+        assert_eq!(online_cpus(stat), count);
     }
 
     #[test]
@@ -89,6 +107,14 @@ mod cpu_queue {
         let Some(CpuSignal::Queue { busy, waiting }) = read else { panic!("a queue: {read:?}") };
         assert!((busy - 0.2).abs() < 1e-9, "{busy}");
         assert!((waiting - 2.0).abs() < 1e-9, "{waiting}");
+    }
+
+    #[test]
+    fn a_container_held_to_two_cores_counts_the_whole_machine_waiting_for_nothing() {
+        let stat = sixteen_cores();
+        let read = linux((1000, 5000), (1000, 5400), 16.0, online_cpus(&stat).expect("cores"));
+
+        assert_eq!(read, Some(CpuSignal::Queue { busy: 1.0, waiting: 0.0 }));
     }
 
     #[test]

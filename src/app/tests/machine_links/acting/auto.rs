@@ -1,7 +1,9 @@
 use super::*;
 use crate::agents::Known;
 use crate::flows::{builtin, store};
+use crate::host::pressure::Readings;
 use crate::os::memory::Memory;
+use crate::pressure::{Level, PressureInfo};
 use crate::text::GB;
 
 const CLIENT: u64 = 7;
@@ -728,8 +730,7 @@ mod the_queue {
         assert_eq!(code, "not-found");
     }
 
-    #[test]
-    fn counts_the_entries_waiting_for_room_and_opens_the_queue_on_a_click() {
+    fn two_waiting() -> Auto {
         let mut auto = auto(roomy, vec![web_shop()]);
         auto.remote.rig.app.config.default_memory = "16GB".into();
         auto.remote.rig.app.set_queue_area(AREA);
@@ -740,14 +741,37 @@ mod the_queue {
                 json!({"contract": 1, "command": "queue", "args": {"action": "add", "entry": entry}}).to_string();
             auto.remote.rig.app.request(CLIENT, &text, Some(AREA), Instant::now());
         }
+        auto
+    }
+
+    #[test]
+    fn counts_the_entries_waiting_for_room_and_opens_the_queue_on_a_click() {
+        let mut auto = two_waiting();
         let areas = app_areas(&auto.remote.rig.app);
-        let button = ui::queue_button(areas.more, 2);
+        let button = ui::queue_button(areas.more, 2, None);
 
         let drawn = render(&mut auto.remote.rig.app, AREA).backend().to_string();
         assert!(drawn.contains("queue 2"), "{drawn}");
 
         click(&mut auto.remote.rig.app, button.as_position());
         assert!(matches!(auto.remote.rig.app.overlay, Some(Overlay::QueueList(_))));
+    }
+
+    #[test]
+    fn give_the_footer_to_critical_pressure_and_stay_in_the_more_menu() {
+        let mut auto = two_waiting();
+        let app = &mut auto.remote.rig.app;
+        app.machines.pressure.read =
+            |_, _| Readings::Given(PressureInfo { memory: Level::Critical, cpu: Level::Normal });
+        app.watch_pressure(Instant::now() + Duration::from_secs(60));
+
+        let drawn = render(app, AREA).backend().to_string();
+        assert!(drawn.contains("mem critical") && !drawn.contains("queue 2"), "{drawn}");
+
+        let more = ui::more_button(app_areas(app).more);
+        click(app, more.as_position());
+        let drawn = render(app, AREA).backend().to_string();
+        assert!(drawn.contains("queue · 2 waiting"), "{drawn}");
     }
 }
 

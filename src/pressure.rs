@@ -85,6 +85,13 @@ impl Resource {
             Self::Cpu => "cpu",
         }
     }
+
+    pub(crate) fn short(self) -> &'static str {
+        match self {
+            Self::Memory => "mem",
+            Self::Cpu => "cpu",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -213,8 +220,8 @@ impl Gauge {
             self.history.clear();
         }
         self.history.push_back((now, raw));
-        let kept = self.rise.max(FALL) + SAMPLE;
-        while self.history.front().is_some_and(|(at, _)| now.saturating_duration_since(*at) > kept) {
+        let kept = self.rise.max(FALL);
+        while self.history.get(1).is_some_and(|(at, _)| now.saturating_duration_since(*at) >= kept) {
             self.history.pop_front();
         }
         let up = self.lasting(now).filter(|level| level.raised()).unwrap_or(Level::Normal);
@@ -287,6 +294,10 @@ pub(crate) fn sentence(resource: Resource, from: Level, to: Level) -> String {
 
 pub(crate) fn label(resource: Resource, level: Level) -> String {
     format!("{} {}", resource.name(), level.name())
+}
+
+pub(crate) fn short_label(resource: Resource, level: Level) -> String {
+    format!("{} {}", resource.short(), level.name())
 }
 
 pub(crate) fn worst(info: PressureInfo) -> Option<(Resource, Level)> {

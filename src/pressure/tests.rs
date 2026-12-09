@@ -74,15 +74,32 @@ mod gauge {
     const C: Level = Level::Critical;
     const U: Level = Level::Unknown;
 
-    fn run(mut gauge: Gauge, steps: &[(u64, Level)]) -> Vec<(u64, Level)> {
+    fn run(gauge: Gauge, steps: &[(u64, Level)]) -> Vec<(u64, Level)> {
+        run_in(gauge, steps, Duration::from_secs(1))
+    }
+
+    fn run_in(mut gauge: Gauge, steps: &[(u64, Level)], unit: Duration) -> Vec<(u64, Level)> {
         let start = Instant::now();
         steps
             .iter()
-            .map(|(second, raw)| {
-                gauge.step(*raw, start + Duration::from_secs(*second));
-                (*second, gauge.shown())
+            .map(|(at, raw)| {
+                gauge.step(*raw, start + unit * u32::try_from(*at).expect("a small time"));
+                (*at, gauge.shown())
             })
             .collect()
+    }
+
+    fn apart(intervals: &[u64], until: u64, raw: impl Fn(u64) -> Level) -> Vec<(u64, Level)> {
+        let times = intervals.iter().cycle().scan(0, |at, interval| {
+            let now = *at;
+            *at += interval;
+            Some(now)
+        });
+        times.take_while(|at| *at <= until).map(|at| (at, raw(at))).collect()
+    }
+
+    fn levels_between(shown: &[(u64, Level)], from: u64, to: u64) -> Vec<Level> {
+        shown.iter().filter(|(at, _)| (from..to).contains(at)).map(|(_, level)| *level).collect()
     }
 
     fn every_five(from: u64, to: u64, raw: Level) -> Vec<(u64, Level)> {
@@ -114,6 +131,35 @@ mod gauge {
 
         assert_eq!(shown_at(&shown, 55), N);
         assert_eq!(shown_at(&shown, 60), H);
+    }
+
+    #[rstest]
+    #[case::steady_5_43_seconds(&[5_430])]
+    #[case::between_5_and_5_5_seconds(&[5_000, 5_500])]
+    #[case::slowed_to_11_seconds(&[11_000])]
+    fn cpu_rises_when_samples_are_not_five_seconds_apart(#[case] intervals: &[u64]) {
+        let late = intervals.iter().max().copied().unwrap_or_default();
+        let shown = run_in(Gauge::cpu(), &apart(intervals, 90_000, |_| H), Duration::from_millis(1));
+
+        assert!(levels_between(&shown, 0, 60_000).iter().all(|level| *level == N), "{shown:?}");
+        assert!(levels_between(&shown, 60_000 + late, 90_001).iter().all(|level| *level == H), "{shown:?}");
+    }
+
+    #[rstest]
+    #[case::steady_5_43_seconds(&[5_430])]
+    #[case::between_5_and_5_5_seconds(&[5_000, 5_500])]
+    #[case::slowed_to_11_seconds(&[11_000])]
+    fn a_level_falls_when_samples_are_not_five_seconds_apart(#[case] intervals: &[u64]) {
+        let late = intervals.iter().max().copied().unwrap_or_default();
+        let raw = |at| if at <= 30_000 { H } else { N };
+        let shown = run_in(Gauge::memory(), &apart(intervals, 180_000, raw), Duration::from_millis(1));
+        let last_high = shown.iter().filter(|(at, _)| *at <= 30_000).map(|(at, _)| *at).max().unwrap_or_default();
+
+        assert_eq!(levels_between(&shown, last_high, last_high + 1), [H], "{shown:?}");
+        assert!(
+            levels_between(&shown, last_high + 60_000 + late, 180_001).iter().all(|level| *level == N),
+            "{shown:?}"
+        );
     }
 
     #[test]
