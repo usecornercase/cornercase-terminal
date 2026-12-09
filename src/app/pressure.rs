@@ -140,12 +140,19 @@ impl App {
         let known = sample.panes.iter().filter(|tree| self.projects.tab_of_pane(tree.pane.id).is_some());
         let cpu = |tree: &&PaneTree| sum_cpu(&tree.procs);
         match resource {
-            Resource::Memory => known
-                .max_by_key(|tree| sum_memory(&tree.procs))
-                .map(|tree| (tree.pane.id, size(sum_memory(&tree.procs)))),
+            Resource::Memory => {
+                let total = (self.machines.memory.read)().ok()?.total;
+                let memory =
+                    known.map(|tree| (tree.pane.id, sum_memory(&tree.procs))).max_by_key(|(_, memory)| *memory);
+                memory
+                    .filter(|(_, memory)| pressure::names_memory(*memory, total))
+                    .map(|(pane, memory)| (pane, size(memory)))
+            }
             Resource::Cpu => known
                 .max_by(|a, b| cpu(a).total_cmp(&cpu(b)))
-                .map(|tree| (tree.pane.id, format!("{} CPU", ui::cpu_text(sum_cpu(&tree.procs))))),
+                .map(|tree| (tree.pane.id, sum_cpu(&tree.procs)))
+                .filter(|(_, cpu)| pressure::names_cpu(*cpu))
+                .map(|(pane, cpu)| (pane, format!("{} CPU", ui::cpu_text(cpu)))),
         }
     }
 

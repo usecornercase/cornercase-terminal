@@ -38,6 +38,11 @@ fn cpu_high(_: &mut crate::os::pressure::Probe, _: Instant) -> Readings {
     measured(MemorySignal::Stall { some10: 0.0, full10: 0.0 }, CpuSignal::Stall { some10: 60.0 })
 }
 
+#[cfg(unix)]
+fn cpu_critical(_: &mut crate::os::pressure::Probe, _: Instant) -> Readings {
+    measured(MemorySignal::Stall { some10: 0.0, full10: 0.0 }, CpuSignal::Stall { some10: 95.0 })
+}
+
 fn unread(_: &mut crate::os::pressure::Probe, _: Instant) -> Readings {
     Readings::Measured(Signals::default())
 }
@@ -203,6 +208,7 @@ mod a_critical_level {
     #[test]
     fn tells_once_per_episode_naming_the_heaviest_pane() {
         let mut watched = Watched::new();
+        watched.app.machines.memory.read = || Ok(Memory { total: 1024, available: 512 });
         let pane = term(&watched.app, 0).id;
         watched.for_seconds(25, memory_critical);
         watched.heaviest_answered();
@@ -222,6 +228,23 @@ mod a_critical_level {
         watched.heaviest_answered();
         assert!(watched.app.messages.toast.is_some());
         assert_eq!(watched.app.outbox.take_notifications().len(), 1);
+    }
+
+    #[cfg(unix)]
+    #[rstest::rstest]
+    #[case::cpu(cpu_critical as Reader, 65, "cpu is critical on this computer")]
+    #[case::memory(memory_critical as Reader, 25, CRITICAL)]
+    fn names_no_pane_that_is_not_part_of_the_load(#[case] read: Reader, #[case] seconds: u64, #[case] text: &str) {
+        let mut watched = Watched::new();
+        assert!(watched.app.projects.tab_of_pane(term(&watched.app, 0).id).is_some());
+        watched.for_seconds(seconds, read);
+        watched.heaviest_answered();
+
+        let toast = watched.app.messages.toast.take().expect("a toast");
+        assert_eq!(toast.message, text);
+        let told = watched.told();
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert_eq!((told[0].0.as_str(), &told[0].1), (text, &Vec::new()));
     }
 
     #[test]

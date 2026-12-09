@@ -19,9 +19,9 @@ const AVAILABLE_HIGH: f64 = 0.10;
 const AVAILABLE_CRITICAL: f64 = 0.05;
 const COMMIT_HIGH: f64 = 0.90;
 const COMMIT_CRITICAL: f64 = 0.95;
-const MAC_SWAPINS_HIGH: f64 = MIB;
-const MAC_SWAPINS_CRITICAL: f64 = 16.0 * MIB;
-const MAC_DECOMPRESSIONS_HIGH: f64 = 64.0 * MIB;
+const MAC_SWAPINS_HIGH: f64 = 8.0 * MIB;
+const MAC_SWAPINS_CRITICAL: f64 = 32.0 * MIB;
+const MAC_DECOMPRESSIONS_HIGH: f64 = 256.0 * MIB;
 const PAGING_HIGH: f64 = 8.0 * MIB;
 const PAGING_AVAILABLE: f64 = 0.25;
 
@@ -30,6 +30,8 @@ const MEMORY_RISE: Duration = Duration::from_secs(20);
 const CPU_RISE: Duration = Duration::from_secs(60);
 const FALL: Duration = Duration::from_secs(60);
 const GAP: Duration = Duration::from_secs(15);
+const NAMED_CPU: f64 = 100.0;
+const NAMED_MEMORY_SHARE: u64 = 10;
 
 const HERE: &str = "on this computer";
 
@@ -295,6 +297,14 @@ impl Episode {
     pub(crate) fn supersede(&mut self) -> bool {
         std::mem::take(&mut self.pending)
     }
+}
+
+pub(crate) fn names_cpu(cpu: f64) -> bool {
+    cpu >= NAMED_CPU
+}
+
+pub(crate) fn names_memory(memory: u64, total: u64) -> bool {
+    total > 0 && memory.saturating_mul(100) >= total.saturating_mul(NAMED_MEMORY_SHARE)
 }
 
 pub(crate) fn told(from: Level, to: Level) -> bool {

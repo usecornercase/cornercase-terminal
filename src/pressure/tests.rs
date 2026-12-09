@@ -13,6 +13,10 @@ fn room(available_percent: u64, commit: Option<(u64, u64)>, low: bool, paging: O
 mod classify {
     use super::*;
 
+    fn mac(level: KernelLevel, swapins_mib: f64, decompressions_mib: f64) -> MemorySignal {
+        MemorySignal::Kernel { level, swapins: swapins_mib * MIB, decompressions: decompressions_mib * MIB }
+    }
+
     #[rstest]
     #[case::memory_at_rest(MemorySignal::Stall { some10: 0.0, full10: 0.0 }, Level::Normal)]
     #[case::memory_some_twelve(MemorySignal::Stall { some10: 12.0, full10: 2.0 }, Level::High)]
@@ -22,17 +26,24 @@ mod classify {
         Level::Normal
     )]
     #[case::mac_warning_and_swapins(
-        MemorySignal::Kernel { level: KernelLevel::Warning, swapins: 2.0 * MIB, decompressions: 0.0 },
+        MemorySignal::Kernel { level: KernelLevel::Warning, swapins: 10.0 * MIB, decompressions: 0.0 },
         Level::High
     )]
     #[case::mac_warning_and_heavy_decompression(
-        MemorySignal::Kernel { level: KernelLevel::Warning, swapins: 0.0, decompressions: 100.0 * MIB },
+        MemorySignal::Kernel { level: KernelLevel::Warning, swapins: 0.0, decompressions: 300.0 * MIB },
         Level::High
     )]
     #[case::mac_heavy_swapins(
-        MemorySignal::Kernel { level: KernelLevel::Warning, swapins: 20.0 * MIB, decompressions: 0.0 },
+        MemorySignal::Kernel { level: KernelLevel::Warning, swapins: 40.0 * MIB, decompressions: 0.0 },
         Level::Critical
     )]
+    #[case::mac_recorded_warning_held_at_rest(mac(KernelLevel::Warning, 0.4, 28.0), Level::Normal)]
+    #[case::mac_recorded_programs_paging_back_in(mac(KernelLevel::Warning, 3.0, 28.0), Level::Normal)]
+    #[case::mac_recorded_decompressions_at_warning(mac(KernelLevel::Warning, 0.4, 83.0), Level::Normal)]
+    #[case::mac_recorded_filling_memory(mac(KernelLevel::Warning, 2.3, 60.0), Level::Normal)]
+    #[case::mac_recorded_thrashing(mac(KernelLevel::Warning, 190.0, 230.0), Level::Critical)]
+    #[case::mac_recorded_build(mac(KernelLevel::Normal, 17.0, 650.0), Level::Normal)]
+    #[case::mac_recorded_compressor_thrashing(mac(KernelLevel::Normal, 0.0, 3_800.0), Level::Normal)]
     #[case::mac_kernel_critical(
         MemorySignal::Kernel { level: KernelLevel::Critical, swapins: 0.0, decompressions: 0.0 },
         Level::Critical
@@ -163,6 +174,19 @@ mod gauge {
     }
 
     #[test]
+    fn a_mac_paging_programs_back_in_stays_normal() {
+        let swapins = [0.2, 1.5, 3.0, 2.0, 2.8, 1.1, 3.0, 0.4, 8.0, 2.0, 0.6, 22.0, 0.9, 1.7, 2.5, 6.0, 2.2, 1.3, 0.3];
+        let mac = |mib: f64| {
+            let signal =
+                MemorySignal::Kernel { level: KernelLevel::Warning, swapins: mib * MIB, decompressions: 28.0 * MIB };
+            classify_memory(&signal)
+        };
+        let steps: Vec<(u64, Level)> = (0_u64..).step_by(5).zip(swapins).map(|(at, mib)| (at, mac(mib))).collect();
+
+        assert!(run(Gauge::memory(), &steps).iter().all(|(_, level)| *level == N), "{steps:?}");
+    }
+
+    #[test]
     fn high_stays_until_sixty_seconds_of_normal() {
         let steps = [every_five(0, 20, H), every_five(25, 120, N)].concat();
         let shown = run(Gauge::memory(), &steps);
@@ -245,6 +269,29 @@ mod gauge {
 
         assert_eq!(gauge.step(N, start), Some(N));
         assert_eq!(gauge.step(N, start + SAMPLE), None);
+    }
+}
+
+mod naming {
+    use super::*;
+
+    #[rstest]
+    #[case::idle(0.0, false)]
+    #[case::most_of_a_core(99.9, false)]
+    #[case::one_core(100.0, true)]
+    #[case::three_cores(300.0, true)]
+    fn a_pane_is_named_from_one_core(#[case] cpu: f64, #[case] named: bool) {
+        assert_eq!(names_cpu(cpu), named);
+    }
+
+    #[rstest]
+    #[case::a_shell(20 << 20, 16 * GB, false)]
+    #[case::just_under_a_tenth(16 * GB / 10 - 1, 16 * GB, false)]
+    #[case::a_tenth(16 * GB / 10 + 1, 16 * GB, true)]
+    #[case::most_of_it(12 * GB, 16 * GB, true)]
+    #[case::no_total(GB, 0, false)]
+    fn a_pane_is_named_from_a_tenth_of_the_memory(#[case] memory: u64, #[case] total: u64, #[case] named: bool) {
+        assert_eq!(names_memory(memory, total), named);
     }
 }
 
