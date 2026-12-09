@@ -59,11 +59,12 @@ The agent command, mode, prompt and destination are captured when scheduled. Edi
 
 Choose **when there is room** as the kind of time (or `--when free`) and the entry has no time: it waits in line until a computer has the free memory it needs, then starts there. It suits work you want done as soon as possible without overloading one computer, such as a batch of issues for several machines.
 
-- **Where it can start**: this computer, or any [machine](../machines/) that is linked and has a clone of the project (found by its repository), the one with the most [free memory](../machines/#free-memory), this computer on a tie. `--machine torre` waits for that machine only. The form always counts every computer.
+- **Where it can start**: this computer, or any [machine](../machines/) that is linked and has a clone of the project (found by its repository), the one with the most [free memory](../machines/#free-memory), this computer on a tie. `--machine torre` waits for that machine only, and `--machine 'this computer'` for this one only. The form counts every computer for a new entry, and an entry you edit keeps its own.
 - **What it needs**: its flow's [`memory`](../flows/#the-memory-a-run-needs), else **a start needs** in [Settings › Machines](../machines/#free-memory) (`4GB` by default). Once it starts, that memory counts as taken on that computer until the run finishes (a plain agent's, for 5 minutes), so the next entry goes elsewhere or waits.
 - **In turn**: the entries start in the order they were added, one after the other. When the first one fits nowhere, the ones behind it wait too, even if they would fit, so nothing jumps the line. **`first`** (on an entry behind the first, in the Queue window, or `queue first ID`) puts it at the head. **`start now`** starts a waiting entry at once on the computer with the most free memory, without counting what it needs.
 - **When it is tried**: while entries wait, cornercase reads the machines' memory every 30 seconds and tries the line again, and again whenever a reading comes in. The server must be running, as for any entry.
 - **A flow**: on this kind the **Agent** list offers the flows too, as `Name (flow)`, as a routine's does (`--flow` on the command line); the prompt is the orchestrator's task.
+- **From a flow you were starting**: **`when there is room`** in the [start dialog](../flows/#start-a-flow), which shows when this computer is short of memory, and `cornercase flow run NAME --when-free` add the run here, for this computer only, with its branch, its workspace's name and the accounts in use when you asked, the agent's own login included. With `--when-free`, a run starts at once if this computer's memory can't be read; one already in the queue then starts in its turn without waiting for room.
 
 In the Queue window, the waiting entries come first, each with its turn where the time would be (`#1 in line`), and with how long it has waited and why: `waits 12m · needs 6 GB · best: torre 4.1 GB`, or `waits 3m · behind queued agent 7` for one behind the first. Until it is first tried it reads `waits for room`.
 
@@ -149,6 +150,7 @@ cornercase queue add --every 'day 09:00' --agent claude --cleanup --prompt 'Revi
 cornercase queue add --every 'weekday 09:00' --agent codex --prompt 'Triage the new issues'
 cornercase queue add --every 'monday 09:00' --flow Quick --prompt 'Update the dependencies'
 cornercase queue add --when free --agent claude --issue '#482'
+cornercase queue add --when free --machine 'this computer' --flow Quick --prompt 'Fix the footer' --project 2
 cornercase queue add --when free --machine torre --flow Review --prompt 'Review the login form' --project 2
 cornercase queue first 9
 cornercase queue add --bot prs --every 'weekday 09:00' --prompt 'Review my pull requests' --name 'Review PRs'

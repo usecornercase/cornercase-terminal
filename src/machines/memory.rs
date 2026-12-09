@@ -72,6 +72,37 @@ pub(crate) fn is_auto(machine: &str) -> bool {
     machine.trim().eq_ignore_ascii_case(AUTO)
 }
 
+pub(crate) fn is_here(machine: &str) -> bool {
+    machine.trim().eq_ignore_ascii_case(HERE)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Short {
+    pub(crate) needs: u64,
+    pub(crate) free: u64,
+    pub(crate) reserved: u64,
+    pub(crate) total: u64,
+}
+
+impl Short {
+    pub(crate) fn sentence(&self, label: &str) -> String {
+        let runs = match self.reserved {
+            0 => String::new(),
+            reserved => format!(" ({} of its {} reserved by unfinished runs)", shown(reserved), shown(self.total)),
+        };
+        format!("{label} has {} free and the flow needs {}{runs}", shown(self.free), shown(self.needs))
+    }
+
+    pub(crate) fn here(&self, (reserved, runs): (u64, usize)) -> String {
+        let by = match runs {
+            0 => String::new(),
+            1 => format!(" ({} reserved by 1 run)", shown(reserved)),
+            runs => format!(" ({} reserved by {runs} runs)", shown(reserved)),
+        };
+        format!("needs {}, {} free here{by}", shown(self.needs), shown(self.free))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Left {
     Unreachable,
@@ -115,28 +146,23 @@ impl Candidate {
     }
 
     pub(crate) fn verdict(&self, needs: u64) -> Verdict {
-        match (self.reason(), self.memory) {
-            (None, Some(memory)) if room(memory, self.taken) < needs => Verdict::Short(self.short_of(memory, needs)),
-            (None, Some(_)) => Verdict::Fits,
-            _ => Verdict::Unchecked,
+        match self.short(needs) {
+            Some(short) => {
+                Verdict::Short(format!("{}; --ignore-memory starts it anyway", short.sentence(self.label())))
+            }
+            None if self.reason().is_none() => Verdict::Fits,
+            None => Verdict::Unchecked,
         }
     }
 
-    fn short_of(&self, memory: Memory, needs: u64) -> String {
+    pub(crate) fn short(&self, needs: u64) -> Option<Short> {
+        let memory = self.memory.filter(|_| self.reason().is_none())?;
+        let free = room(memory, self.taken);
         let reserved = self.taken.reserved.min(memory.total);
-        let runs = match reserved {
-            0 => String::new(),
-            reserved => format!(" ({} of its {} reserved by unfinished runs)", shown(reserved), shown(memory.total)),
-        };
-        format!(
-            "{} has {} free and the flow needs {}{runs}; --ignore-memory starts it anyway",
-            self.label(),
-            shown(room(memory, self.taken)),
-            shown(needs),
-        )
+        (free < needs).then_some(Short { needs, free, reserved, total: memory.total })
     }
 
-    fn label(&self) -> &str {
+    pub(crate) fn label(&self) -> &str {
         self.name.as_deref().unwrap_or(HERE)
     }
 

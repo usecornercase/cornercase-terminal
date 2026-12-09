@@ -67,7 +67,7 @@ test('a start needs shows 4GB and its note, as the app draws the Free memory sec
   const header = app.textAt('Free memory');
   const row = app.textAt('a start needs');
   assert.ok(header && row && row.y === header.y + 1);
-  assert.ok(app.textAt('4GB  what auto and the queue count on, unless a flow says'));
+  assert.ok(app.textAt('4GB  what auto, the queue and flows here count on, unless a flow says'));
   app.destroy();
 });
 

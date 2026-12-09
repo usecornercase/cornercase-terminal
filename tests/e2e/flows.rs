@@ -331,3 +331,50 @@ fn a_role_whose_agent_exits_is_told_and_a_send_to_it_is_refused() {
     assert!(String::from_utf8_lossy(&refused.stderr).contains("agents reopen --workspace"), "{refused:?}");
     assert!(!session.says(&["read", "--pane", &coder]).contains("xyzzy"));
 }
+
+fn without_room() -> (Arc<Session>, String) {
+    let session = Session::new();
+    let repo = repository(&session.dir, "shop");
+    let agent = session.dir.join("quiet-agent");
+    write_executable(&agent, "#!/bin/sh\nexec sleep 60\n");
+    let config = json!({
+        "worktrees_dir": session.dir.join("worktrees"),
+        "agent_commands": agent_commands(&[("claude", &agent)]),
+    });
+    std::fs::write(session.dir.join("config.json"), config.to_string()).expect("write the config");
+    let mut cold = session.cold_command();
+    let started = cold.env(MEMORY_ENV, "16GB,1GB").arg("start-server").output().expect("run start-server");
+    assert!(started.status.success(), "start-server failed: {started:?}");
+    let project = session.says(&["open", &repo.display().to_string()]);
+    (session, project)
+}
+
+fn ran(session: &Session, project: &str, branch: &str, option: &[&str]) -> (String, String) {
+    let args = ["flow", "run", "Quick", "--project", project, "--prompt", "x", "--worktree", branch];
+    let out = session.cli(&[&args[..], option].concat());
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    (String::from_utf8_lossy(&out.stdout).into_owned(), String::from_utf8_lossy(&out.stderr).into_owned())
+}
+
+#[test]
+fn a_run_without_room_here_warns_unless_told_not_to_and_waits_when_asked() {
+    let (session, project) = without_room();
+
+    let (ids, warned) = ran(&session, &project, "plain", &[]);
+    assert!(ids.contains("coder"), "{ids}");
+    assert!(
+        warned.contains("warning: this computer has 1 GB free and the flow needs 4 GB; it starts anyway"),
+        "{warned}"
+    );
+
+    let (ids, warned) = ran(&session, &project, "forced", &["--ignore-memory"]);
+    assert!(ids.contains("coder"), "{ids}");
+    assert!(!warned.contains("free"), "{warned}");
+
+    let (queued, why) = ran(&session, &project, "later", &["--when-free"]);
+    let id = queued.trim_end().strip_prefix("queued ").expect("the entry's id");
+    assert!(why.starts_with("this computer has 0 KB free and the flow needs 4 GB"), "{why}");
+    let listed = session.says(&["queue", "list"]);
+    let entry = listed.lines().find(|line| line.starts_with(&format!("{id} "))).expect("the entry is listed");
+    assert!(entry.contains("flow Quick") && entry.contains("on this computer"), "{entry}");
+}

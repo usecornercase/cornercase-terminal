@@ -202,6 +202,7 @@ impl App {
             start.personas = personas;
             start.set_listing(listing, dialog.last.as_ref());
         }
+        self.follow_start_tight();
     }
 
     fn flows_save(&mut self, flow: &Flow, place: Place, previous: Option<&Path>) {

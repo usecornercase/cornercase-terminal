@@ -152,6 +152,7 @@ pub(super) struct Requests {
     queued: HashMap<u64, u64>,
     restarting: HashMap<u64, account_restart::Batch>,
     pub(in crate::app) picked: HashMap<u64, String>,
+    warned: HashMap<u64, String>,
     next: u64,
 }
 
@@ -368,6 +369,16 @@ fn picked(picked: Option<String>, reply: Result<Value, Refusal>) -> Result<Value
     }
 }
 
+fn warned(warning: Option<String>, reply: Result<Value, Refusal>) -> Result<Value, Refusal> {
+    match (warning, reply) {
+        (Some(warning), Ok(Value::Object(mut answer))) => {
+            answer.entry(WARNING).or_insert(Value::String(warning));
+            Ok(Value::Object(answer))
+        }
+        (_, reply) => reply,
+    }
+}
+
 fn duration(seconds: f64, what: &str) -> Result<Duration, String> {
     Duration::try_from_secs_f64(seconds)
         .ok()
@@ -482,6 +493,7 @@ impl App {
         self.clients.requests.open.retain(|open| *open != client);
         self.clients.requests.structured.remove(&client);
         self.clients.requests.callers.remove(&client);
+        self.clients.requests.warned.remove(&client);
         self.orphan_todo_send(client);
         if let Some((at, command)) = self.clients.requests.asked.remove(&client) {
             log::info!(
@@ -545,10 +557,7 @@ impl App {
     pub(super) fn warn(&mut self, client: u64, handled: Handled, warning: Option<String>) -> Handled {
         let Some(warning) = warning else { return handled };
         match handled {
-            Ok(Some(Value::Object(mut answer))) => {
-                answer.entry(WARNING).or_insert(Value::String(warning));
-                Ok(Some(Value::Object(answer)))
-            }
+            Ok(Some(answer)) => warned(Some(warning), Ok(answer)).map(Some),
             Ok(None) => {
                 self.clients.requests.warn_pending(client, warning);
                 Ok(None)
@@ -569,6 +578,7 @@ impl App {
             (_, reply) => reply,
         };
         let reply = picked(self.clients.requests.picked.remove(&client), reply);
+        let reply = warned(self.clients.requests.warned.remove(&client), reply);
         let (code, reply) = match reply {
             Ok(value) => (Code::Failed, Ok(value)),
             Err(refusal) => (refusal.code, Err(refusal.message)),

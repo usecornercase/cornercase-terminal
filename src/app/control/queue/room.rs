@@ -9,7 +9,7 @@ use crate::app::notifications::{Message, MessageKind};
 use crate::control::{FlowRun, Start};
 use crate::log;
 use crate::machines::HERE;
-use crate::machines::memory::{self, Candidate, Left, Picked, Taken, is_auto};
+use crate::machines::memory::{self, Candidate, Left, Picked, Taken, is_auto, is_here};
 use crate::machines::send::Send;
 use crate::project::Hierarchy;
 use crate::queue::outcome::closing;
@@ -108,6 +108,10 @@ impl App {
                 self.start_waiting(&entry, (best.name.as_deref(), project), (now, needs))?;
                 Ok(Turn::Started)
             }
+            Picked::Nowhere { best: None, .. } if entry.task.machine.as_deref().is_some_and(is_here) => {
+                self.start_waiting(&entry, (None, project), (now, needs))?;
+                Ok(Turn::Started)
+            }
             nowhere @ Picked::Nowhere { .. } => Ok(Turn::Waits(nowhere.why(&self.project_name(project)), needs)),
         }
     }
@@ -120,8 +124,7 @@ impl App {
     fn free_candidates(&self, entry: &Entry, project: u64, now: Instant) -> Vec<Candidate> {
         let candidates = self.memory_candidates(project, now);
         let Some(name) = entry.task.machine.as_deref().filter(|machine| !is_auto(machine)) else { return candidates };
-        let named =
-            |candidate: &Candidate| candidate.name.as_deref().is_some_and(|there| there.eq_ignore_ascii_case(name));
+        let named = |candidate: &Candidate| candidate.label().eq_ignore_ascii_case(name);
         let mut only: Vec<Candidate> = candidates.into_iter().filter(named).collect();
         if only.is_empty() {
             only.push(Candidate {

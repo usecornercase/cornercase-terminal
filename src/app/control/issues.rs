@@ -9,7 +9,7 @@ use super::{Asked, Asker, Handled, NO_PROJECT, Pending, Stage, Waits, conflict, 
 use crate::accounts::Accounts;
 use crate::agents;
 use crate::app::App;
-use crate::app::flow_runs::Starting;
+use crate::app::flow_runs::{Starting, Tight};
 use crate::app::trackers::{IssueReply, Ticket};
 use crate::control::contract::{Code, Refusal};
 use crate::control::issues::{
@@ -384,6 +384,7 @@ impl App {
             fresh: run.fresh,
             folded: run.folded,
             bot: asker.bot,
+            tight: Tight::asked(run.ignore_memory, run.when_free),
             ..Starting::new(flow, "issue".into(), run.worktree.unwrap_or_default(), accounts)
         };
         self.run_refusal(p, &starting)?;
@@ -450,7 +451,7 @@ impl App {
         if starting.task.trim().is_empty() {
             starting.task = issues::prompt(&self.config.prompt, issue, &starting.branch);
         }
-        self.run_flow(Some(found.client), project, starting, found.area)
+        self.run_here(found.client, project, starting, (found.area, Instant::now()))
     }
 
     fn start_branch(&self, start: &Start, issue: &Issue) -> String {

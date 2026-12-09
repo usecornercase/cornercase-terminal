@@ -755,7 +755,7 @@ The other computers your work can run on, in the order **Settings › Machines**
 
 #### `default_memory`
 
-The free memory a start needs when its flow doesn't say its own ([`memory`](../../guides/flows/#the-memory-a-run-needs)): [`--machine auto`](../../guides/machines/#from-a-terminal), the `auto` of a dialog's `run on` row and the [queue](../../guides/queue/#wait-for-room) only pick a computer with that much room, and `flow run --machine NAME` refuses a machine without it. An amount such as `"4GB"`, `"512MB"` or `"1.5GB"`, in powers of 1024; Settings › Machines refuses one it can't read, and a file that holds one counts `4GB`. It isn't part of the settings you [share](#share-your-setup), since it depends on your machines.
+The free memory a start needs when its flow doesn't say its own ([`memory`](../../guides/flows/#the-memory-a-run-needs)): [`--machine auto`](../../guides/machines/#from-a-terminal), the `auto` of a dialog's `run on` row and the [queue](../../guides/queue/#wait-for-room) only pick a computer with that much room, and `flow run --machine NAME` refuses a machine without it. A flow that starts on this computer is checked for it too: the [start dialog](../../guides/flows/#start-a-flow) offers to wait for room, and `flow run` warns. An amount such as `"4GB"`, `"512MB"` or `"1.5GB"`, in powers of 1024; Settings › Machines refuses one it can't read, and a file that holds one counts `4GB`. It isn't part of the settings you [share](#share-your-setup), since it depends on your machines.
 
 #### `computer_name`
 

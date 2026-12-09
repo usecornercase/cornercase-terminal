@@ -187,6 +187,24 @@ impl Runs {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum Tight {
+    #[default]
+    Warn,
+    Ignore,
+    Queue,
+}
+
+impl Tight {
+    pub(super) fn asked(ignore_memory: bool, when_free: bool) -> Self {
+        match (when_free, ignore_memory) {
+            (true, _) => Self::Queue,
+            (false, true) => Self::Ignore,
+            (false, false) => Self::Warn,
+        }
+    }
+}
+
 #[expect(clippy::struct_excessive_bools, reason = "independent choices a run starts with")]
 pub(super) struct Starting {
     pub(super) flow: Flow,
@@ -205,6 +223,7 @@ pub(super) struct Starting {
     pub(super) folded: bool,
     pub(super) summary: bool,
     pub(super) bot: Option<super::control::Starter>,
+    pub(super) tight: Tight,
 }
 
 impl Starting {
@@ -226,6 +245,13 @@ impl Starting {
             folded: false,
             summary: false,
             bot: None,
+            tight: Tight::default(),
+        }
+    }
+
+    pub(super) fn follow_task(&mut self) {
+        if self.name.is_none() && self.branch.trim() == flows::branch(&self.task) {
+            self.branch = String::new();
         }
     }
 }
@@ -370,9 +396,7 @@ impl App {
     }
 
     pub(super) fn start_run(&mut self, project: u64, mut starting: Starting, area: Rect) -> Result<(), String> {
-        if starting.name.is_none() && starting.branch.trim() == flows::branch(&starting.task) {
-            starting.branch = String::new();
-        }
+        starting.follow_task();
         self.run_flow(None, project, starting, area).map(drop).map_err(String::from)
     }
 

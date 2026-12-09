@@ -823,3 +823,19 @@ mod waiting_for_room {
         );
     }
 }
+
+mod a_workspace_name {
+    use super::*;
+
+    #[test]
+    fn is_left_out_when_there_is_none_and_read_back_when_there_is() {
+        let plain = serde_json::to_value(Task::default()).expect("json");
+        assert_eq!(plain.get("workspace_name"), None);
+        assert_eq!(serde_json::from_value::<Task>(plain).expect("an older entry").workspace_name, None);
+
+        let named = Task { workspace_name: Some("Login".into()), ..Task::default() };
+        let written = serde_json::to_value(&named).expect("json");
+
+        assert_eq!(serde_json::from_value::<Task>(written).expect("a task"), named);
+    }
+}

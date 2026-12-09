@@ -82,6 +82,7 @@ impl App {
         starting.fresh = fresh;
         starting.summary = true;
         starting.note = note;
+        starting.name.clone_from(&entry.task.workspace_name);
         let client = self.mark_starting(entry.id, Instant::now())?;
         let answer = self.run_flow(Some(client), project, starting, area);
         self.routine_started(client, entry.id, answer)

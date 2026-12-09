@@ -15,7 +15,7 @@ const HIDDEN_HINT: &str =
     "hidden: nothing is linked and its server keeps running there; its toggle shows it here again";
 const UPDATE_NOTE: &str = "installs this version there with cornercase update; nothing restarts";
 const ADD_NOTE: &str = "another computer you reach with ssh";
-const MEMORY_NOTE: &str = "what auto and the queue count on, unless a flow says";
+const MEMORY_NOTE: &str = "what auto, the queue and flows here count on, unless a flow says";
 
 pub(super) enum Picked {
     Machine { at: usize, machine: Machine, update: bool },

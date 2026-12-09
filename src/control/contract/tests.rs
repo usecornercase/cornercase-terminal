@@ -56,6 +56,11 @@ mod describing {
     }
 
     #[test]
+    fn a_flow_that_waits_for_room_here_is_a_feature() {
+        assert!(FEATURES.contains(&"flow-when-free"));
+    }
+
+    #[test]
     fn adding_words_to_an_issue_s_prompt_is_a_feature() {
         assert!(FEATURES.contains(&"start-issue-prompt"));
     }
