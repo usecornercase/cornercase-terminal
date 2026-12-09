@@ -145,6 +145,7 @@ impl App {
             name: self.here_name(),
             version: version::CURRENT.into(),
             memory: self.here_memory(),
+            pressure: self.here_pressure(),
         };
         MachineList { here, machines: self.machine_infos() }
     }

@@ -1,0 +1,193 @@
+use std::time::{Duration, Instant};
+
+use rstest::rstest;
+
+use super::*;
+use crate::test_util::wait_until;
+
+const MEMORY_PSI: &str = "some avg10=12.50 avg60=3.20 avg300=0.80 total=123456\n\
+                          full avg10=4.10 avg60=1.00 avg300=0.20 total=45678\n";
+const CPU_PSI: &str = "some avg10=57.04 avg60=20.11 avg300=5.00 total=987654\n\
+                       full avg10=0.00 avg60=0.00 avg300=0.00 total=0\n";
+const OLD_CPU_PSI: &str = "some avg10=4.70 avg60=1.10 avg300=0.30 total=1000\n";
+const STAT: &str = "cpu  10132153 290696 3084719 46828483 16683 0 25195 0 175628 0\n\
+                    cpu0 1393280 32966 572056 13343292 6130 0 17875 0 23933 0\n\
+                    intr 199292\n";
+const LOADAVG: &str = "12.00 8.50 4.20 9/1234 56789\n";
+const VMSTAT: &str = "pgfault 99887766\npgmajfault 4321\npgmajfault_s 1\n";
+
+mod psi_files {
+    use super::*;
+
+    #[rstest]
+    #[case::memory_with_a_full_line(MEMORY_PSI, Some((12.5, Some(4.1))))]
+    #[case::cpu_whose_full_line_is_all_zeros(CPU_PSI, Some((57.04, Some(0.0))))]
+    #[case::a_kernel_without_a_full_line(OLD_CPU_PSI, Some((4.7, None)))]
+    #[case::garbage("nothing to read here", None)]
+    #[case::a_field_that_only_starts_alike("some avg100=50.00 avg60=1.00\n", None)]
+    #[case::a_kind_that_only_starts_alike("something avg10=50.00\n", None)]
+    #[case::a_negative_value("some avg10=-1.00\n", None)]
+    fn read_some_and_full_avg10(#[case] text: &str, #[case] read: Option<(f64, Option<f64>)>) {
+        assert_eq!(psi(text), read);
+    }
+}
+
+mod proc_files {
+    use super::*;
+
+    #[test]
+    fn cpu_ticks_add_idle_and_iowait_against_every_tick() {
+        let total = 10_132_153 + 290_696 + 3_084_719 + 46_828_483 + 16_683 + 25_195;
+
+        assert_eq!(cpu_ticks(STAT), Some((46_828_483 + 16_683, total)));
+    }
+
+    #[test]
+    fn cpu_ticks_need_the_line_of_every_core() {
+        assert_eq!(cpu_ticks("cpu0 1 2 3 4 5 6 7 8\n"), None);
+    }
+
+    #[test]
+    fn load1_is_the_first_word() {
+        assert_eq!(load1(LOADAVG), Some(12.0));
+        assert_eq!(load1("busy"), None);
+    }
+
+    #[rstest]
+    #[case::major_faults("pgmajfault", Some(4321))]
+    #[case::a_name_that_only_starts_alike("pgfa", None)]
+    #[case::missing("pswpin", None)]
+    fn vmstat_reads_one_field(#[case] name: &str, #[case] read: Option<u64>) {
+        assert_eq!(vmstat_field(VMSTAT, name), read);
+    }
+
+    #[test]
+    fn a_rate_is_bytes_per_second() {
+        assert_eq!(rate(100, 300, 4096, Duration::from_secs(2)), Some(409_600.0));
+        assert_eq!(rate(100, 300, 4096, Duration::ZERO), None);
+    }
+}
+
+mod cpu_queue {
+    use super::*;
+
+    fn linux(before: (u64, u64), after: (u64, u64), load: f64, cores: f64) -> Option<CpuSignal> {
+        queue(busy_of_ticks(before, after), waiting_of_load(load, cores))
+    }
+
+    #[test]
+    fn all_cores_busy_with_one_task_each_wait_for_nothing() {
+        let read = linux((1000, 5000), (1000, 5400), 4.0, 4.0);
+
+        assert_eq!(read, Some(CpuSignal::Queue { busy: 1.0, waiting: 0.0 }));
+    }
+
+    #[test]
+    fn a_load_of_twelve_on_four_idle_cores_is_counted_but_not_busy() {
+        let read = linux((1000, 5000), (1320, 5400), 12.0, 4.0);
+
+        let Some(CpuSignal::Queue { busy, waiting }) = read else { panic!("a queue: {read:?}") };
+        assert!((busy - 0.2).abs() < 1e-9, "{busy}");
+        assert!((waiting - 2.0).abs() < 1e-9, "{waiting}");
+    }
+
+    #[test]
+    fn no_time_passed_gives_nothing() {
+        assert_eq!(linux((1000, 5000), (1000, 5000), 4.0, 4.0), None);
+    }
+
+    #[test]
+    fn a_counter_that_went_back_gives_nothing() {
+        assert_eq!(linux((1000, 5000), (900, 4000), 4.0, 4.0), None);
+    }
+}
+
+mod macos {
+    use super::*;
+
+    #[rstest]
+    #[case::normal(1, Some(KernelLevel::Normal))]
+    #[case::warning(2, Some(KernelLevel::Warning))]
+    #[case::critical(4, Some(KernelLevel::Critical))]
+    #[case::a_value_it_does_not_know(7, None)]
+    fn the_kernel_level_maps_its_values(#[case] level: i32, #[case] read: Option<KernelLevel>) {
+        assert_eq!(kernel_level(level), read);
+    }
+
+    #[test]
+    fn swapins_become_a_rate_of_sixteen_kib_pages() {
+        assert_eq!(rate(10, 74, 16_384, Duration::from_secs(1)), Some(1_048_576.0));
+    }
+
+    #[test]
+    fn busy_counts_every_state_but_idle() {
+        let busy = busy_of([100, 50, 800, 50], [160, 90, 900, 50]).expect("busy");
+
+        assert!((busy - 0.5).abs() < 1e-9, "{busy}");
+    }
+
+    #[test]
+    fn busy_survives_a_wrapped_tick_counter() {
+        let busy = busy_of([u32::MAX - 9, 0, 100, 0], [10, 0, 120, 0]).expect("busy");
+
+        assert!((busy - 0.5).abs() < 1e-9, "{busy}");
+    }
+}
+
+mod windows {
+    use super::*;
+
+    const GB: u64 = 1 << 30;
+
+    #[test]
+    fn room_reads_the_commit_charge_against_its_limit() {
+        let room = room_of(16 * GB, 4 * GB, 24 * GB, 6 * GB, false);
+
+        let expected =
+            Room { total: 16 * GB, available: 4 * GB, commit: Some((18 * GB, 24 * GB)), low: false, paging: None };
+        assert_eq!(room, Some(expected));
+    }
+
+    #[test]
+    fn room_without_a_total_is_unread() {
+        assert_eq!(room_of(0, 0, 0, 0, true), None);
+    }
+
+    #[test]
+    fn room_without_a_commit_limit_has_no_commit() {
+        let room = room_of(8 * GB, GB, 0, 0, true).expect("room");
+
+        assert_eq!((room.commit, room.low), (None, true));
+    }
+
+    #[test]
+    fn busy_counts_kernel_time_that_includes_idle() {
+        let busy = busy_of_times((1000, 2000, 500), (1600, 3000, 1000)).expect("busy");
+
+        assert!((busy - 0.6).abs() < 1e-9, "{busy}");
+    }
+
+    #[test]
+    fn a_queue_of_nine_on_four_cores_is_more_than_two_each() {
+        assert!((waiting_of_queue(9.0, 4.0) - 2.25).abs() < 1e-9);
+    }
+}
+
+#[test]
+fn this_computer_gives_a_memory_signal() {
+    let mut probe = Probe::new();
+    let first = probe.read(Instant::now());
+    assert!(first.memory.is_some(), "{first:?}");
+
+    let mut last = first;
+    let mut spin = 0_u64;
+    let reads_cpu = !cfg!(windows);
+    wait_until("a second reading", || {
+        spin = (0..100_000_u64).fold(spin, u64::wrapping_add);
+        last = probe.read(Instant::now());
+        last.memory.is_some() && (!reads_cpu || last.cpu.is_some())
+    });
+    if last.cpu.is_none() {
+        eprintln!("no CPU signal on this computer: {last:?}");
+    }
+}

@@ -221,8 +221,14 @@ fn new_app_with_shell(shell: &str, config_path: impl AsRef<Path>) -> (App, Recei
         .set_updater(std::sync::Arc::new(|_| Err(Error::Ssh { host: "a machine".into(), reason: NO_SSH.into() })));
     app.machines.repos.set_resolver(std::sync::Arc::new(|_| None));
     app.machines.memory.read = || Ok(Memory { total: 16 * GB, available: 6 * GB });
+    app.machines.pressure.read = |_, _| calm();
     app.machines.host_name = || None;
     (app, rx)
+}
+
+fn calm() -> crate::host::pressure::Readings {
+    use crate::pressure::{Level, PressureInfo};
+    crate::host::pressure::Readings::Given(PressureInfo { memory: Level::Normal, cpu: Level::Normal })
 }
 
 type Heard = (String, String, Vec<u64>, crate::control::Ids);
@@ -735,6 +741,7 @@ mod plugin_buttons;
 mod plugin_popup;
 mod plugins;
 mod ports_dialog;
+mod pressure;
 mod processes_dialog;
 mod project_settings;
 mod projects;

@@ -183,6 +183,13 @@ impl Settings {
                 |c| &mut c.sound_subagents,
                 ["agents started by other agents play a sound too", "only agents you started play a sound"],
             ),
+            Row::PressureNotice => self.flip(
+                |c| &mut c.pressure_notice,
+                [
+                    "memory or CPU pressure that turns critical notifies you",
+                    "critical pressure no longer notifies you; the footer still shows it",
+                ],
+            ),
             Row::Updates => self.flip(
                 |c| &mut c.check_updates,
                 ["cornercase looks for new versions", "cornercase no longer looks for new versions"],

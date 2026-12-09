@@ -232,7 +232,11 @@ fn draw_list(f: &mut Frame, view: &View, processes: &Processes, list: Rect) {
 }
 
 fn figures(line: &ProcessLine) -> (String, String) {
-    (format!("{:.1}%", line.cpu), size(line.memory))
+    (cpu_text(line.cpu), size(line.memory))
+}
+
+pub(crate) fn cpu_text(cpu: f64) -> String {
+    format!("{cpu:.1}%")
 }
 
 fn lead(line: &ProcessLine, bg: Style, selected: bool, first: bool, soft: Color) -> Vec<Span<'static>> {

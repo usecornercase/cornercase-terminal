@@ -61,6 +61,11 @@ mod describing {
     }
 
     #[test]
+    fn reading_the_computer_s_pressure_is_a_feature() {
+        assert!(FEATURES.contains(&"pressure"));
+    }
+
+    #[test]
     fn adding_words_to_an_issue_s_prompt_is_a_feature() {
         assert!(FEATURES.contains(&"start-issue-prompt"));
     }

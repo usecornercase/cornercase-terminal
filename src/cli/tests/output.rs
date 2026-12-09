@@ -382,7 +382,7 @@ const TAB: Ids = Ids { pane: None, ..PANE };
     "machine vps  notice  claude on vps needs you in shop › main  cc-1-2"
 )]
 #[case::a_message(
-    What::Message { kind: "notify".into(), message: "the release build is ready".into(), panes: vec![], failed: false, run: None, role: None },
+    What::Message { kind: "notify".into(), message: "the release build is ready".into(), panes: vec![], failed: false, run: None, role: None, resource: None, level: None },
     Ids::default(),
     "notify  the release build is ready"
 )]
@@ -393,7 +393,7 @@ const TAB: Ids = Ids { pane: None, ..PANE };
         panes: vec![4, 5],
         failed: false,
         run: None,
-        role: None,
+        role: None, resource: None, level: None,
     },
     Ids { project: Some(1), workspace: Some(2), ..Ids::default() },
     "workspace 2  flow-merged  pull request merged in fix-login: 2 agents closed"
@@ -405,7 +405,7 @@ const TAB: Ids = Ids { pane: None, ..PANE };
         panes: vec![4, 5],
         failed: true,
         run: None,
-        role: None,
+        role: None, resource: None, level: None,
     },
     Ids { project: Some(1), workspace: Some(2), ..Ids::default() },
     "workspace 2  flow-merged  pull request merged in fix-login: 2 agents closed, could not free the worktree: target: busy"
@@ -417,7 +417,7 @@ const TAB: Ids = Ids { pane: None, ..PANE };
         panes: vec![7],
         failed: false,
         run: Some(12),
-        role: Some("coder".into()),
+        role: Some("coder".into()), resource: None, level: None,
     },
     Ids { project: Some(1), workspace: Some(2), ..Ids::default() },
     "workspace 2  flow-exited  coder's agent exited in shop › fix-login"

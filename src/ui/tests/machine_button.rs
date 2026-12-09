@@ -139,7 +139,7 @@ mod icon_bar {
     use super::*;
 
     fn shown(machine: bool) -> Shown {
-        Shown { issues: false, changes: false, files: true, flow: false, plugins: 0, machine }
+        Shown { issues: false, changes: false, files: true, flow: false, plugins: 0, machine, pressure: false }
     }
 
     fn bottom(machine: bool) -> Vec<(Item, u16)> {

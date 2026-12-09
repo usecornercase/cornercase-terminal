@@ -30,6 +30,7 @@ pub(crate) mod machines;
 pub(crate) mod messenger;
 pub(crate) mod plugins;
 pub(crate) mod ports;
+pub(crate) mod pressure;
 pub(crate) mod processes;
 pub mod project;
 pub(crate) mod pull_request;

@@ -416,6 +416,14 @@ Hover a row, or pick it with the arrows, for its buttons:
 - **close** closes the pane, asking first: the **close agent** dialog for an agent's pane, else the same question as closing a pane or a tab.
 - **stop**, on a process line, asks first, naming the program, its pid, its tab and what else it will stop, and warns when it is the pane's agent or something an agent started. It then sends `SIGTERM` to the process and everything it started, waits up to three seconds, and sends `SIGKILL` to what still runs. The pane's shell is never offered, nor cornercase itself, and the shell and the agent that started the program are left running. A toast says what happened. A process the list shows may end before you confirm; stopping one that changed or ended is refused.
 
+### When the computer struggles
+
+cornercase watches whether this computer struggles for memory or CPU: not how much is used, but whether work is waiting for it. While it does, a button joins the `More ▴` row: `memory high` in yellow, or `cpu critical` in red. Click it to open Processes sorted by what is short, with the heaviest pane first. In the [icon bar](../small-terminals/) it is a warning sign above the machine and Help.
+
+A level shows only once it lasts (20 seconds for memory, a minute for the CPU) and goes a minute after it ends, so a short spike draws nothing. When a level turns critical, cornercase names the pane that weighs most, in a toast and a desktop notification: `memory is critical on this computer: web-shop › fix-login › claude uses 5.2 GB`. Turn that notice off with [`pressure_notice`](../../reference/configuration/#pressure_notice); the button still shows.
+
+It reads what each system offers: pressure stall information on Linux, the kernel's memory pressure and paging on macOS, and available memory, the commit limit and the processor queue on Windows. Scripts read the levels from [`cornercase machines`](../scripts-and-agents/#machines), and the machines you link report theirs.
+
 Scripts and agents get the same list and the same stop with [`cornercase processes`](../scripts-and-agents/#processes). Programs that start and end between two samples are not counted, and a program that daemonizes leaves its pane's tree; see the [limitations](../../help/limitations/).
 
 ## Close

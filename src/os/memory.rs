@@ -1,6 +1,8 @@
 use std::io;
 
 pub(crate) use imp::read;
+#[cfg(target_os = "macos")]
+pub(crate) use imp::statistics;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Memory {
@@ -9,7 +11,7 @@ pub(crate) struct Memory {
 }
 
 #[cfg(any(target_os = "linux", test))]
-fn meminfo(text: &str) -> Option<Memory> {
+pub(crate) fn meminfo(text: &str) -> Option<Memory> {
     let field = |name: &str| {
         let line = text.lines().find_map(|line| line.strip_prefix(name)?.strip_prefix(':'))?;
         let mut words = line.split_whitespace();
@@ -75,7 +77,7 @@ mod imp {
         Ok(total)
     }
 
-    fn statistics() -> io::Result<libc::vm_statistics64> {
+    pub(crate) fn statistics() -> io::Result<libc::vm_statistics64> {
         let mut info: libc::vm_statistics64 = unsafe { std::mem::zeroed() };
         let mut count = libc::HOST_VM_INFO64_COUNT;
         let read = unsafe {

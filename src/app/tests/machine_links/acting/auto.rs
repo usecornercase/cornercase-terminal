@@ -68,6 +68,17 @@ fn warning(command: &str) -> Value {
     }
 }
 
+fn under_pressure(command: &str) -> Value {
+    match command {
+        "machines" => {
+            let mut listed = with_free(11 * GB);
+            listed["here"]["pressure"] = json!({ "memory": "high", "cpu": "normal" });
+            listed
+        }
+        command => roomy(command),
+    }
+}
+
 fn older(command: &str) -> Value {
     match command {
         "machines" => json!({ "here": { "icon": "▭", "version": "0.12.0" } }),
@@ -836,5 +847,27 @@ mod the_start_flow_dialog {
 
         choose(&mut auto, None);
         assert_eq!(line(&auto), short);
+    }
+}
+
+mod a_machine_s_pressure {
+    use super::*;
+
+    fn listed(answer: fn(&str) -> Value) -> Value {
+        let mut auto = auto(answer, vec![web_shop()]);
+        let project = auto.project();
+        auto.start(&json!({ "machine": "auto", "project": project })).expect("started");
+        let listed = auto.ask_at("machines", &json!({ "action": "list" }), Instant::now()).expect("listed");
+        listed["machines"][0]["pressure"].clone()
+    }
+
+    #[test]
+    fn comes_with_its_memory_reading() {
+        assert_eq!(listed(under_pressure), json!({ "memory": "high", "cpu": "normal" }));
+    }
+
+    #[test]
+    fn of_an_older_machine_reads_as_unknown() {
+        assert_eq!(listed(roomy), json!({ "memory": "unknown", "cpu": "unknown" }));
     }
 }

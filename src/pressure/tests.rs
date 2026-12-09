@@ -1,0 +1,279 @@
+use std::time::{Duration, Instant};
+
+use rstest::rstest;
+
+use super::*;
+
+const GB: u64 = 1 << 30;
+
+fn room(available_percent: u64, commit: Option<(u64, u64)>, low: bool, paging: Option<f64>) -> MemorySignal {
+    MemorySignal::Room(Room { total: 100 * GB, available: available_percent * GB, commit, low, paging })
+}
+
+mod classify {
+    use super::*;
+
+    #[rstest]
+    #[case::memory_at_rest(MemorySignal::Stall { some10: 0.0, full10: 0.0 }, Level::Normal)]
+    #[case::memory_some_twelve(MemorySignal::Stall { some10: 12.0, full10: 2.0 }, Level::High)]
+    #[case::memory_full_fifteen(MemorySignal::Stall { some10: 30.0, full10: 15.0 }, Level::Critical)]
+    #[case::mac_warning_alone_is_normal(
+        MemorySignal::Kernel { level: KernelLevel::Warning, swapins: 0.0, decompressions: 0.0 },
+        Level::Normal
+    )]
+    #[case::mac_warning_and_swapins(
+        MemorySignal::Kernel { level: KernelLevel::Warning, swapins: 2.0 * MIB, decompressions: 0.0 },
+        Level::High
+    )]
+    #[case::mac_warning_and_heavy_decompression(
+        MemorySignal::Kernel { level: KernelLevel::Warning, swapins: 0.0, decompressions: 100.0 * MIB },
+        Level::High
+    )]
+    #[case::mac_heavy_swapins(
+        MemorySignal::Kernel { level: KernelLevel::Warning, swapins: 20.0 * MIB, decompressions: 0.0 },
+        Level::Critical
+    )]
+    #[case::mac_kernel_critical(
+        MemorySignal::Kernel { level: KernelLevel::Critical, swapins: 0.0, decompressions: 0.0 },
+        Level::Critical
+    )]
+    #[case::mac_normal_with_swapins(
+        MemorySignal::Kernel { level: KernelLevel::Normal, swapins: 50.0 * MIB, decompressions: 500.0 * MIB },
+        Level::Normal
+    )]
+    #[case::full_file_cache(room(40, None, false, None), Level::Normal)]
+    #[case::available_under_ten(room(8, None, false, None), Level::High)]
+    #[case::available_under_five(room(4, None, false, None), Level::Critical)]
+    #[case::commit_near_limit(room(40, Some((91, 100)), false, None), Level::High)]
+    #[case::commit_at_limit(room(40, Some((96, 100)), false, None), Level::Critical)]
+    #[case::low_memory_notification(room(40, None, true, None), Level::Critical)]
+    #[case::paging_with_little_room(room(20, None, false, Some(10.0 * MIB)), Level::High)]
+    #[case::paging_with_room_to_spare(room(40, None, false, Some(10.0 * MIB)), Level::Normal)]
+    fn memory(#[case] signal: MemorySignal, #[case] level: Level) {
+        assert_eq!(classify_memory(&signal), level);
+    }
+
+    #[rstest]
+    #[case::all_cores_busy_nothing_waiting_with_psi(CpuSignal::Stall { some10: 4.7 }, Level::Normal)]
+    #[case::all_cores_busy_nothing_waiting(CpuSignal::Queue { busy: 1.0, waiting: 0.0 }, Level::Normal)]
+    #[case::load_with_idle_cpus(CpuSignal::Queue { busy: 0.2, waiting: 3.0 }, Level::Normal)]
+    #[case::eight_loops_on_four_cores(CpuSignal::Stall { some10: 57.0 }, Level::High)]
+    #[case::saturated(CpuSignal::Stall { some10: 95.0 }, Level::Critical)]
+    #[case::queue_as_long_as_the_cores(CpuSignal::Queue { busy: 0.92, waiting: 1.2 }, Level::High)]
+    #[case::queue_twice_the_cores(CpuSignal::Queue { busy: 0.97, waiting: 2.1 }, Level::Critical)]
+    fn cpu(#[case] signal: CpuSignal, #[case] level: Level) {
+        assert_eq!(classify_cpu(&signal), level);
+    }
+}
+
+mod gauge {
+    use super::*;
+
+    const N: Level = Level::Normal;
+    const H: Level = Level::High;
+    const C: Level = Level::Critical;
+    const U: Level = Level::Unknown;
+
+    fn run(mut gauge: Gauge, steps: &[(u64, Level)]) -> Vec<(u64, Level)> {
+        let start = Instant::now();
+        steps
+            .iter()
+            .map(|(second, raw)| {
+                gauge.step(*raw, start + Duration::from_secs(*second));
+                (*second, gauge.shown())
+            })
+            .collect()
+    }
+
+    fn every_five(from: u64, to: u64, raw: Level) -> Vec<(u64, Level)> {
+        (from..=to).step_by(5).map(|second| (second, raw)).collect()
+    }
+
+    fn shown_at(shown: &[(u64, Level)], second: u64) -> Level {
+        shown.iter().find(|(at, _)| *at == second).map(|(_, level)| *level).expect("a step at that second")
+    }
+
+    #[test]
+    fn a_short_memory_spike_shows_nothing() {
+        let steps = [every_five(0, 5, N), every_five(10, 20, H), every_five(25, 120, N)].concat();
+
+        assert!(run(Gauge::memory(), &steps).iter().all(|(_, level)| *level == N));
+    }
+
+    #[test]
+    fn memory_rises_after_twenty_seconds() {
+        let shown = run(Gauge::memory(), &every_five(0, 30, H));
+
+        assert_eq!(shown_at(&shown, 15), N);
+        assert_eq!(shown_at(&shown, 20), H);
+    }
+
+    #[test]
+    fn cpu_needs_sixty_seconds() {
+        let shown = run(Gauge::cpu(), &every_five(0, 70, H));
+
+        assert_eq!(shown_at(&shown, 55), N);
+        assert_eq!(shown_at(&shown, 60), H);
+    }
+
+    #[test]
+    fn high_stays_until_sixty_seconds_of_normal() {
+        let steps = [every_five(0, 20, H), every_five(25, 120, N)].concat();
+        let shown = run(Gauge::memory(), &steps);
+
+        assert_eq!(shown_at(&shown, 25), H);
+        assert_eq!(shown_at(&shown, 80), H);
+        assert_eq!(shown_at(&shown, 85), N);
+    }
+
+    #[test]
+    fn alternating_samples_never_rise() {
+        let steps: Vec<(u64, Level)> = (0..40).map(|n| (n * 5, if n % 2 == 0 { H } else { N })).collect();
+
+        assert!(run(Gauge::memory(), &steps).iter().all(|(_, level)| *level == N));
+    }
+
+    #[test]
+    fn one_normal_sample_does_not_drop_it() {
+        let steps = [every_five(0, 20, H), vec![(25, N)], every_five(30, 50, H)].concat();
+
+        assert!(run(Gauge::memory(), &steps).iter().skip(4).all(|(_, level)| *level == H));
+    }
+
+    #[test]
+    fn critical_falls_to_high_after_sixty_seconds_without_it() {
+        let steps = [every_five(0, 20, C), every_five(25, 120, H)].concat();
+        let shown = run(Gauge::memory(), &steps);
+
+        assert_eq!(shown_at(&shown, 20), C);
+        assert_eq!(shown_at(&shown, 80), C);
+        assert_eq!(shown_at(&shown, 85), H);
+    }
+
+    #[test]
+    fn a_gap_clears_what_came_before() {
+        let steps = [every_five(0, 15, H), every_five(45, 60, H)].concat();
+        let shown = run(Gauge::memory(), &steps);
+
+        assert_eq!(shown_at(&shown, 60), N);
+    }
+
+    #[test]
+    fn unknown_shows_at_once_and_the_next_reading_is_normal_at_once() {
+        let steps = [every_five(0, 20, H), vec![(25, U), (30, H)]].concat();
+        let shown = run(Gauge::memory(), &steps);
+
+        assert_eq!(shown_at(&shown, 0), N);
+        assert_eq!(shown_at(&shown, 25), U);
+        assert_eq!(shown_at(&shown, 30), N);
+    }
+
+    #[test]
+    fn a_given_level_shows_at_once() {
+        let mut gauge = Gauge::cpu();
+
+        assert_eq!(gauge.set(C), Some(C));
+        assert_eq!(gauge.set(C), None);
+        assert_eq!(gauge.shown(), C);
+    }
+
+    #[test]
+    fn a_step_says_only_changes() {
+        let mut gauge = Gauge::memory();
+        let start = Instant::now();
+
+        assert_eq!(gauge.step(N, start), Some(N));
+        assert_eq!(gauge.step(N, start + SAMPLE), None);
+    }
+}
+
+mod episode {
+    use super::*;
+
+    fn tells(levels: &[Level]) -> usize {
+        let mut episode = Episode::default();
+        levels.iter().filter(|level| episode.tell(**level)).count()
+    }
+
+    #[rstest]
+    #[case::once_per_episode(&[Level::Normal, Level::Critical, Level::Critical], 1)]
+    #[case::down_to_high_and_back_is_the_same_episode(&[Level::Critical, Level::High, Level::Critical], 1)]
+    #[case::back_to_normal_starts_another(&[Level::Critical, Level::Normal, Level::Critical], 2)]
+    #[case::unknown_starts_another(&[Level::Critical, Level::Unknown, Level::Critical], 2)]
+    #[case::high_tells_nothing(&[Level::High, Level::High], 0)]
+    fn tell(#[case] levels: &[Level], #[case] count: usize) {
+        assert_eq!(tells(levels), count);
+    }
+}
+
+mod words {
+    use super::*;
+
+    #[rstest]
+    #[case::unknown_to_normal(Level::Unknown, Level::Normal, false)]
+    #[case::normal_to_unknown(Level::Normal, Level::Unknown, false)]
+    #[case::normal_to_high(Level::Normal, Level::High, true)]
+    #[case::high_to_normal(Level::High, Level::Normal, true)]
+    #[case::critical_to_unknown(Level::Critical, Level::Unknown, true)]
+    #[case::no_change(Level::High, Level::High, false)]
+    fn told_changes(#[case] from: Level, #[case] to: Level, #[case] news: bool) {
+        assert_eq!(told(from, to), news);
+    }
+
+    #[rstest]
+    #[case::high(Resource::Memory, Level::Normal, Level::High, "memory is high on this computer")]
+    #[case::critical(Resource::Memory, Level::High, Level::Critical, "memory is critical on this computer")]
+    #[case::down(Resource::Memory, Level::Critical, Level::High, "memory is down to high on this computer")]
+    #[case::normal(Resource::Cpu, Level::High, Level::Normal, "cpu is back to normal on this computer")]
+    #[case::unknown(Resource::Cpu, Level::High, Level::Unknown, "cpu can no longer be read on this computer")]
+    fn sentences(#[case] resource: Resource, #[case] from: Level, #[case] to: Level, #[case] text: &str) {
+        assert_eq!(sentence(resource, from, to), text);
+    }
+
+    #[test]
+    fn labels_are_lower_case() {
+        assert_eq!(label(Resource::Cpu, Level::Critical), "cpu critical");
+    }
+
+    #[rstest]
+    #[case::nothing_raised(Level::Normal, Level::Unknown, None)]
+    #[case::memory_on_a_tie(Level::High, Level::High, Some((Resource::Memory, Level::High)))]
+    #[case::the_worse(Level::High, Level::Critical, Some((Resource::Cpu, Level::Critical)))]
+    #[case::memory_alone(Level::Critical, Level::Normal, Some((Resource::Memory, Level::Critical)))]
+    fn worst_shows(#[case] memory: Level, #[case] cpu: Level, #[case] shown: Option<(Resource, Level)>) {
+        assert_eq!(worst(PressureInfo { memory, cpu }), shown);
+    }
+
+    #[rstest]
+    #[case::both(Level::High, Level::Critical, Some("memory high · cpu critical"))]
+    #[case::one(Level::Normal, Level::High, Some("cpu high"))]
+    #[case::none(Level::Normal, Level::Unknown, None)]
+    fn notes(#[case] memory: Level, #[case] cpu: Level, #[case] note: Option<&str>) {
+        assert_eq!(PressureInfo { memory, cpu }.note().as_deref(), note);
+    }
+}
+
+mod wire {
+    use super::*;
+
+    #[test]
+    fn levels_are_written_in_lower_case() {
+        let info = PressureInfo { memory: Level::Normal, cpu: Level::High };
+
+        assert_eq!(serde_json::to_string(&info).expect("json"), r#"{"memory":"normal","cpu":"high"}"#);
+    }
+
+    #[test]
+    fn missing_keys_read_as_unknown() {
+        let info: PressureInfo = serde_json::from_str("{}").expect("json");
+
+        assert_eq!(info, PressureInfo { memory: Level::Unknown, cpu: Level::Unknown });
+    }
+
+    #[test]
+    fn a_level_it_does_not_know_reads_as_unknown() {
+        let info: PressureInfo = serde_json::from_str(r#"{"memory":"severe","cpu":"critical"}"#).expect("json");
+
+        assert_eq!(info, PressureInfo { memory: Level::Unknown, cpu: Level::Critical });
+    }
+}

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use super::HERE;
 use crate::host::memory::shown;
 use crate::os::memory::Memory;
+use crate::pressure::PressureInfo;
 
 pub(crate) const AUTO: &str = "auto";
 pub(crate) const FRESH: Duration = Duration::from_mins(1);
@@ -48,11 +49,20 @@ pub(crate) struct MemoryInfo {
     pub(crate) reserved: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) growing: Option<u64>,
+    #[serde(skip)]
+    pub(crate) pressure: Option<PressureInfo>,
 }
 
 impl MemoryInfo {
     pub(crate) fn of(memory: Memory, read_at: Option<String>) -> Self {
-        Self { total: memory.total, available: memory.available, read_at, reserved: None, growing: None }
+        Self {
+            total: memory.total,
+            available: memory.available,
+            read_at,
+            reserved: None,
+            growing: None,
+            pressure: None,
+        }
     }
 
     pub(crate) fn taken(&self) -> Taken {

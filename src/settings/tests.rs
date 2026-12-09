@@ -678,6 +678,7 @@ pub(crate) fn ui_rows() -> Vec<Row> {
         Row::SoundWaiting,
         Row::SoundDone,
         Row::SoundSubagents,
+        Row::PressureNotice,
         Row::Updates,
         Row::StarPrompt,
         Row::Tour,
@@ -760,6 +761,16 @@ mod notifications {
         assert_eq!(s.row_text(&Row::NotifySubagents).value, "[x] on");
         assert!(!saved(press(&mut s, KeyCode::Enter)).notify_subagents);
         assert_eq!(s.notice.as_deref(), Some("only the agents you started notify you"));
+    }
+
+    #[test]
+    fn of_pressure_start_on_and_turn_off_with_a_notice() {
+        let mut s = settings();
+        go_to(&mut s, &Row::PressureNotice);
+        assert_eq!(s.row_text(&Row::PressureNotice).value, "[x] on");
+        assert!(!saved(press(&mut s, KeyCode::Enter)).pressure_notice);
+        assert_eq!(s.notice.as_deref(), Some("critical pressure no longer notifies you; the footer still shows it"));
+        assert!(s.describe().iter().any(|setting| setting.key == "pressure_notice"));
     }
 
     #[test]

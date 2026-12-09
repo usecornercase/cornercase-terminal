@@ -3,6 +3,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
+use crate::pressure::PressureInfo;
 use crate::remote::Remote;
 use crate::text;
 use crate::time::Stamp;
@@ -350,6 +351,8 @@ pub(crate) struct Info {
     pub(crate) problem: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) memory: Option<memory::MemoryInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) pressure: Option<PressureInfo>,
 }
 
 impl Info {
@@ -376,6 +379,7 @@ impl Info {
             updating: status.is_some_and(|status| status.updating),
             problem,
             memory: None,
+            pressure: None,
         }
     }
 
@@ -408,7 +412,9 @@ impl Info {
                 let free = self.memory.as_ref().and_then(memory::MemoryInfo::memory);
                 let free =
                     free.map(|memory| format!(" · {}", crate::host::memory::free_of(memory.available, memory.total)));
-                format!("linked · {release}{}{}", free.unwrap_or_default(), note.unwrap_or_default())
+                let pressure = self.pressure.and_then(PressureInfo::note).map(|note| format!(" · {note}"));
+                let (free, pressure) = (free.unwrap_or_default(), pressure.unwrap_or_default());
+                format!("linked · {release}{free}{pressure}{}", note.unwrap_or_default())
             }
             State::Unreachable => format!("unreachable · {}", self.seen_ago(now).unwrap_or_else(|| NOT_SEEN.into())),
             State::Older => self.version.as_ref().map_or_else(|| "older".into(), |there| format!("older · {there}")),
