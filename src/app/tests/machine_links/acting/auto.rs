@@ -876,18 +876,34 @@ mod the_start_flow_dialog {
 
 mod a_machine_s_pressure {
     use super::*;
+    use crate::app::machine_memory::PRESSURE_FOR;
 
     fn listed(answer: fn(&str) -> Value) -> Value {
+        listed_after(answer, Duration::ZERO)["pressure"].clone()
+    }
+
+    fn listed_after(answer: fn(&str) -> Value, age: Duration) -> Value {
         let mut auto = auto(answer, vec![web_shop()]);
         let project = auto.project();
         auto.start(&json!({ "machine": "auto", "project": project })).expect("started");
+        let held = &mut auto.remote.rig.app.machines.held_mut()[0];
+        let (_, read_at) = held.cache.memory.read.as_mut().expect("the reading");
+        *read_at -= age;
         let listed = auto.ask_at("machines", &json!({ "action": "list" }), Instant::now()).expect("listed");
-        listed["machines"][0]["pressure"].clone()
+        listed["machines"][0].clone()
     }
 
     #[test]
     fn comes_with_its_memory_reading() {
         assert_eq!(listed(under_pressure), json!({ "memory": "high", "cpu": "normal" }));
+    }
+
+    #[test]
+    fn goes_once_its_reading_is_old_but_the_memory_stays() {
+        let machine = listed_after(under_pressure, PRESSURE_FOR);
+
+        assert_eq!(machine["pressure"], Value::Null);
+        assert_eq!(machine["memory"]["available"], json!(11 * GB));
     }
 
     #[test]

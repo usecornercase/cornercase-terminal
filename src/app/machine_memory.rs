@@ -7,9 +7,11 @@ use crate::flows::Flow;
 use crate::host::memory::{self as host_memory, Reader};
 use crate::machines::State;
 use crate::machines::memory::{self, Candidate, Left, MemoryInfo, Picked, Reading, Reservations, Short, Taken};
+use crate::pressure::PressureInfo;
 use crate::time::Stamp;
 
 pub(super) const REFRESH: Duration = Duration::from_secs(30);
+pub(super) const PRESSURE_FOR: Duration = Duration::from_secs(120);
 
 pub(super) struct MemoryState {
     pub(super) read: Reader,
@@ -63,6 +65,11 @@ impl App {
     pub(super) fn held_memory(held: &Held) -> Option<MemoryInfo> {
         let (info, at) = held.cache.memory.read.as_ref().filter(|_| held.another_computer())?;
         Some(MemoryInfo { read_at: Some(Stamp(*at).to_string()), ..info.clone() })
+    }
+
+    pub(super) fn held_pressure(held: &Held) -> Option<PressureInfo> {
+        let (info, at) = held.cache.memory.read.as_ref().filter(|_| held.another_computer())?;
+        info.pressure.filter(|_| age(*at) < PRESSURE_FOR)
     }
 
     pub(super) fn memory_answered(&mut self, link: u64, result: Result<MemoryInfo, String>) {

@@ -480,7 +480,7 @@ impl App {
             let error = held.and_then(|held| self.machines.reason(held));
             let retry_at = held.and_then(Held::retry_at);
             let memory = held.and_then(Self::held_memory);
-            let pressure = memory.as_ref().and_then(|memory| memory.pressure);
+            let pressure = held.and_then(Self::held_pressure);
             Info { retry_at, memory, pressure, ..Info::of(machine, held.map(|held| &held.status), problem, error) }
         })
         .collect()

@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use ratatui::buffer::Buffer;
 use ratatui::style::Color;
 use serde_json::Value;
 
@@ -57,8 +58,13 @@ impl Watched {
         Self { app, rx, start, second: 0 }
     }
 
+    #[cfg(unix)]
     fn new() -> Self {
         Self::of(app())
+    }
+
+    fn empty() -> Self {
+        Self::of(empty_app())
     }
 
     fn for_seconds(&mut self, seconds: u64, read: Reader) -> &mut Self {
@@ -126,7 +132,7 @@ mod the_button {
 
     #[test]
     fn shows_once_memory_pressure_lasts() {
-        let mut watched = Watched::new();
+        let mut watched = Watched::empty();
         watched.for_seconds(25, memory_high);
 
         assert_eq!(watched.app.pressure_shown(), Some((Resource::Memory, Level::High)));
@@ -139,7 +145,7 @@ mod the_button {
 
     #[test]
     fn a_short_spike_shows_nothing() {
-        let mut watched = Watched::new();
+        let mut watched = Watched::empty();
         watched.for_seconds(10, memory_high).for_seconds(120, at_rest);
 
         assert_eq!(watched.app.pressure_shown(), None);
@@ -148,7 +154,7 @@ mod the_button {
 
     #[test]
     fn goes_once_the_computer_recovers() {
-        let mut watched = Watched::new();
+        let mut watched = Watched::empty();
         watched.for_seconds(25, memory_high);
         assert!(watched.app.pressure_shown().is_some());
 
@@ -161,7 +167,7 @@ mod the_button {
     #[case::by_memory(memory_high as Reader, 25, Sort::Memory)]
     #[case::by_cpu(cpu_high as Reader, 65, Sort::Cpu)]
     fn opens_processes_sorted_by_what_is_short(#[case] read: Reader, #[case] seconds: u64, #[case] sort: Sort) {
-        let mut watched = Watched::new();
+        let mut watched = Watched::empty();
         watched.for_seconds(seconds, read);
         let button = watched.button();
         assert!(!button.is_empty());
@@ -180,7 +186,7 @@ mod a_critical_level {
 
     #[test]
     fn without_panes_tells_once_without_naming_one() {
-        let mut watched = Watched::of(empty_app());
+        let mut watched = Watched::empty();
         watched.for_seconds(25, memory_critical);
         watched.heaviest_answered();
 
@@ -220,7 +226,7 @@ mod a_critical_level {
 
     #[test]
     fn can_be_kept_from_the_window_but_not_from_programs() {
-        let mut watched = Watched::of(empty_app());
+        let mut watched = Watched::empty();
         watched.app.config.pressure_notice = false;
         watched.for_seconds(25, memory_critical);
         watched.heaviest_answered();
@@ -229,6 +235,19 @@ mod a_critical_level {
         assert_eq!(watched.app.outbox.take_notifications(), Vec::new());
         assert_eq!(watched.told().len(), 1);
     }
+
+    #[test]
+    fn whose_heaviest_pane_answers_after_the_level_changed_is_not_told() {
+        let mut watched = Watched::empty();
+        watched.for_seconds(25, memory_critical).for_seconds(5, unread);
+        watched.heaviest_answered();
+
+        assert!(watched.app.messages.toast.is_none());
+        assert_eq!(watched.app.outbox.take_notifications(), Vec::new());
+        let told = watched.told();
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert_eq!(told[0].3, Some(Level::Unknown));
+    }
 }
 
 mod events {
@@ -236,7 +255,7 @@ mod events {
 
     #[test]
     fn say_each_change_but_not_the_first_reading() {
-        let mut watched = Watched::new();
+        let mut watched = Watched::empty();
         assert_eq!(watched.told(), Vec::new());
 
         watched.for_seconds(25, memory_high);
@@ -251,7 +270,7 @@ mod events {
 
     #[test]
     fn say_when_a_level_can_no_longer_be_read() {
-        let mut watched = Watched::new();
+        let mut watched = Watched::empty();
         watched.for_seconds(25, memory_high);
         watched.told();
 

@@ -204,6 +204,21 @@ mod gauge {
         assert_eq!(shown_at(&shown, 60), N);
     }
 
+    #[rstest]
+    #[case::high(H)]
+    #[case::critical(C)]
+    fn a_gap_drops_a_raised_level_at_once(#[case] raised: Level) {
+        let mut gauge = Gauge::memory();
+        let start = Instant::now();
+        for second in (0..=30).step_by(5) {
+            gauge.step(raised, start + Duration::from_secs(second));
+        }
+        assert_eq!(gauge.shown(), raised);
+
+        assert_eq!(gauge.step(N, start + Duration::from_secs(100)), Some(N));
+        assert_eq!(gauge.step(raised, start + Duration::from_secs(105)), None);
+    }
+
     #[test]
     fn unknown_shows_at_once_and_the_next_reading_is_normal_at_once() {
         let steps = [every_five(0, 20, H), vec![(25, U), (30, H)]].concat();

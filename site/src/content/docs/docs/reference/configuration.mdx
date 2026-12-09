@@ -136,7 +136,7 @@ Your [agent accounts](../../guides/accounts/). One section per agent that takes 
 | **sound when it needs you** | The file played when an agent waits for you or fails: an absolute path or one starting with `~/`, read on the window's computer. Empty plays the built-in one. |
 | **sound when it finishes** | The file played when an agent finishes. Empty plays the built-in one. |
 | **sound for subagents** | Also play it for agents started by another agent or by a flow. Off by default, so only the agents you started make a sound. With **notices for subagents** off, they play none either way. |
-| **pressure notice** | A toast and a desktop notification when this computer's memory or CPU turns critical, naming the pane that weighs most. On by default; off keeps the footer's button. See [`pressure_notice`](#pressure_notice). |
+| **pressure notice** | A toast and a desktop notification when this computer's memory or CPU turns critical, naming the pane that weighs most if there is one. On by default; off keeps the footer's button. See [`pressure_notice`](#pressure_notice). |
 | **check for updates** | *Every hour*: ask GitHub for the latest release when the server starts and then hourly, and offer to [update](../../installation/#update) when there is a newer one. *Never*: don't ask. |
 | **guided tour** | *On a new install*: the [guided tour](../../first-steps/#the-guided-tour-and-help) shows once by itself, the first time cornercase runs. *Only from Help*: it never shows by itself. See [`tour`](#tour). |
 | **start the tour** | Opens the guided tour. |
@@ -672,7 +672,7 @@ Whether the sound also plays for agents started by another agent (with `cornerca
 
 #### `pressure_notice`
 
-Whether a toast and a desktop notification say so when this computer's memory or CPU [turns critical](../../guides/projects-workspaces-tabs/#when-the-computer-struggles), naming the pane that weighs most. `true` by default; `false` keeps the footer's button and the `pressure` events for programs, and drops only the notice.
+Whether a toast and a desktop notification say so when this computer's memory or CPU [turns critical](../../guides/projects-workspaces-tabs/#when-the-computer-struggles), naming the pane that weighs most if there is one. `true` by default; `false` keeps the footer's button and the `pressure` events for programs, and drops only the notice.
 
 #### `check_updates`
 

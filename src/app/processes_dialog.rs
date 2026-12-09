@@ -53,7 +53,7 @@ pub(crate) enum ProcessesEvent {
     Sampled { generation: u64, result: Result<Sample> },
     Stopped(Vec<Stopped>),
     StopAnswered { request: u64, result: std::result::Result<ProcessStopped, Refusal> },
-    Heaviest { resource: Resource, result: Result<Sample> },
+    Heaviest { resource: Resource, episode: u64, result: Result<Sample> },
 }
 
 impl App {
@@ -90,7 +90,9 @@ impl App {
             ProcessesEvent::Sampled { generation, result } => self.processes_sampled(generation, result, area),
             ProcessesEvent::Stopped(stopped) => self.processes_stopped(&stopped),
             ProcessesEvent::StopAnswered { request, result } => self.process_stop_answered(request, result),
-            ProcessesEvent::Heaviest { resource, result } => self.heaviest_answered(resource, result),
+            ProcessesEvent::Heaviest { resource, episode, result } => {
+                self.heaviest_answered(resource, episode, result);
+            }
         }
     }
 

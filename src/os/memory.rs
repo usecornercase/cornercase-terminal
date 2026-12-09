@@ -2,7 +2,7 @@ use std::io;
 
 pub(crate) use imp::read;
 #[cfg(target_os = "macos")]
-pub(crate) use imp::statistics;
+pub(crate) use imp::{host, statistics};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Memory {
@@ -57,11 +57,17 @@ mod imp {
     use std::io;
     use std::mem::size_of;
     use std::ptr;
+    use std::sync::OnceLock;
 
     use super::{Memory, from_pages, unread};
 
     unsafe extern "C" {
         fn mach_host_self() -> libc::mach_port_t;
+    }
+
+    pub(crate) fn host() -> libc::mach_port_t {
+        static HOST: OnceLock<libc::mach_port_t> = OnceLock::new();
+        *HOST.get_or_init(|| unsafe { mach_host_self() })
     }
 
     fn total() -> io::Result<u64> {
@@ -82,7 +88,7 @@ mod imp {
         let mut count = libc::HOST_VM_INFO64_COUNT;
         let read = unsafe {
             libc::host_statistics64(
-                mach_host_self(),
+                host(),
                 libc::HOST_VM_INFO64,
                 (&raw mut info).cast::<libc::integer_t>(),
                 &raw mut count,

@@ -1,3 +1,4 @@
+use std::fmt::Write;
 use std::time::{Duration, Instant};
 
 use rstest::rstest;
@@ -12,12 +13,13 @@ const CPU_PSI: &str = "some avg10=57.04 avg60=20.11 avg300=5.00 total=987654\n\
 const OLD_CPU_PSI: &str = "some avg10=4.70 avg60=1.10 avg300=0.30 total=1000\n";
 const STAT: &str = "cpu  10132153 290696 3084719 46828483 16683 0 25195 0 175628 0\n\
                     cpu0 1393280 32966 572056 13343292 6130 0 17875 0 23933 0\n\
-                    intr 199292\n";
-const LOADAVG: &str = "12.00 8.50 4.20 9/1234 56789\n";
+                    intr 199292\n\
+                    procs_running 9\n\
+                    procs_blocked 14\n";
 
 fn sixteen_cores() -> String {
     let cores = (0..16).fold(String::new(), |mut cores, core| {
-        cores.push_str(&format!("cpu{core} 100 0 50 10 0 0 0 0\n"));
+        writeln!(cores, "cpu{core} 100 0 50 10 0 0 0 0").expect("a String takes any text");
         cores
     });
     format!("cpu  1600 0 800 160 0 0 0 0\n{cores}intr 1\n")
@@ -65,10 +67,14 @@ mod proc_files {
         assert_eq!(online_cpus(stat), count);
     }
 
-    #[test]
-    fn load1_is_the_first_word() {
-        assert_eq!(load1(LOADAVG), Some(12.0));
-        assert_eq!(load1("busy"), None);
+    #[rstest]
+    #[case::running_tasks_but_the_reader(STAT, Some(8.0))]
+    #[case::only_the_reader("procs_running 1\nprocs_blocked 30\n", Some(0.0))]
+    #[case::none_at_all("procs_running 0\n", Some(0.0))]
+    #[case::missing("procs_blocked 30\n", None)]
+    #[case::garbage("procs_running many\n", None)]
+    fn runnable_counts_running_tasks_but_not_blocked_ones(#[case] stat: &str, #[case] read: Option<f64>) {
+        assert_eq!(runnable(stat), read);
     }
 
     #[rstest]
@@ -89,13 +95,23 @@ mod proc_files {
 mod cpu_queue {
     use super::*;
 
-    fn linux(before: (u64, u64), after: (u64, u64), load: f64, cores: f64) -> Option<CpuSignal> {
-        queue(busy_of_ticks(before, after), waiting_of_load(load, cores))
+    fn linux(before: (u64, u64), after: (u64, u64), runnable: f64, cores: f64) -> Option<CpuSignal> {
+        queue(busy_of_ticks(before, after), waiting_of_load(runnable, cores))
     }
 
     #[test]
     fn all_cores_busy_with_one_task_each_wait_for_nothing() {
         let read = linux((1000, 5000), (1000, 5400), 4.0, 4.0);
+
+        assert_eq!(read, Some(CpuSignal::Queue { busy: 1.0, waiting: 0.0 }));
+    }
+
+    #[test]
+    fn tasks_blocked_on_io_on_busy_cores_wait_for_nothing() {
+        let stat = "cpu  1600 0 800 160 0 0 0 0\ncpu0 1 0 0 0\ncpu1 1 0 0 0\ncpu2 1 0 0 0\ncpu3 1 0 0 0\n\
+                    procs_running 5\nprocs_blocked 9\n";
+        let cores = online_cpus(stat).expect("cores");
+        let read = linux((1000, 5000), (1000, 5400), runnable(stat).expect("runnable"), cores);
 
         assert_eq!(read, Some(CpuSignal::Queue { busy: 1.0, waiting: 0.0 }));
     }
@@ -165,25 +181,57 @@ mod windows {
 
     const GB: u64 = 1 << 30;
 
+    const PAGE: u64 = 4096;
+
     #[test]
-    fn room_reads_the_commit_charge_against_its_limit() {
-        let room = room_of(16 * GB, 4 * GB, 24 * GB, 6 * GB, false);
+    fn room_reads_the_system_s_commit_charge_against_its_limit() {
+        let commit = commit_of(18 * GB / PAGE, 24 * GB / PAGE, PAGE);
+        let room = room_of(16 * GB, 4 * GB, commit, false);
 
         let expected =
             Room { total: 16 * GB, available: 4 * GB, commit: Some((18 * GB, 24 * GB)), low: false, paging: None };
         assert_eq!(room, Some(expected));
     }
 
-    #[test]
-    fn room_without_a_total_is_unread() {
-        assert_eq!(room_of(0, 0, 0, 0, true), None);
+    #[rstest]
+    #[case::no_limit(10, 0, PAGE, None)]
+    #[case::no_page_size(10, 20, 0, None)]
+    #[case::a_charge_past_its_limit(30, 20, PAGE, Some((20 * PAGE, 20 * PAGE)))]
+    #[case::too_many_bytes_to_count(1, u64::MAX, PAGE, None)]
+    fn the_commit_charge_needs_a_limit(
+        #[case] used: u64,
+        #[case] limit: u64,
+        #[case] page: u64,
+        #[case] commit: Option<(u64, u64)>,
+    ) {
+        assert_eq!(commit_of(used, limit, page), commit);
     }
 
     #[test]
-    fn room_without_a_commit_limit_has_no_commit() {
-        let room = room_of(8 * GB, GB, 0, 0, true).expect("room");
+    fn room_without_a_total_is_unread() {
+        assert_eq!(room_of(0, 0, None, true), None);
+    }
+
+    #[test]
+    fn room_without_the_system_s_commit_has_no_commit() {
+        let room = room_of(8 * GB, GB, None, true).expect("room");
 
         assert_eq!((room.commit, room.low), (None, true));
+    }
+
+    #[test]
+    fn a_handle_that_failed_to_open_is_tried_again() {
+        let mut slot: Option<u32> = None;
+
+        assert_eq!(opened(&mut slot, || None), None);
+        assert_eq!(opened(&mut slot, || Some(7)), Some(&7));
+    }
+
+    #[test]
+    fn a_handle_that_opened_is_kept() {
+        let mut slot = Some(7);
+
+        assert_eq!(opened(&mut slot, || panic!("opened again")), Some(&7));
     }
 
     #[test]

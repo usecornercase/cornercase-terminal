@@ -216,7 +216,8 @@ impl Gauge {
         if raw == Level::Unknown {
             return self.set(Level::Unknown);
         }
-        if self.history.back().is_some_and(|(at, _)| now.saturating_duration_since(*at) > GAP) {
+        let gap = self.history.back().is_some_and(|(at, _)| now.saturating_duration_since(*at) > GAP);
+        if gap {
             self.history.clear();
         }
         self.history.push_back((now, raw));
@@ -225,7 +226,8 @@ impl Gauge {
             self.history.pop_front();
         }
         let up = self.lasting(now).filter(|level| level.raised()).unwrap_or(Level::Normal);
-        let next = match (self.shown, self.highest_since(now)) {
+        let before = if gap { Level::Unknown } else { self.shown };
+        let next = match (before, self.highest_since(now)) {
             (Level::Unknown, _) => up,
             (shown, Some(highest)) => up.max(shown.min(highest)),
             (shown, None) => up.max(shown),
@@ -260,13 +262,19 @@ impl Gauge {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Episode {
     told: bool,
+    number: u64,
 }
 
 impl Episode {
+    pub(crate) fn number(&self) -> u64 {
+        self.number
+    }
+
     pub(crate) fn tell(&mut self, shown: Level) -> bool {
         match shown {
             Level::Critical if !self.told => {
                 self.told = true;
+                self.number = self.number.wrapping_add(1);
                 true
             }
             Level::Normal | Level::Unknown => {

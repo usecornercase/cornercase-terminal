@@ -68,6 +68,14 @@ impl PressureState {
             Resource::Cpu => &mut self.cpu_episode,
         }
     }
+
+    fn still_critical(&self, resource: Resource, episode: u64) -> bool {
+        let (gauge, current) = match resource {
+            Resource::Memory => (&self.memory, &self.memory_episode),
+            Resource::Cpu => (&self.cpu, &self.cpu_episode),
+        };
+        gauge.shown() == Level::Critical && current.number() == episode
+    }
 }
 
 impl App {
@@ -91,17 +99,22 @@ impl App {
         }
     }
 
-    fn find_heaviest(&self, resource: Resource) {
+    fn find_heaviest(&mut self, resource: Resource) {
         let places = self.process_places();
+        let episode = self.machines.pressure.episode(resource).number();
         let job = Job::new(log::Level::Debug, "pressure", "heaviest").with("resource", resource.name());
         self.spawn_job(
             job,
             move || processes::sample(&places, None, BASELINE),
-            move |result, _| Some(AppEvent::Processes(ProcessesEvent::Heaviest { resource, result })),
+            move |result, _| Some(AppEvent::Processes(ProcessesEvent::Heaviest { resource, episode, result })),
         );
     }
 
-    pub(super) fn heaviest_answered(&mut self, resource: Resource, result: Result<Sample>) {
+    pub(super) fn heaviest_answered(&mut self, resource: Resource, episode: u64, result: Result<Sample>) {
+        if !self.machines.pressure.still_critical(resource, episode) {
+            log::debug!("pressure", "heaviest too late", resource = resource.name());
+            return;
+        }
         let heaviest = result.ok().and_then(|sample| self.heaviest(resource, &sample));
         let critical = pressure::sentence(resource, Level::High, Level::Critical);
         let (text, panes) = match heaviest {

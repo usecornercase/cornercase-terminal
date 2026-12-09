@@ -1,4 +1,4 @@
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub(crate) struct Signals {
@@ -9,16 +9,10 @@ pub(crate) struct Signals {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum MemorySignal {
     #[cfg_attr(not(any(target_os = "linux", test)), expect(dead_code, reason = "only Linux has PSI"))]
-    Stall {
-        some10: f64,
-        full10: f64,
-    },
+    Stall { some10: f64, full10: f64 },
     #[cfg_attr(not(any(target_os = "macos", test)), expect(dead_code, reason = "only macOS gives a kernel level"))]
-    Kernel {
-        level: KernelLevel,
-        swapins: f64,
-        decompressions: f64,
-    },
+    Kernel { level: KernelLevel, swapins: f64, decompressions: f64 },
+    #[cfg_attr(all(target_os = "macos", not(test)), expect(dead_code, reason = "macOS gives a kernel level instead"))]
     Room(Room),
 }
 
@@ -91,7 +85,7 @@ fn waiting_of_load(load: f64, cores: f64) -> f64 {
 
 #[cfg(any(target_os = "linux", target_os = "macos", test))]
 #[expect(clippy::cast_precision_loss, reason = "a rate needs no exact bytes")]
-fn rate(before: u64, after: u64, unit: u64, elapsed: Duration) -> Option<f64> {
+fn rate(before: u64, after: u64, unit: u64, elapsed: std::time::Duration) -> Option<f64> {
     let seconds = elapsed.as_secs_f64();
     (seconds > 0.0).then(|| after.saturating_sub(before) as f64 * unit as f64 / seconds)
 }
@@ -131,8 +125,9 @@ fn busy_of_ticks(before: (u64, u64), after: (u64, u64)) -> Option<f64> {
 }
 
 #[cfg(any(target_os = "linux", test))]
-fn load1(text: &str) -> Option<f64> {
-    text.split_whitespace().next()?.parse().ok().filter(|load: &f64| load.is_finite())
+fn runnable(stat: &str) -> Option<f64> {
+    let running: u32 = stat.lines().find_map(|line| line.strip_prefix("procs_running ")?.trim().parse().ok())?;
+    Some(f64::from(running.saturating_sub(1)))
 }
 
 #[cfg(any(target_os = "linux", test))]
@@ -160,9 +155,22 @@ fn busy_of(before: [u32; 4], after: [u32; 4]) -> Option<f64> {
 }
 
 #[cfg(any(windows, test))]
-fn room_of(total: u64, available: u64, commit_total: u64, commit_available: u64, low: bool) -> Option<Room> {
-    let commit = (commit_total > 0).then(|| (commit_total.saturating_sub(commit_available), commit_total));
+fn room_of(total: u64, available: u64, commit: Option<(u64, u64)>, low: bool) -> Option<Room> {
     (total > 0).then_some(Room { total, available: available.min(total), commit, low, paging: None })
+}
+
+#[cfg(any(windows, test))]
+fn commit_of(used_pages: u64, limit_pages: u64, page: u64) -> Option<(u64, u64)> {
+    let limit = limit_pages.checked_mul(page).filter(|limit| *limit > 0)?;
+    Some((used_pages.saturating_mul(page).min(limit), limit))
+}
+
+#[cfg(any(windows, test))]
+fn opened<T>(slot: &mut Option<T>, open: impl FnOnce() -> Option<T>) -> Option<&T> {
+    if slot.is_none() {
+        *slot = open();
+    }
+    slot.as_ref()
 }
 
 #[cfg(any(windows, test))]
@@ -183,7 +191,7 @@ mod imp {
     use std::time::Instant;
 
     use super::{
-        CpuSignal, MemorySignal, Room, busy_of_ticks, cpu_ticks, load1, online_cpus, psi, queue, rate, vmstat_field,
+        CpuSignal, MemorySignal, Room, busy_of_ticks, cpu_ticks, online_cpus, psi, queue, rate, runnable, vmstat_field,
         waiting_of_load,
     };
     use crate::os::memory::meminfo;
@@ -228,8 +236,7 @@ mod imp {
             let stat = file("/proc/stat")?;
             let ticks = cpu_ticks(&stat)?;
             let before = self.ticks.replace(ticks)?;
-            let load = load1(&file("/proc/loadavg")?)?;
-            queue(busy_of_ticks(before, ticks), waiting_of_load(load, online_cpus(&stat)?))
+            queue(busy_of_ticks(before, ticks), waiting_of_load(runnable(&stat)?, online_cpus(&stat)?))
         }
     }
 }
@@ -242,11 +249,7 @@ mod imp {
     use std::time::Instant;
 
     use super::{CpuSignal, MemorySignal, busy_of, cores, kernel_level, queue, rate, waiting_of_load};
-    use crate::os::memory::statistics;
-
-    unsafe extern "C" {
-        fn mach_host_self() -> libc::mach_port_t;
-    }
+    use crate::os::memory::{host, statistics};
 
     #[derive(Default)]
     pub(super) struct Probe {
@@ -273,7 +276,7 @@ mod imp {
         let mut count = libc::HOST_CPU_LOAD_INFO_COUNT;
         let read = unsafe {
             libc::host_statistics(
-                mach_host_self(),
+                host(),
                 libc::HOST_CPU_LOAD_INFO,
                 (&raw mut info).cast::<libc::integer_t>(),
                 &raw mut count,
@@ -328,71 +331,77 @@ mod imp {
         PDH_FMT_COUNTERVALUE, PDH_FMT_DOUBLE, PDH_HCOUNTER, PDH_HQUERY, PdhAddEnglishCounterW, PdhCloseQuery,
         PdhCollectQueryData, PdhGetFormattedCounterValue, PdhOpenQueryW,
     };
+    use windows_sys::Win32::System::ProcessStatus::{GetPerformanceInfo, PERFORMANCE_INFORMATION};
     use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
     use windows_sys::Win32::System::Threading::GetSystemTimes;
 
-    use super::{CpuSignal, MemorySignal, busy_of_times, cores, queue, room_of, waiting_of_queue};
+    use super::{CpuSignal, MemorySignal, busy_of_times, commit_of, cores, opened, queue, room_of, waiting_of_queue};
 
     const QUEUE_COUNTER: &str = r"\System\Processor Queue Length";
 
-    struct Handles {
-        low: HANDLE,
-        query: PDH_HQUERY,
-        queue: PDH_HCOUNTER,
+    struct Low(HANDLE);
+
+    unsafe impl Send for Low {}
+    unsafe impl Sync for Low {}
+
+    impl Low {
+        fn open() -> Option<Self> {
+            let low = unsafe { CreateMemoryResourceNotification(LowMemoryResourceNotification) };
+            (!low.is_null()).then_some(Self(low))
+        }
+
+        fn signalled(&self) -> bool {
+            let mut state = 0;
+            let read = unsafe { QueryMemoryResourceNotification(self.0, &raw mut state) };
+            read != 0 && state != 0
+        }
     }
 
-    unsafe impl Send for Handles {}
-    unsafe impl Sync for Handles {}
+    impl Drop for Low {
+        fn drop(&mut self) {
+            unsafe { CloseHandle(self.0) };
+        }
+    }
 
-    impl Handles {
-        fn open() -> Self {
-            let low = unsafe { CreateMemoryResourceNotification(LowMemoryResourceNotification) };
-            let (query, queue) = open_queue().unwrap_or((ptr::null_mut(), ptr::null_mut()));
-            Self { low, query, queue }
+    struct Queue {
+        query: PDH_HQUERY,
+        counter: PDH_HCOUNTER,
+    }
+
+    unsafe impl Send for Queue {}
+    unsafe impl Sync for Queue {}
+
+    impl Queue {
+        fn open() -> Option<Self> {
+            let mut query: PDH_HQUERY = ptr::null_mut();
+            if unsafe { PdhOpenQueryW(ptr::null(), 0, &raw mut query) } != 0 {
+                return None;
+            }
+            let path: Vec<u16> = QUEUE_COUNTER.encode_utf16().chain(Some(0)).collect();
+            let mut counter: PDH_HCOUNTER = ptr::null_mut();
+            if unsafe { PdhAddEnglishCounterW(query, path.as_ptr(), 0, &raw mut counter) } != 0 {
+                unsafe { PdhCloseQuery(query) };
+                return None;
+            }
+            Some(Self { query, counter })
         }
 
-        fn low(&self) -> bool {
-            let mut state = 0;
-            !self.low.is_null()
-                && unsafe { QueryMemoryResourceNotification(self.low, &raw mut state) } != 0
-                && state != 0
-        }
-
-        fn queue(&self) -> Option<f64> {
-            if self.query.is_null() || unsafe { PdhCollectQueryData(self.query) } != 0 {
+        fn length(&self) -> Option<f64> {
+            if unsafe { PdhCollectQueryData(self.query) } != 0 {
                 return None;
             }
             let mut value: PDH_FMT_COUNTERVALUE = unsafe { std::mem::zeroed() };
             let read =
-                unsafe { PdhGetFormattedCounterValue(self.queue, PDH_FMT_DOUBLE, ptr::null_mut(), &raw mut value) };
-            let queue = unsafe { value.Anonymous.doubleValue };
-            (read == 0 && queue.is_finite()).then_some(queue)
+                unsafe { PdhGetFormattedCounterValue(self.counter, PDH_FMT_DOUBLE, ptr::null_mut(), &raw mut value) };
+            let length = unsafe { value.Anonymous.doubleValue };
+            (read == 0 && length.is_finite()).then_some(length)
         }
     }
 
-    impl Drop for Handles {
+    impl Drop for Queue {
         fn drop(&mut self) {
-            if !self.low.is_null() {
-                unsafe { CloseHandle(self.low) };
-            }
-            if !self.query.is_null() {
-                unsafe { PdhCloseQuery(self.query) };
-            }
+            unsafe { PdhCloseQuery(self.query) };
         }
-    }
-
-    fn open_queue() -> Option<(PDH_HQUERY, PDH_HCOUNTER)> {
-        let mut query: PDH_HQUERY = ptr::null_mut();
-        if unsafe { PdhOpenQueryW(ptr::null(), 0, &raw mut query) } != 0 {
-            return None;
-        }
-        let path: Vec<u16> = QUEUE_COUNTER.encode_utf16().chain(Some(0)).collect();
-        let mut counter: PDH_HCOUNTER = ptr::null_mut();
-        if unsafe { PdhAddEnglishCounterW(query, path.as_ptr(), 0, &raw mut counter) } != 0 {
-            unsafe { PdhCloseQuery(query) };
-            return None;
-        }
-        Some((query, counter))
     }
 
     fn ticks(time: FILETIME) -> u64 {
@@ -405,27 +414,14 @@ mod imp {
         (read != 0).then(|| (ticks(idle), ticks(kernel), ticks(user)))
     }
 
-    #[derive(Default)]
-    pub(super) struct Probe {
-        handles: Option<Handles>,
-        times: Option<(u64, u64, u64)>,
-    }
-
-    impl Probe {
-        fn handles(&mut self) -> &Handles {
-            self.handles.get_or_insert_with(Handles::open)
+    fn commit() -> Option<(u64, u64)> {
+        let mut info: PERFORMANCE_INFORMATION = unsafe { std::mem::zeroed() };
+        let size = u32::try_from(size_of::<PERFORMANCE_INFORMATION>()).unwrap_or(u32::MAX);
+        if unsafe { GetPerformanceInfo(&raw mut info, size) } == 0 {
+            return None;
         }
-
-        pub(super) fn memory(&mut self, _now: Instant) -> Option<MemorySignal> {
-            memory(self.handles().low())
-        }
-
-        pub(super) fn cpu(&mut self) -> Option<CpuSignal> {
-            let waiting = self.handles().queue();
-            let times = system_times()?;
-            let before = self.times.replace(times)?;
-            queue(busy_of_times(before, times), waiting_of_queue(waiting?, cores()))
-        }
+        let pages = |count: usize| u64::try_from(count).unwrap_or(u64::MAX);
+        commit_of(pages(info.CommitTotal), pages(info.CommitLimit), pages(info.PageSize))
     }
 
     fn memory(low: bool) -> Option<MemorySignal> {
@@ -434,9 +430,27 @@ mod imp {
         if unsafe { GlobalMemoryStatusEx(&raw mut status) } == 0 {
             return None;
         }
-        let room =
-            room_of(status.ullTotalPhys, status.ullAvailPhys, status.ullTotalPageFile, status.ullAvailPageFile, low);
-        room.map(MemorySignal::Room)
+        room_of(status.ullTotalPhys, status.ullAvailPhys, commit(), low).map(MemorySignal::Room)
+    }
+
+    #[derive(Default)]
+    pub(super) struct Probe {
+        low: Option<Low>,
+        queue: Option<Queue>,
+        times: Option<(u64, u64, u64)>,
+    }
+
+    impl Probe {
+        pub(super) fn memory(&mut self, _now: Instant) -> Option<MemorySignal> {
+            memory(opened(&mut self.low, Low::open).is_some_and(Low::signalled))
+        }
+
+        pub(super) fn cpu(&mut self) -> Option<CpuSignal> {
+            let waiting = opened(&mut self.queue, Queue::open).and_then(Queue::length);
+            let times = system_times()?;
+            let before = self.times.replace(times)?;
+            queue(busy_of_times(before, times), waiting_of_queue(waiting?, cores()))
+        }
     }
 }
 
