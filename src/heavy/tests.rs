@@ -210,6 +210,23 @@ mod settling {
         settles_at(&mut line, 12);
     }
 
+    #[rstest]
+    #[case::the_floor_exactly(GB, 64 * MIB, 12)]
+    #[case::just_over_the_floor(GB, 64 * MIB + 1, 16)]
+    #[case::the_share_exactly(20 * GB, GB, 12)]
+    #[case::just_over_the_share(20 * GB, GB + 1, 16)]
+    fn a_rise_counts_only_past_the_larger_of_the_floor_and_the_share(
+        #[case] from: u64,
+        #[case] rise: u64,
+        #[case] settled: u64,
+    ) {
+        let mut line = Line::new(&[GB, GB]);
+        line.decide(room(64 * GB), 0);
+        line.measure(1, Some(from), 2);
+        line.measure(1, Some(from + rise), 6);
+        settles_at(&mut line, settled);
+    }
+
     #[test]
     fn a_rise_of_more_than_the_share_counts() {
         let mut line = Line::new(&[GB, GB]);

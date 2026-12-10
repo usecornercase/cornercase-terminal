@@ -253,12 +253,12 @@ fn figures(line: &ProcessLine) -> (String, String) {
 
 fn text_spans(text: String, line: &ProcessLine, base: Style) -> Vec<Span<'static>> {
     let waiting = line.turn.is_some_and(|turn| turn.waiting);
-    match text.split_once(WHY_END).filter(|_| waiting) {
-        Some((why, rest)) => {
-            vec![Span::styled(why.to_string(), base.fg(Color::Yellow)), Span::styled(format!("{WHY_END}{rest}"), base)]
-        }
-        None => vec![Span::styled(text, base)],
-    }
+    let Some((why, _)) = line.text.split_once(WHY_END).filter(|_| waiting) else {
+        return vec![Span::styled(text, base)];
+    };
+    let cut = text.char_indices().nth(why.chars().count()).map_or(text.len(), |(at, _)| at);
+    let (why, rest) = text.split_at(cut);
+    vec![Span::styled(why.to_string(), base.fg(Color::Yellow)), Span::styled(rest.to_string(), base)]
 }
 
 pub(crate) fn cpu_text(cpu: f64) -> String {

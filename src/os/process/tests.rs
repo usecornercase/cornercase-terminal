@@ -61,6 +61,30 @@ mod running_through {
         let read: i32 = std::fs::read_to_string(&file).expect("written").trim().parse().expect("a number");
         assert_eq!(read, nice.map_or(own, |nice| own.max(nice)));
     }
+
+    #[cfg(windows)]
+    #[rstest::rstest]
+    #[case::lowered(Some(10))]
+    #[case::left(None)]
+    fn the_priority_is_lowered_only_when_asked(#[case] nice: Option<i32>) {
+        let tmp = crate::test_util::TempDir::new();
+        let file = tmp.path().join("class");
+        let class = |pid: &str| format!("(Get-Process -Id {pid}).PriorityClass.ToString()");
+        let script = format!(
+            "({} + ' ' + {}) | Out-File -Encoding ascii -FilePath '{}'",
+            class("$PID"),
+            class(&std::process::id().to_string()),
+            file.display()
+        );
+        let mut command = Command::new("powershell");
+        command.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
+
+        run_through(&mut command, nice).expect("ran");
+
+        let read = std::fs::read_to_string(&file).expect("written");
+        let (child, parent) = read.trim().split_once(' ').expect("two classes");
+        assert_eq!(child, if nice.is_some() { "BelowNormal" } else { parent });
+    }
 }
 
 mod ending {
@@ -70,6 +94,9 @@ mod ending {
     #[case::success(0, 0)]
     #[case::failure(3, 3)]
     #[case::a_code_past_a_byte(259, 3)]
+    #[case::a_failure_whose_low_byte_is_zero(256, 1)]
+    #[case::a_negative_failure(-1_073_741_819, 5)]
+    #[case::a_negative_failure_whose_low_byte_is_zero(-1_073_741_824, 1)]
     fn ends_with_the_command_s_code(#[case] code: i32, #[case] byte: u8) {
         assert_eq!(end_as(Ended::Code(code)), byte);
     }

@@ -17,7 +17,11 @@ pub(crate) enum Ended {
 }
 
 fn code_byte(code: i32) -> u8 {
-    u8::try_from(code & 0xff).unwrap_or(1)
+    match u8::try_from(code & 0xff) {
+        Ok(0) if code != 0 => 1,
+        Ok(byte) => byte,
+        Err(_) => 1,
+    }
 }
 
 pub(crate) struct Grouped {

@@ -244,6 +244,21 @@ fn processes_with_turns_compact() {
 }
 
 #[test]
+fn a_waiting_reason_cut_short_by_a_narrow_dialog_stays_yellow() {
+    let narrow = (40, 28);
+    let p = Processes { compact: true, selected: None, ..with_turns() };
+    let row = at(&p, narrow, 1);
+    let terminal = render_sized(&shown(p), narrow.0, narrow.1);
+    let buffer = terminal.backend().buffer();
+
+    let cells: Vec<_> = (row.x..row.right()).map(|x| &buffer[(x, row.y)]).collect();
+    let text: String = cells.iter().map(|cell| cell.symbol()).collect();
+    assert!(text.contains("1st in line") && !text.contains(" · "), "{text:?}");
+    let first = cells.iter().find(|cell| cell.symbol() == "1").expect("the reason");
+    assert_eq!(first.fg, Color::Yellow);
+}
+
+#[test]
 fn a_waiting_turn_offers_start_now_and_a_running_one_nothing() {
     let p = Processes { selected: Some(1), ..with_turns() };
     let hit = |r: Rect| processes_hit(screen(BIG), &p, Position::new(r.right() - 3, r.y));

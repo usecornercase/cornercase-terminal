@@ -8,7 +8,7 @@ use super::{App, Streamed};
 use crate::control::heavy::{ENDED, RUNNING, TurnInfo, TurnLine, TurnList, WAITING};
 use crate::control::{Ids, What, streamed_line};
 use crate::heavy::measure::{self, Measure};
-use crate::heavy::{REMIND, Reading, Turn, Turns, lasted};
+use crate::heavy::{REMIND, Reading, SAMPLE, Turn, Turns, lasted};
 use crate::log::{self, Job};
 use crate::process::command_line;
 use crate::processes::dialog::TurnRow;
@@ -33,6 +33,7 @@ pub(super) struct HeavyState {
     pub(super) measure: Measure,
     measuring: bool,
     next_measure: Option<Instant>,
+    next_decide: Option<Instant>,
     said: HashMap<u64, Instant>,
 }
 
@@ -43,6 +44,7 @@ impl Default for HeavyState {
             measure: measure::measure,
             measuring: false,
             next_measure: None,
+            next_decide: None,
             said: HashMap::new(),
         }
     }
@@ -60,7 +62,10 @@ impl App {
             return;
         }
         self.measure_heavy(now);
-        self.decide_heavy(now, None);
+        if self.machines.heavy.next_decide.is_none_or(|next| now >= next) {
+            self.machines.heavy.next_decide = Some(now + SAMPLE);
+            self.decide_heavy(now, None);
+        }
         self.remind_heavy(now);
     }
 
@@ -68,7 +73,8 @@ impl App {
         let state = &self.machines.heavy;
         let measure = state.next_measure.filter(|_| state.turns.sample_every(now).is_some());
         let remind = state.said.values().map(|said| *said + REMIND).min();
-        [measure, remind].into_iter().flatten().min().map(|at| at.saturating_duration_since(now))
+        let decide = state.next_decide.filter(|_| state.turns.waiting().next().is_some());
+        [measure, remind, decide].into_iter().flatten().min().map(|at| at.saturating_duration_since(now))
     }
 
     fn measure_heavy(&mut self, now: Instant) {
@@ -249,11 +255,11 @@ impl App {
     }
 
     pub(super) fn start_turn_from_processes(&mut self, turn: u64) {
-        let text = match self.start_turn_now(turn, Instant::now()) {
-            Ok(()) => format!("started turn {turn} now"),
-            Err(refusal) => refusal.message,
+        let (text, icon) = match self.start_turn_now(turn, Instant::now()) {
+            Ok(()) => (format!("started turn {turn} now"), ui::ToastIcon::Check),
+            Err(refusal) => (refusal.message, ui::ToastIcon::Bug),
         };
-        self.messages.toast = Some(Toast::new(text, ui::ToastIcon::Check));
+        self.messages.toast = Some(Toast::new(text, icon));
     }
 
     pub(super) fn heavy_rows_changed(&mut self) {

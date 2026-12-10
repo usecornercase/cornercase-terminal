@@ -33,6 +33,11 @@ fn take(app: &mut App, client: u64, extra: &Value) -> Value {
         .unwrap_or_else(|e| panic!("take refused: {} {}", e.code, e.message))
 }
 
+fn first_then_second(app: &mut App) {
+    take(app, FIRST, &json!({}));
+    take(app, SECOND, &json!({}));
+}
+
 fn pushed_to(app: &mut App, client: u64) -> Vec<Value> {
     app.take_events()
         .into_iter()
@@ -85,8 +90,7 @@ mod taking {
     #[test]
     fn a_turn_that_ends_lets_the_next_start() {
         let (mut app, _rx, _config) = app();
-        take(&mut app, FIRST, &json!({}));
-        take(&mut app, SECOND, &json!({}));
+        first_then_second(&mut app);
         app.take_events();
 
         app.forget(FIRST);
@@ -97,8 +101,7 @@ mod taking {
     #[test]
     fn a_turn_that_leaves_while_waiting_is_forgotten() {
         let (mut app, _rx, _config) = app();
-        take(&mut app, FIRST, &json!({}));
-        take(&mut app, SECOND, &json!({}));
+        first_then_second(&mut app);
 
         app.forget(SECOND);
 
@@ -182,6 +185,31 @@ mod by_hand {
 
         assert_eq!(refused.code, code);
     }
+
+    #[rstest]
+    #[case::a_waiting_one(2, "started turn 2 now", ui::ToastIcon::Check)]
+    #[case::a_running_one(1, "turn 1 is already running", ui::ToastIcon::Bug)]
+    fn start_now_in_processes_says_how_it_went(#[case] turn: u64, #[case] message: &str, #[case] icon: ui::ToastIcon) {
+        let (mut app, _rx, _config) = waiting();
+
+        app.start_turn_from_processes(turn);
+
+        let toast = app.messages.toast.as_ref().expect("a toast");
+        assert_eq!((toast.message.as_str(), toast.icon), (message, icon));
+    }
+
+    #[test]
+    fn the_list_tells_what_a_running_turn_uses_and_when_it_started() {
+        let (mut app, _rx, _config) = waiting();
+        app.machines.heavy.turns.measured(1, Some(2 * GB), Instant::now());
+
+        let list = asked(&mut app, THIRD, &json!({"action": "list"})).expect("a list");
+
+        assert_eq!(list["turns"][0]["memory"], 2 * GB);
+        assert!(list["turns"][0]["started"].is_string(), "{list}");
+        assert_eq!(list["turns"][1]["memory"], Value::Null);
+        assert_eq!(list["turns"][1]["started"], Value::Null);
+    }
 }
 
 mod events {
@@ -209,8 +237,7 @@ mod events {
         let follow = json!({"contract": 1, "command": "events", "args": {}}).to_string();
         app.request(FOLLOWER, &follow, Some(AREA), Instant::now());
         app.take_answers();
-        take(&mut app, FIRST, &json!({}));
-        take(&mut app, SECOND, &json!({}));
+        first_then_second(&mut app);
 
         app.forget(FIRST);
 
@@ -221,13 +248,14 @@ mod events {
 
 mod over_time {
     use super::*;
-    use crate::heavy::{REMIND, SETTLE_LIMIT};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use crate::heavy::{REMIND, SAMPLE, SETTLE_LIMIT};
 
     fn second_waits() -> (App, Receiver<AppEvent>, TempDir, Instant) {
         let (mut app, rx, config) = app();
         let asked = Instant::now();
-        take(&mut app, FIRST, &json!({}));
-        take(&mut app, SECOND, &json!({}));
+        first_then_second(&mut app);
         app.take_events();
         (app, rx, config, asked)
     }
@@ -254,6 +282,26 @@ mod over_time {
 
         app.decide_heavy(asked + late, None);
         assert_eq!(pushed_to(&mut app, SECOND), [json!({"turn": 2, "state": "running", "lower": true})]);
+    }
+
+    static READS: AtomicUsize = AtomicUsize::new(0);
+
+    #[test]
+    fn the_loop_reads_the_memory_for_a_waiting_turn_once_per_sample() {
+        let (mut app, _rx, _config, asked) = second_waits();
+        growing_until(&mut app, asked, Duration::from_secs(10));
+        app.machines.memory.read = || {
+            READS.fetch_add(1, Ordering::SeqCst);
+            Ok(Memory { total: 64 * GB, available: 48 * GB })
+        };
+
+        app.drive_heavy(asked + Duration::from_secs(1));
+        app.drive_heavy(asked + Duration::from_secs(2));
+        app.drive_heavy(asked + Duration::from_millis(2900));
+        assert_eq!(READS.load(Ordering::SeqCst), 1);
+
+        app.drive_heavy(asked + Duration::from_secs(1) + SAMPLE);
+        assert_eq!(READS.load(Ordering::SeqCst), 2);
     }
 
     #[test]
