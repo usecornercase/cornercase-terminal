@@ -143,6 +143,7 @@ mod ending {
         let mut first = spawned(&session, &format!("while [ ! -e '{}' ]; do sleep 0.1; done", done.display()));
         wait_until("the first runs", || turns(&session).first().is_some_and(|t| t["state"] == "running"));
         let second = spawned(&session, "echo second=$CORNERCASE_HEAVY");
+        wait_until("the second waits", || turns(&session).len() == 2);
         let mut third = spawned(&session, "echo third");
         wait_until("both wait", || turns(&session).len() == 3);
 
