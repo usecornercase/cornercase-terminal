@@ -380,6 +380,14 @@ mod texts {
     }
 
     #[rstest]
+    #[case::under_a_second(Duration::from_millis(600), 1)]
+    #[case::a_part_of_a_second_more(Duration::from_millis(40_100), 41)]
+    #[case::whole_seconds(Duration::from_secs(40), 40)]
+    fn about_rounds_a_duration_up_to_a_second_at_least(#[case] takes: Duration, #[case] seconds: u64) {
+        assert_eq!(about(takes), Duration::from_secs(seconds));
+    }
+
+    #[rstest]
     #[case::seconds(8, "8s")]
     #[case::minutes(130, "2m 10s")]
     #[case::hours(3_900, "1h 5m")]

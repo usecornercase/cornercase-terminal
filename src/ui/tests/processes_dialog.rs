@@ -226,13 +226,13 @@ fn with_turns() -> Processes {
     let mut p = processes();
     let turns = [
         turn(
-            "running 1m 5s · needs 2.4 GB (measured), about 40s · web-shop › fix/login › zsh",
+            "running 1m 5s · web-shop › fix/login › zsh · needs 2.4 GB (measured), about 40s",
             "sh -c sleep 5",
             2100 << 20,
             TurnMark { waiting: false, learned: true },
         ),
         turn(
-            "1st in line, 1.2 GB free · needs 3 GB (default) · /srv/api",
+            "1st in line, 1.2 GB free · /srv/api · needs 3 GB (default)",
             "build --release",
             3 << 30,
             TurnMark { waiting: true, learned: false },

@@ -365,9 +365,9 @@ mod learning {
         let info = waiting_info(&mut app, &json!({}));
 
         assert_eq!((info["source"].clone(), info["needs"].clone()), (json!("measured"), json!(MEASURED)), "{info}");
-        assert!(info["takes"].is_u64(), "{info}");
+        assert_eq!(info["takes"], 1, "a run shorter than a second reads as one: {info}");
         let rows = app.heavy_rows(Instant::now());
-        assert!(rows[1].text.contains("needs 1.2 GB (measured), about 0s"), "{}", rows[1].text);
+        assert!(rows[1].text.ends_with("· outside cornercase · needs 1.2 GB (measured), about 1s"), "{}", rows[1].text);
         assert!(rows[1].learned);
     }
 
@@ -451,9 +451,47 @@ mod learning {
         app.forget_turn_from_processes(turn);
         let forgot = "forgot what was measured for sh -c sleep 5".to_string();
         assert_eq!(toasted(&app), Some((forgot, ui::ToastIcon::Check)));
+        let listed = asked(&mut app, 50, &json!({"action": "list"})).expect("a list");
+        assert_eq!(
+            (listed["turns"][1]["source"].clone(), listed["turns"][1]["needs"].clone()),
+            (json!("default"), json!(3 * GB))
+        );
+        let row = app.heavy_rows(Instant::now()).remove(1);
+        assert!(row.text.ends_with("needs 3 GB (default)") && !row.learned, "{row:?}");
 
         app.forget_turn_from_processes(turn);
         assert_eq!(toasted(&app), Some(("nothing was measured for sh -c sleep 5".to_string(), ui::ToastIcon::Bug)));
+    }
+
+    #[test]
+    fn forgetting_a_similar_command_says_so_and_leaves_the_default() {
+        let (mut app, _rx, _config) = app();
+        runs(&mut app, &command(&["make", "test"]), learned::RUNS_ENOUGH);
+        let turn = waiting_info(&mut app, &command(&["make", "test", "unit"]))["turn"].as_u64().expect("a turn");
+
+        app.forget_turn_from_processes(turn);
+
+        let toast = app.messages.toast.as_ref().expect("a toast");
+        assert!(
+            toast.message.starts_with("forgot what was measured for a command similar to make"),
+            "{}",
+            toast.message
+        );
+        let listed = asked(&mut app, 50, &json!({"action": "list"})).expect("a list");
+        assert_eq!(listed["turns"][1]["source"], "default", "{listed}");
+    }
+
+    #[test]
+    fn a_running_turn_keeps_its_figures_but_offers_no_forget_once_forgotten() {
+        let (mut app, _rx, _config) = app();
+        runs(&mut app, &json!({}), learned::RUNS_ENOUGH);
+        take(&mut app, FIRST, &json!({}));
+        assert!(app.heavy_rows(Instant::now())[0].learned);
+
+        asked(&mut app, THIRD, &json!({"action": "forget", "entry": {}})).expect("forgot");
+
+        let row = app.heavy_rows(Instant::now()).remove(0);
+        assert!(row.text.contains("(measured)") && !row.learned, "{row:?}");
     }
 
     #[test]

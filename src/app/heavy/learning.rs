@@ -5,7 +5,7 @@ use super::HeavyEvent;
 use crate::app::App;
 use crate::app::event::AppEvent;
 use crate::heavy::Turn;
-use crate::heavy::learned::{self, End, Figures, Key, Ran};
+use crate::heavy::learned::{self, End, Figures, Key, Ran, Source};
 use crate::log::{self, Job};
 use crate::project::Hierarchy;
 use crate::{git, persist, time};
@@ -93,9 +93,28 @@ impl App {
         if forgotten > 0 {
             log::info!("heavy", "forgot what was measured", commands = forgotten);
             self.save_heavy_learned();
+            self.refigure_waiting();
         }
         self.heavy_rows_changed();
         forgotten
+    }
+
+    fn refigure_waiting(&mut self) {
+        let waiting: Vec<(u64, Key, Option<u64>)> = self
+            .machines
+            .heavy
+            .turns
+            .waiting()
+            .map(|turn| {
+                let asked = turn.asked();
+                (turn.id(), asked.key.clone(), (asked.source == Source::Given).then_some(asked.needs))
+            })
+            .collect();
+        for (turn, key, given) in waiting {
+            let figures = self.heavy_figures(&key, given);
+            self.machines.heavy.turns.refigured(turn, figures);
+        }
+        self.decide_heavy(Instant::now(), None);
     }
 }
 

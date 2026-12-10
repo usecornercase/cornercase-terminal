@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use self::learned::{Key, Source};
+use self::learned::{Figures, Key, Source};
 use crate::host::memory::shown;
 use crate::pressure::{Level, Resource};
 use crate::text::ordinal;
@@ -173,6 +173,13 @@ impl Turns {
         Ok(())
     }
 
+    pub(crate) fn refigured(&mut self, turn: u64, figures: Figures) {
+        let Some(found) = self.line.iter_mut().find(|found| found.id == turn && !found.running()) else { return };
+        let asked = &mut found.asked;
+        (asked.needs, asked.source, asked.takes, asked.own) =
+            (figures.needs, figures.source, figures.takes, figures.own);
+    }
+
     pub(crate) fn measured(&mut self, turn: u64, used: Option<u64>, now: Instant) {
         if let Some(run) = self.line.iter_mut().find(|found| found.id == turn).and_then(|found| found.run.as_mut()) {
             run.measured(used, now);
@@ -241,7 +248,8 @@ impl Turns {
     }
 
     fn newest_unmeasured(&self) -> Option<Run> {
-        let unmeasured = self.line.iter().filter(|turn| turn.asked.source != Source::Measured);
+        let unmeasured =
+            self.line.iter().filter(|turn| turn.asked.source != Source::Measured && !turn.held.went_ahead());
         unmeasured.filter_map(|turn| turn.run).max_by_key(|run| run.order)
     }
 
@@ -297,6 +305,10 @@ impl Why {
     pub(crate) fn about_room(self) -> bool {
         matches!(self, Self::Room { .. })
     }
+}
+
+pub(crate) fn about(takes: Duration) -> Duration {
+    Duration::from_secs(u64::try_from(takes.as_millis().div_ceil(1000)).unwrap_or(u64::MAX).max(1))
 }
 
 pub(crate) fn lasted(took: Duration) -> String {

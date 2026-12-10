@@ -10,7 +10,7 @@ use crate::control::heavy::{ENDED, RUNNING, TurnInfo, TurnLine, TurnList, WAITIN
 use crate::control::{Ids, What, streamed_line};
 use crate::heavy::learned::{End, Learned, label};
 use crate::heavy::measure::{self, Measure};
-use crate::heavy::{Asked, REMIND, Reading, SAMPLE, SAMPLE_QUICK, Turn, Turns, lasted};
+use crate::heavy::{Asked, REMIND, Reading, SAMPLE, SAMPLE_QUICK, Turn, Turns, about, lasted};
 use crate::host::memory::shown;
 use crate::log::{self, Job};
 use crate::process::command_line;
@@ -277,7 +277,7 @@ impl App {
             command: asked.command.clone(),
             needs: asked.needs,
             source: asked.source.name().into(),
-            takes: asked.takes.map(|takes| takes.as_secs()),
+            takes: asked.takes.map(|takes| about(takes).as_secs()),
             memory: turn.used().filter(|used| *used > 0),
             since: stamp(turn.arrived(), now),
             started: turn.started().map(|at| stamp(at, now)),
@@ -292,12 +292,14 @@ impl App {
     pub(super) fn forget_turn_from_processes(&mut self, turn: u64) {
         let Some(found) = self.machines.heavy.turns.get(turn) else { return };
         let command = command_line(None, &found.asked().command, COMMAND_WIDTH);
-        let origin = self.machines.heavy.learned.origin(&found.asked().key);
-        let forgotten = origin.map_or(0, |key| self.forget_learned(Some(&key)));
-        let (text, icon) = if forgotten > 0 {
-            (format!("forgot what was measured for {command}"), ui::ToastIcon::Check)
-        } else {
-            (format!("nothing was measured for {command}"), ui::ToastIcon::Bug)
+        let key = found.asked().key.clone();
+        let origin = self.machines.heavy.learned.origin(&key);
+        let similar = origin.as_ref().is_some_and(|origin| *origin != key);
+        let forgotten = origin.map_or(0, |origin| self.forget_learned(Some(&origin)));
+        let (text, icon) = match (forgotten, similar) {
+            (0, _) => (format!("nothing was measured for {command}"), ui::ToastIcon::Bug),
+            (_, true) => (format!("forgot what was measured for a command similar to {command}"), ui::ToastIcon::Check),
+            (_, false) => (format!("forgot what was measured for {command}"), ui::ToastIcon::Check),
         };
         self.messages.toast = Some(Toast::new(text, icon));
     }
@@ -335,8 +337,8 @@ impl App {
         let why = self.machines.heavy.turns.why(turn.id(), reading, now);
         let needs = needs_text(asked);
         let text = match (why, turn.started()) {
-            (Some((position, why)), _) => format!("{} · {needs} · {place}", why.brief(position)),
-            (None, Some(at)) => format!("running {} · {needs} · {place}", lasted(now.saturating_duration_since(at))),
+            (Some((position, why)), _) => format!("{} · {place} · {needs}", why.brief(position)),
+            (None, Some(at)) => format!("running {} · {place} · {needs}", lasted(now.saturating_duration_since(at))),
             (None, None) => place.clone(),
         };
         let why = why.map(|(position, why)| why.text(position));
@@ -348,14 +350,14 @@ impl App {
             command: command_line(None, &asked.command, COMMAND_WIDTH),
             memory: if turn.running() { turn.used().unwrap_or_default() } else { asked.needs },
             waiting: !turn.running(),
-            learned: asked.source.learned(),
+            learned: asked.source.learned() && self.machines.heavy.learned.origin(&asked.key).is_some(),
         }
     }
 }
 
 fn needs_text(asked: &Asked) -> String {
     let needs = format!("needs {} ({})", shown(asked.needs), label(asked.source.name()));
-    asked.takes.map_or_else(|| needs.clone(), |takes| format!("{needs}, about {}", lasted(takes)))
+    asked.takes.map_or_else(|| needs.clone(), |takes| format!("{needs}, about {}", lasted(about(takes))))
 }
 
 fn stamp(at: Instant, now: Instant) -> String {

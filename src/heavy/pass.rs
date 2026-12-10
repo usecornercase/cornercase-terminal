@@ -11,6 +11,13 @@ pub(super) struct Held {
     passed: Vec<u64>,
     late: Duration,
     seen: Option<Instant>,
+    ahead: bool,
+}
+
+impl Held {
+    pub(super) fn went_ahead(&self) -> bool {
+        self.ahead
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -74,6 +81,9 @@ impl Turns {
     }
 
     pub(super) fn passer(&self, why: Why, reading: &Reading, now: Instant) -> Option<u64> {
+        if self.newest_unmeasured().is_some_and(|newest| !newest.settled(now)) {
+            return None;
+        }
         let mut waiting = self.waiting();
         let head = waiting.next()?;
         let view = View { why, free: reading.available.map(|available| self.free(available)), now };
@@ -103,6 +113,9 @@ impl Turns {
     pub(super) fn passed(&mut self, passer: u64) {
         if let Some(head) = self.line.iter_mut().find(|turn| !turn.running()) {
             head.held.passed.push(passer);
+        }
+        if let Some(found) = self.line.iter_mut().find(|turn| turn.id == passer) {
+            found.held.ahead = true;
         }
     }
 }

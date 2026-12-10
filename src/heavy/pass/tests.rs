@@ -61,6 +61,15 @@ mod going_ahead {
         assert_eq!(line.decide(room(AVAILABLE), 10), vec![after]);
     }
 
+    #[test]
+    fn a_command_with_its_memory_given_that_goes_ahead_never_holds_the_first_in_line_to_settle() {
+        let mut line = long_runs_and_another_waits();
+        let given = line.arrive(Asked { source: Source::Given, ..known(GB, 200) }, 95);
+        assert_eq!(line.decide(room(AVAILABLE), 95), vec![given]);
+        line.end(1);
+        assert_eq!(line.decide(room(AVAILABLE), 100), vec![2]);
+    }
+
     #[rstest]
     #[case::ten_seconds(10, true)]
     #[case::eleven_seconds(11, false)]
@@ -92,6 +101,16 @@ mod going_ahead {
     fn a_busy_cpu_holds_no_short_command_first_in_line() {
         let mut line = Line::of(vec![known(GB, 100), known(GB, 5)]);
         assert_eq!(line.decide(busy_cpu(), 0), vec![1, 2]);
+    }
+
+    #[test]
+    fn a_busy_cpu_lets_nobody_go_ahead_while_the_newest_start_settles() {
+        let mut line = Line::of(vec![unknown(GB), unknown(GB)]);
+        assert_eq!(line.decide(busy_cpu(), 0), vec![1]);
+        let short = line.arrive(known(GB, 5), 1);
+        assert_eq!(line.decide(busy_cpu(), 1), Vec::<u64>::new());
+        line.settle(1, GB);
+        assert_eq!(line.decide(busy_cpu(), 12), vec![short]);
     }
 
     #[rstest]

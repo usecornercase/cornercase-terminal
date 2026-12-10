@@ -55,7 +55,7 @@ If commands that went ahead run longer than their runs said, the first in line w
 
 ## Forget what was learned
 
-Click ` forget ` on a turn whose figure says `(measured)` or `(similar command)` in **More ▴ › processes** to forget the command it came from. From a terminal:
+Click ` forget ` on a turn whose figure says `(measured)` or `(similar command)` in **More ▴ › processes** to forget the command it came from. A waiting command then counts the default (or a similar command's figures) at once; a running one keeps its figures until it ends. From a terminal:
 
 ```sh
 cornercase heavy forget -- ./run-tests   # this command, in this folder's project
@@ -88,7 +88,7 @@ cornercase heavy start 3    # start turn 3 now
 
 ## For programs
 
-The `heavy` request (feature `heavy`) takes `{"action": "take", "entry": {"command": [...], "pid": N, "memory"?: bytes, "folder"?, "inside"?}}` and streams turn lines (stream `heavy` v1): `{"turn": 2, "state": "waiting", "waiting": "1st in line, …"}` until `{"turn": 2, "state": "running", "lower": true}`. The turn lasts as long as the connection. `{"action": "list"}` and `{"action": "start", "entry": {"turn": 2}}` list and start turns; each listed turn has `source` (`measured`, `similar`, `default` or `given`) and `takes` (seconds, when known). With feature `heavy-learned`, `{"action": "end", "entry": {"ok": true}}` on the connection that holds a turn says the command ended and whether it succeeded (a turn that ends without it counts as cut), and `{"action": "forget", "entry": {"command"?: [...], "folder"?}}` forgets one command or everything and answers `{"forgotten": n}`. [`events`](../scripts-and-agents/#follow-events) sends a `heavy` event when a turn waits, runs or ends. See [Heavy commands](../scripts-and-agents/#heavy-commands) in Scripts and agents.
+The `heavy` request (feature `heavy`) takes `{"action": "take", "entry": {"command": [...], "pid": N, "memory"?: bytes, "folder"?, "inside"?}}` and streams turn lines (stream `heavy` v1): `{"turn": 2, "state": "waiting", "waiting": "1st in line, …"}` until `{"turn": 2, "state": "running", "lower": true}`. The turn lasts as long as the connection. `{"action": "list"}` and `{"action": "start", "entry": {"turn": 2}}` list and start turns; each listed turn has `source` (`measured`, `similar`, `default` or `given`) and `takes` (whole seconds, rounded up, when known). With feature `heavy-learned`, `{"action": "end", "entry": {"ok": true}}` on the connection that holds a turn says the command ended and whether it succeeded (a turn that ends without it counts as cut), and `{"action": "forget", "entry": {"command"?: [...], "folder"?}}` forgets one command or everything and answers `{"forgotten": n}`. [`events`](../scripts-and-agents/#follow-events) sends a `heavy` event when a turn waits, runs or ends. See [Heavy commands](../scripts-and-agents/#heavy-commands) in Scripts and agents.
 
 <Aside type="caution" title="An agent allowed every cornercase command can run any program">
 `cornercase heavy -- COMMAND` runs whatever COMMAND is. If your own agent is allowed every `cornercase` command (such as `Bash(cornercase:*)` in Claude Code), it can run any program through it without asking. Allow the subcommands it needs instead, or deny `cornercase heavy`. [Bots](../bots/) cannot use it at all.

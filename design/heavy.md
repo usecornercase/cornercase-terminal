@@ -23,10 +23,12 @@ Code: `heavy.rs`, `heavy/measure.rs`, `heavy/learned.rs`, `heavy/pass.rs`, `app/
 A waiting command may start before the first in line (`heavy/pass.rs`), as Slurm's backfill does, when all of these hold:
 
 - **Its own runs are known**: its time comes from its own measured runs, never a similar command's, so a guess of how long it takes is the command's own.
-- **The first in line waits for room**, or for CPU at `high` and the command is short. Never under memory pressure, CPU at `critical` or while the newest start settles: those are waits for the computer, not for room.
+- **The first in line waits for room**, or for CPU at `high` and the command is short. Never under memory pressure, CPU at `critical` or while the newest start that is not measured settles, whatever the first in line waits for (a busy CPU puts its reason first, but the growth of that start is still unknown): those are waits for the computer, not for room.
 - **It fits now** in the free memory.
 - **It does not delay the first in line**: the server works out when the first in line can start from the running turns' expected ends (`started + takes`, only for those with their own figures and not yet overdue), each end freeing `max(needs, peak)`. The command goes ahead if it ends before then, or if the memory free then covers both. When a running turn's end is unknown, only a short command goes ahead.
 - **The first in line has not been delayed for a minute already**: a command can run longer than its runs said. The first in line counts the time it was held by the commands that went ahead of it (when they still run and the memory they hold, or a busy CPU, is what it waits for); past 60 s nobody else passes it, and it starts once they end. Wrong guesses can delay it by that minute at most; right ones never count.
+
+A command that went ahead is never waited for to settle (rule 4 skips it): its need is its own, measured or given with its own runs known, and a `--memory` one settling after the turn it passed ends would hold the first in line for up to a minute, outside the limit above.
 
 Only the first in line is protected, as Slurm's backfill does by default: the ones behind it may start a little later. A reservation for every waiting turn was not done: it needs a plan of the whole line's future, for a gain the first in line already has. A turn started by hand is nobody's passer.
 
@@ -78,7 +80,7 @@ A command is its project and its words, never its tool (epic #1001): the same ta
 
 ## Forgetting
 
-A ` forget ` row button on a turn whose figures were learned (`measured` or `similar command`) forgets the command they came from; `cornercase heavy forget -- COMMAND` forgets that command of this folder's project, and `cornercase heavy forget` everything. The file cannot list commands by name (it holds digests), so there is no list to pick from. A running turn keeps its figures and records its own run when it ends.
+A ` forget ` row button on a turn whose figures were learned (`measured` or `similar command`) forgets the command they came from; `cornercase heavy forget -- COMMAND` forgets that command of this folder's project, and `cornercase heavy forget` everything. The file cannot list commands by name (it holds digests), so there is no list to pick from. The turns that wait are given their figures again at once (a similar command's, the default, or still their `--memory`), so their rows say `(default)` and the line counts that from then on. A running turn keeps its figures and records its own run when it ends; its row keeps its text but loses ` forget ` once nothing is left to forget. When the figures came from a similar command, the toast says `forgot what was measured for a command similar to {command}`: the file holds digests, so the other command cannot be named.
 
 ## The command
 
@@ -92,7 +94,7 @@ A ` forget ` row button on a turn whose figures were learned (`measured` or `sim
 
 ## The window
 
-The Processes dialog lists the turns first, running ones by start then the waiting ones in line order, only while a turn exists, so the dialog is unchanged otherwise. A waiting row says why in yellow (the queue's waiting colour) and what it needs, dim, with where the figure comes from: `needs 2.4 GB (measured), about 40s`, `(similar command)`, `(default)` or `(given)`, and how long it takes when that is known; ` start now ` starts it whatever the room, like `Enter` on it. A running row says how long it has run, the same need and what its tree uses. A row whose figures were learned has ` forget ` (see Forgetting); no key does it, so `Enter` stays ` start now `. There is no footer button: a turn that waits is the normal case, not a problem to show.
+The Processes dialog lists the turns first, running ones by start then the waiting ones in line order, only while a turn exists, so the dialog is unchanged otherwise. A waiting row says why in yellow (the queue's waiting colour), where it runs, and what it needs, dim, with where the figure comes from: `1st in line, 1.2 GB free · web-shop › fix/login › zsh · needs 2.4 GB (measured), about 40s`, `(similar command)`, `(default)` or `(given)`, and how long it takes when that is known, rounded up to a whole second (a command of half a second reads `about 1s`, never `0s`). The place comes before the need so that a narrow dialog, or the compact layout, cuts the need first and two `sh -c …` turns can still be told apart: the need's number is also in the memory column; ` start now ` starts it whatever the room, like `Enter` on it. A running row says how long it has run, the same need and what its tree uses. A row whose figures were learned has ` forget ` (see Forgetting); no key does it, so `Enter` stays ` start now `. There is no footer button: a turn that waits is the normal case, not a problem to show.
 
 Settings › Machines holds `heavy_memory` (`a command needs`) and `heavy_low_priority` (`at low priority`) in their own section, `Heavy commands`, beside this computer's other memory setting. Neither is shared with a colleague (`settings/share.rs`): both describe this computer.
 
@@ -105,7 +107,7 @@ A bot cannot run a program through cornercase (`bots::NO_HEAVY`), closed on thre
 The `heavy` request (feature `heavy`, stream `heavy` v1) takes `action`:
 
 - `take` with `{command, pid, memory?, folder?, inside?}` streams turn lines: the first answers at once, `{"turn", "state": "waiting", "waiting": "…"}` or `{"turn", "state": "running", "lower"?: true}`, then a line every 30 s while it waits and one when it starts. A connection holds one turn (`conflict` for a second).
-- `list` answers `{"turns": [...]}`, each with `turn`, `state`, `command`, `needs`, `source` (`measured`, `similar`, `default` or `given`), `takes` (whole seconds, when known), `memory` (what its tree uses, once measured), `since`, `started`, `waiting`, `position`, `place`, `folder` and the pane's ids.
+- `list` answers `{"turns": [...]}`, each with `turn`, `state`, `command`, `needs`, `source` (`measured`, `similar`, `default` or `given`), `takes` (whole seconds, rounded up, when known), `memory` (what its tree uses, once measured), `since`, `started`, `waiting`, `position`, `place`, `folder` and the pane's ids.
 - `start` with `{turn}` starts a waiting one now (`not-found`, `conflict` when it runs).
 - `end` with `{ok}` (feature `heavy-learned`): the turn of this connection ended, well or not; answers `{"ended": turn}`, `not-found` when the connection holds none. The turn leaves the line as on a close, and the later close finds nothing.
 - `forget` with `{command?, folder?}` (feature `heavy-learned`): forgets that command of that folder's project, or everything; answers `{"forgotten": n}`.
