@@ -1,6 +1,23 @@
 use std::path::Path;
 
 use super::*;
+use crate::test_util::TempDir;
+
+#[test]
+fn an_older_save_that_ends_late_never_overwrites_a_newer_one() {
+    let dir = TempDir::new();
+    let path = dir.path().join("heavy.json");
+    let mut state = HeavyState::default();
+    let older = state.snapshot();
+    let ran = Ran { peak: 1 << 30, took: std::time::Duration::from_secs(5), end: End::Ok };
+    assert!(state.learned.record(&Key::of(b"/shop", b"", &["make".into()]), &ran, time::now()));
+    let newer = state.snapshot();
+
+    newer.write(&path).expect("the newer one");
+    older.write(&path).expect("the older one");
+
+    assert_eq!(learned::load(&path), newer.learned);
+}
 
 #[test]
 fn a_folder_inside_the_project_reads_as_its_names_joined_by_slashes() {

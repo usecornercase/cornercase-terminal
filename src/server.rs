@@ -886,6 +886,7 @@ impl Server {
         {
             log::error!("server", "failed to save the queue", error = e);
         }
+        self.app.flush_heavy_learned();
         self.app.stop_background();
         self.answer();
         for client in self.clients.drain(..) {

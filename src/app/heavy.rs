@@ -1,6 +1,9 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
+
+use parking_lot::Mutex;
 
 use super::event::AppEvent;
 use super::overlay::Overlay;
@@ -45,6 +48,8 @@ pub(super) struct HeavyState {
     learned_path: Option<PathBuf>,
     saving: bool,
     unsaved: bool,
+    generation: u64,
+    written: Arc<Mutex<u64>>,
 }
 
 impl Default for HeavyState {
@@ -60,6 +65,8 @@ impl Default for HeavyState {
             learned_path: None,
             saving: false,
             unsaved: false,
+            generation: 0,
+            written: Arc::default(),
         }
     }
 }
@@ -239,8 +246,11 @@ impl App {
 
     fn heavy_left(&mut self, client: u64, end: End, now: Instant) -> Option<u64> {
         let found = self.machines.heavy.turns.of_client(client).cloned()?;
-        self.record_heavy(&found, end, now);
+        let recorded = self.record_heavy(&found, end, now);
         self.machines.heavy.turns.leave(client);
+        if recorded {
+            self.refigure_waiting();
+        }
         self.machines.heavy.said.remove(&found.id());
         log::info!("heavy", "turn ended", turn = found.id(), client = client, ran = found.running(), end = end.name());
         self.publish_turn(&found, ENDED, None);

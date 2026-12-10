@@ -512,6 +512,37 @@ mod learning {
     }
 
     #[test]
+    fn a_run_that_used_more_raises_what_the_next_one_waiting_needs() {
+        let (mut app, _rx, _config) = app();
+        runs(&mut app, &json!({}), learned::RUNS_ENOUGH);
+        let first = take(&mut app, FIRST, &json!({}))["turn"].as_u64().expect("a turn");
+        take(&mut app, SECOND, &command(&["./other"]));
+        let next = take(&mut app, THIRD, &json!({}))["turn"].as_u64().expect("a waiting turn");
+        app.machines.heavy.turns.measured(first, Some(8 * GB), Instant::now());
+
+        asked(&mut app, FIRST, &json!({"action": "end", "entry": {"ok": true}})).expect("ended");
+
+        let listed = asked(&mut app, 50, &json!({"action": "list"})).expect("a list");
+        let turns = listed["turns"].as_array().expect("turns");
+        let found = turns.iter().find(|turn| turn["turn"] == next).expect("the next one");
+        assert_eq!(found["needs"], json!(8 * GB + 8 * GB / 5), "{found}");
+    }
+
+    #[test]
+    fn a_change_made_while_a_save_runs_is_written_when_the_server_stops() {
+        let (mut app, _rx, config) = app();
+        let path = config.path().join("heavy.json");
+        app.set_heavy_learned(path.clone());
+        run(&mut app, &json!({}), true);
+        wait_until("the first save is written", || path.exists());
+
+        asked(&mut app, THIRD, &json!({"action": "forget", "entry": {}})).expect("forgot");
+        app.flush_heavy_learned();
+
+        assert_eq!(learned::load(&path), learned::Learned::default());
+    }
+
+    #[test]
     fn what_was_learned_is_saved_beside_the_session() {
         let (mut app, rx, config) = app();
         let path = config.path().join("heavy.json");

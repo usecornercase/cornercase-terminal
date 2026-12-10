@@ -1,11 +1,15 @@
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 use std::time::Instant;
 
-use super::HeavyEvent;
+use parking_lot::Mutex;
+
+use super::{HeavyEvent, HeavyState};
 use crate::app::App;
 use crate::app::event::AppEvent;
+use crate::error::Result;
 use crate::heavy::Turn;
-use crate::heavy::learned::{self, End, Figures, Key, Ran, Source};
+use crate::heavy::learned::{self, End, Figures, Key, Learned, Ran, Source};
 use crate::log::{self, Job};
 use crate::project::Hierarchy;
 use crate::{git, persist, time};
@@ -48,15 +52,16 @@ impl App {
         (figures, origin)
     }
 
-    pub(super) fn record_heavy(&mut self, turn: &Turn, end: End, now: Instant) {
-        let Some((peak, took)) = turn.ran(now) else { return };
+    pub(super) fn record_heavy(&mut self, turn: &Turn, end: End, now: Instant) -> bool {
+        let Some((peak, took)) = turn.ran(now) else { return false };
         let ran = Ran { peak, took, end };
         if !self.machines.heavy.learned.record(&turn.asked().key, &ran, time::now()) {
-            return;
+            return false;
         }
         let ms = u64::try_from(took.as_millis()).unwrap_or(u64::MAX);
         log::info!("heavy", "run recorded", turn = turn.id(), peak = peak, ms = ms, end = end.name());
         self.save_heavy_learned();
+        true
     }
 
     fn save_heavy_learned(&mut self) {
@@ -68,12 +73,11 @@ impl App {
         }
         state.saving = true;
         state.unsaved = false;
-        state.learned.prune(time::now());
-        let learned = state.learned.clone();
+        let snapshot = state.snapshot();
         let job = Job::new(log::Level::Debug, "heavy", "save");
         self.spawn_job(
             job,
-            move || Ok(persist::write(&path, &learned, true)?),
+            move || snapshot.write(&path),
             |result, _| {
                 if let Err(error) = result {
                     log::warning!("heavy", "cannot save what heavy commands used", error = error);
@@ -81,6 +85,18 @@ impl App {
                 Some(AppEvent::Heavy(HeavyEvent::Saved))
             },
         );
+    }
+
+    pub(crate) fn flush_heavy_learned(&mut self) {
+        let state = &mut self.machines.heavy;
+        let Some(path) = state.learned_path.clone() else { return };
+        if !state.saving && !state.unsaved {
+            return;
+        }
+        state.unsaved = false;
+        if let Err(error) = state.snapshot().write(&path) {
+            log::error!("heavy", "failed to save what heavy commands used", error = error);
+        }
     }
 
     pub(super) fn heavy_saved(&mut self) {
@@ -97,12 +113,13 @@ impl App {
             log::info!("heavy", "forgot what was measured", commands = forgotten);
             self.save_heavy_learned();
             self.refigure_waiting();
+            self.decide_heavy(Instant::now(), None);
         }
         self.heavy_rows_changed();
         forgotten
     }
 
-    fn refigure_waiting(&mut self) {
+    pub(super) fn refigure_waiting(&mut self) {
         let waiting: Vec<(u64, Key, Option<u64>)> = self
             .machines
             .heavy
@@ -117,7 +134,32 @@ impl App {
             let (figures, origin) = self.heavy_figures(&key, given);
             self.machines.heavy.turns.refigured(turn, figures, origin);
         }
-        self.decide_heavy(Instant::now(), None);
+    }
+}
+
+struct Snapshot {
+    learned: Learned,
+    generation: u64,
+    written: Arc<Mutex<u64>>,
+}
+
+impl Snapshot {
+    fn write(&self, path: &Path) -> Result<()> {
+        let mut written = self.written.lock();
+        if *written >= self.generation {
+            return Ok(());
+        }
+        persist::write(path, &self.learned, true)?;
+        *written = self.generation;
+        Ok(())
+    }
+}
+
+impl HeavyState {
+    fn snapshot(&mut self) -> Snapshot {
+        self.learned.prune(time::now());
+        self.generation += 1;
+        Snapshot { learned: self.learned.clone(), generation: self.generation, written: Arc::clone(&self.written) }
     }
 }
 
