@@ -38,6 +38,12 @@ pub(crate) use requests::own_connection;
 pub(crate) use requests::share_socket;
 pub(crate) use requests::use_stats_cached;
 pub(crate) use requests::{
+    HeavyLink, check_boot, follow_held, heavy_link, tell_held, use_boot, use_cli_tls, use_flow_when_free, use_heavy,
+    use_heavy_learned, use_issue_list_all_projects, use_issue_search, use_machine_auto, use_machine_boot,
+    use_machine_room, use_mark_seen, use_paste_then_send, use_paste_undo, use_pending_question, use_queue_when_free,
+    use_read_messages, use_section_folds, use_start_folded, use_start_issue_prompt, use_view_no_claim,
+};
+pub(crate) use requests::{
     StreamEnd, answer, ask, ask_starting, close_unused_link, connect, follow, follow_all, follow_to_end, report_now,
     running_now,
 };
@@ -53,12 +59,6 @@ pub(crate) use requests::{
     use_popup_terminal, use_queue_results, use_queue_routines, use_queue_undo, use_recap, use_search_settings,
     use_settings_search, use_surface_patches, use_todo_panel, use_tunnel_hold, use_tunnel_machine, use_tunnel_orders,
     use_tunnel_reverse, use_view, use_view_bot,
-};
-pub(crate) use requests::{
-    check_boot, follow_held, heavy_link, use_boot, use_cli_tls, use_flow_when_free, use_heavy,
-    use_issue_list_all_projects, use_issue_search, use_machine_auto, use_machine_boot, use_machine_room, use_mark_seen,
-    use_paste_then_send, use_paste_undo, use_pending_question, use_queue_when_free, use_read_messages,
-    use_section_folds, use_start_folded, use_start_issue_prompt, use_view_no_claim,
 };
 pub(crate) use requests::{hinted, input_ended, reader_gone_within, use_remote, used_remote, watched};
 pub(crate) use requests::{line_done, share, unshare};

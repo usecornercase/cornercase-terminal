@@ -110,6 +110,12 @@ fn common_dir(dir: &Path) -> Option<PathBuf> {
     Some(std::fs::read_to_string(git.join("commondir")).map_or_else(|_| git.clone(), |c| ffi::join(&git, c.trim())))
 }
 
+pub(crate) fn shared(dir: &Path) -> Option<(PathBuf, PathBuf)> {
+    let common = canonical(common_dir(dir)?);
+    let top = dir.ancestors().find(|d| d.join(".git").exists())?;
+    Some((common, top.to_path_buf()))
+}
+
 pub(crate) fn index_file(dir: &Path) -> Option<PathBuf> {
     Some(git_dir(dir)?.join("index"))
 }

@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};
 
 use super::event::AppEvent;
@@ -7,8 +8,10 @@ use super::toast::Toast;
 use super::{App, Streamed};
 use crate::control::heavy::{ENDED, RUNNING, TurnInfo, TurnLine, TurnList, WAITING};
 use crate::control::{Ids, What, streamed_line};
+use crate::heavy::learned::{End, Learned, label};
 use crate::heavy::measure::{self, Measure};
-use crate::heavy::{REMIND, Reading, SAMPLE, Turn, Turns, lasted};
+use crate::heavy::{Asked, REMIND, Reading, SAMPLE, SAMPLE_QUICK, Turn, Turns, lasted};
+use crate::host::memory::shown;
 use crate::log::{self, Job};
 use crate::process::command_line;
 use crate::processes::dialog::TurnRow;
@@ -18,6 +21,8 @@ use crate::text::truncate_left;
 use crate::time::Stamp;
 use crate::ui;
 
+mod learning;
+
 const OUTSIDE: &str = "outside cornercase";
 const COMMAND_WIDTH: usize = 40;
 const RUNNING_NAMED: usize = 2;
@@ -26,6 +31,7 @@ const FOLDER_WIDTH: usize = 40;
 #[derive(Debug)]
 pub(crate) enum HeavyEvent {
     Measured(Vec<(u64, Option<u64>)>),
+    Saved,
 }
 
 pub(super) struct HeavyState {
@@ -35,6 +41,10 @@ pub(super) struct HeavyState {
     next_measure: Option<Instant>,
     next_decide: Option<Instant>,
     said: HashMap<u64, Instant>,
+    learned: Learned,
+    learned_path: Option<PathBuf>,
+    saving: bool,
+    unsaved: bool,
 }
 
 impl Default for HeavyState {
@@ -46,6 +56,10 @@ impl Default for HeavyState {
             next_measure: None,
             next_decide: None,
             said: HashMap::new(),
+            learned: Learned::default(),
+            learned_path: None,
+            saving: false,
+            unsaved: false,
         }
     }
 }
@@ -96,7 +110,13 @@ impl App {
     }
 
     pub(super) fn heavy_answered(&mut self, event: HeavyEvent) {
-        let HeavyEvent::Measured(measured) = event;
+        match event {
+            HeavyEvent::Measured(measured) => self.heavy_measured(measured),
+            HeavyEvent::Saved => self.heavy_saved(),
+        }
+    }
+
+    fn heavy_measured(&mut self, measured: Vec<(u64, Option<u64>)>) {
         let now = Instant::now();
         let state = &mut self.machines.heavy;
         state.measuring = false;
@@ -121,6 +141,9 @@ impl App {
 
     pub(super) fn heavy_started(&mut self, turn: u64, push: bool) {
         self.machines.heavy.said.remove(&turn);
+        let quick = Instant::now() + SAMPLE_QUICK;
+        let state = &mut self.machines.heavy;
+        state.next_measure = Some(state.next_measure.map_or(quick, |next| next.min(quick)));
         let Some(found) = self.machines.heavy.turns.get(turn).cloned() else { return };
         log::info!("heavy", "turn started", turn = turn, client = found.asked().client);
         if push {
@@ -207,13 +230,23 @@ impl App {
     }
 
     pub(super) fn forget_heavy(&mut self, client: u64) {
-        let Some(found) = self.machines.heavy.turns.of_client(client).cloned() else { return };
+        self.heavy_left(client, End::Cut, Instant::now());
+    }
+
+    pub(super) fn end_heavy(&mut self, client: u64, ok: bool, now: Instant) -> Option<u64> {
+        self.heavy_left(client, if ok { End::Ok } else { End::Failed }, now)
+    }
+
+    fn heavy_left(&mut self, client: u64, end: End, now: Instant) -> Option<u64> {
+        let found = self.machines.heavy.turns.of_client(client).cloned()?;
+        self.record_heavy(&found, end, now);
         self.machines.heavy.turns.leave(client);
         self.machines.heavy.said.remove(&found.id());
-        log::info!("heavy", "turn ended", turn = found.id(), client = client, ran = found.running());
+        log::info!("heavy", "turn ended", turn = found.id(), client = client, ran = found.running(), end = end.name());
         self.publish_turn(&found, ENDED, None);
-        self.decide_heavy(Instant::now(), None);
+        self.decide_heavy(now, None);
         self.heavy_rows_changed();
+        Some(found.id())
     }
 
     pub(super) fn turn_place(&self, turn: &Turn) -> String {
@@ -243,6 +276,8 @@ impl App {
             state: if turn.running() { RUNNING } else { WAITING }.into(),
             command: asked.command.clone(),
             needs: asked.needs,
+            source: asked.source.name().into(),
+            takes: asked.takes.map(|takes| takes.as_secs()),
             memory: turn.used().filter(|used| *used > 0),
             since: stamp(turn.arrived(), now),
             started: turn.started().map(|at| stamp(at, now)),
@@ -252,6 +287,19 @@ impl App {
             folder: asked.folder.clone(),
             ids: asked.pane.map_or_else(Ids::default, |pane| self.message_ids(None, &[pane])),
         }
+    }
+
+    pub(super) fn forget_turn_from_processes(&mut self, turn: u64) {
+        let Some(found) = self.machines.heavy.turns.get(turn) else { return };
+        let command = command_line(None, &found.asked().command, COMMAND_WIDTH);
+        let origin = self.machines.heavy.learned.origin(&found.asked().key);
+        let forgotten = origin.map_or(0, |key| self.forget_learned(Some(&key)));
+        let (text, icon) = if forgotten > 0 {
+            (format!("forgot what was measured for {command}"), ui::ToastIcon::Check)
+        } else {
+            (format!("nothing was measured for {command}"), ui::ToastIcon::Bug)
+        };
+        self.messages.toast = Some(Toast::new(text, icon));
     }
 
     pub(super) fn start_turn_from_processes(&mut self, turn: u64) {
@@ -272,7 +320,7 @@ impl App {
         }
     }
 
-    fn heavy_rows(&self, now: Instant) -> Vec<TurnRow> {
+    pub(super) fn heavy_rows(&self, now: Instant) -> Vec<TurnRow> {
         let turns = &self.machines.heavy.turns;
         let reading = turns.waiting().next().map(|_| self.heavy_reading()).unwrap_or_default();
         turns.running().chain(turns.waiting()).map(|turn| self.turn_row(turn, &reading, now)).collect()
@@ -284,12 +332,14 @@ impl App {
             (None, Some(folder)) => truncate_left(folder, FOLDER_WIDTH),
             _ => self.turn_place(turn),
         };
-        let why = self.machines.heavy.turns.why(turn.id(), reading, now).map(|(position, why)| why.text(position));
-        let text = match (&why, turn.started()) {
-            (Some(why), _) => format!("{why} · {place}"),
-            (None, Some(at)) => format!("running {} · {place}", lasted(now.saturating_duration_since(at))),
+        let why = self.machines.heavy.turns.why(turn.id(), reading, now);
+        let needs = needs_text(asked);
+        let text = match (why, turn.started()) {
+            (Some((position, why)), _) => format!("{} · {needs} · {place}", why.brief(position)),
+            (None, Some(at)) => format!("running {} · {needs} · {place}", lasted(now.saturating_duration_since(at))),
             (None, None) => place.clone(),
         };
+        let why = why.map(|(position, why)| why.text(position));
         TurnRow {
             id: turn.id(),
             text,
@@ -298,8 +348,14 @@ impl App {
             command: command_line(None, &asked.command, COMMAND_WIDTH),
             memory: if turn.running() { turn.used().unwrap_or_default() } else { asked.needs },
             waiting: !turn.running(),
+            learned: asked.source.learned(),
         }
     }
+}
+
+fn needs_text(asked: &Asked) -> String {
+    let needs = format!("needs {} ({})", shown(asked.needs), label(asked.source.name()));
+    asked.takes.map_or_else(|| needs.clone(), |takes| format!("{needs}, about {}", lasted(takes)))
 }
 
 fn stamp(at: Instant, now: Instant) -> String {

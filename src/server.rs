@@ -298,6 +298,7 @@ fn prepare_app(app: &mut App, path: &Path, session: &Path) -> Saver<todo::Saved>
     );
     app.set_stats(stats);
     app.set_star(paths::star(session));
+    app.set_heavy_learned(paths::heavy(session));
     app.set_tour(paths::tour(session), first_run);
     todo_saver
 }

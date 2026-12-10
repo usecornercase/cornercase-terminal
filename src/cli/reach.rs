@@ -28,7 +28,7 @@ pub(super) enum Kind {
 
 pub(super) fn kind(command: Option<&Command>) -> Kind {
     match command {
-        Some(Command::Heavy(args)) if args.runs() => Kind::Apart("heavy"),
+        Some(Command::Heavy(args)) if args.here() => Kind::Apart("heavy"),
         None | Some(Command::Control(_) | Command::StartServer(_) | Command::Stats(_) | Command::Heavy(_)) => {
             Kind::There
         }

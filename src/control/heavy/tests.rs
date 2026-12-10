@@ -64,6 +64,36 @@ mod the_request {
         assert_eq!(parsed(&args), Command::Heavy(expected));
     }
 
+    #[rstest]
+    #[case::end(json!({"action": "end", "entry": {"ok": false}}), HeavyRequest::End(HeavyEnd { ok: false }))]
+    #[case::forget_all(json!({"action": "forget", "entry": {}}), HeavyRequest::Forget(HeavyForget::default()))]
+    #[case::forget_one(
+        json!({"action": "forget", "entry": {"command": ["./test"], "folder": "/work"}}),
+        HeavyRequest::Forget(HeavyForget { command: vec!["./test".into()], folder: Some("/work".into()) })
+    )]
+    fn end_and_forget_are_actions(#[case] args: serde_json::Value, #[case] expected: HeavyRequest) {
+        assert_eq!(parsed(&args), Command::Heavy(expected));
+    }
+
+    #[test]
+    fn the_log_never_holds_the_words_to_forget() {
+        let forget = HeavyForget { command: vec!["TOKEN=secret-value".into(), "run".into()], folder: None };
+
+        let fields = Command::Heavy(HeavyRequest::Forget(forget)).fields();
+
+        assert!(fields.iter().all(|(_, value)| !value.contains("secret")), "{fields:?}");
+        assert!(fields.contains(&("words", "2".to_string())), "{fields:?}");
+    }
+
+    #[test]
+    fn a_turn_from_an_older_server_reads_without_its_source() {
+        let info: TurnInfo = serde_json::from_value(json!({"turn": 1, "state": "waiting", "command": ["x"],
+            "needs": 1, "since": "now", "place": "here"}))
+        .expect("info");
+
+        assert_eq!((info.source.as_str(), info.takes), ("", None));
+    }
+
     #[test]
     fn the_log_never_holds_the_command() {
         let take = HeavyTake {

@@ -445,6 +445,22 @@ mod heavy {
         assert!(!parsed.runs());
     }
 
+    #[test]
+    fn forget_takes_an_optional_command_after_the_dashes() {
+        let all = heavy(&["heavy", "forget", "--json"]);
+        assert!(
+            matches!(&all.action, Some(HeavyAction::Forget { command, print }) if command.is_empty() && print.json)
+        );
+        assert!(!all.here());
+
+        let one = heavy(&["heavy", "forget", "--", "./test", "--json"]);
+        assert!(
+            matches!(&one.action, Some(HeavyAction::Forget { command, print }) if command.len() == 2 && !print.json)
+        );
+        assert!(one.here());
+        assert!(!one.runs());
+    }
+
     #[rstest]
     #[case::memory_without_a_command(&["heavy", "--memory", "3GB"])]
     #[case::json_with_a_command(&["heavy", "--json", "--", "sh"])]

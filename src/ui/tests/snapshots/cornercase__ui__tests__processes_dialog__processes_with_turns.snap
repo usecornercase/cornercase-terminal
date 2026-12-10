@@ -1,14 +1,14 @@
 ---
 source: src/ui/tests/processes_dialog.rs
-assertion_line: 238
+assertion_line: 248
 expression: "snapshot(with_turns(), BIG)"
 ---
 "  ⌕ search projects, workspaces, tabs                    │                                                              "
 "  ╭─ Processes ──────────────────────────────────────────────────────────────────────────────────────────────────────╮  "
 " ▾│ › filter                                                                                    cpu   memory   name  │  "
 "  │  3 panes · 7 processes · cpu 136.0% · 1.9 GB                                                                     │  "
-"▌ │    running 1m 5s · web-shop › fix/login › zsh                       sh -c sleep 5                        2.1 GB  │  "
-"  │    1st in line, needs 3 GB, 1.2 GB free · /srv/api                  build --release                      3.0 GB  │  "
+"▌ │    running 1m 5s · needs 2.4 GB (measured), about 40s · web-shop …  sh -c sleep 5                        2.1 GB  │  "
+"  │    1st in line, 1.2 GB free · needs 3 GB (default) · /srv/api       build --release                      3.0 GB  │  "
 "  │  ▾ web-shop › fix/login › dev                                       npm                         98.0%    812 MB  │  "
 "  │      zsh                                                            pid 4200                     0.0%      4 MB  │  "
 "  │        npm run dev                                                  pid 4210                     0.1%     60 MB  │  "

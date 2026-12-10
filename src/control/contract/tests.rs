@@ -224,6 +224,11 @@ mod describing {
     }
 
     #[test]
+    fn learning_what_heavy_commands_use_is_a_feature() {
+        assert!(FEATURES.contains(&"heavy-learned"));
+    }
+
+    #[test]
     fn reverse_tunnels_are_a_feature() {
         assert!(FEATURES.contains(&"tunnel-reverse"));
     }
@@ -475,6 +480,9 @@ mod finding_unknown_fields {
         "memory": 1024, "pid": 42, "folder": "/tmp", "inside": 3}}}))]
     #[case::heavy_list(json!({"command": "heavy", "args": {"action": "list"}}))]
     #[case::heavy_start(json!({"command": "heavy", "args": {"action": "start", "entry": {"turn": 3}}}))]
+    #[case::heavy_end(json!({"command": "heavy", "args": {"action": "end", "entry": {"ok": true}}}))]
+    #[case::heavy_forget(json!({"command": "heavy", "args": {"action": "forget", "entry": {"command": ["x"],
+        "folder": "/tmp"}}}))]
     #[case::contract(json!({"contract": 1, "command": "contract", "args": {}}))]
     #[case::watch(json!({"contract": 1, "boot": "1-2", "command": "watch", "args": {}}))]
     #[case::persona_import_without_its_catalogue(json!({"command": "persona-import", "args": {"personas": [],

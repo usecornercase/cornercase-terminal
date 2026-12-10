@@ -40,6 +40,7 @@ const DONE_LABEL: &str = "done";
 const BACK_LABEL: &str = "back";
 
 const START_NOW_LABEL: &str = "start now";
+const FORGET_LABEL: &str = "forget";
 
 const WHY_END: &str = " · ";
 
@@ -71,6 +72,7 @@ pub(crate) struct ProcessLine {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct TurnMark {
     pub(crate) waiting: bool,
+    pub(crate) learned: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,6 +84,7 @@ pub(crate) enum ProcessesHit {
     Close(usize),
     StopRow(usize),
     StartNow(usize),
+    Forget(usize),
     Stop,
     Done,
     Back,
@@ -93,6 +96,7 @@ enum RowButton {
     Close,
     Stop,
     StartNow,
+    Forget,
 }
 
 impl RowButton {
@@ -102,6 +106,7 @@ impl RowButton {
             Self::Close => CLOSE_LABEL,
             Self::Stop => STOP_LABEL,
             Self::StartNow => START_NOW_LABEL,
+            Self::Forget => FORGET_LABEL,
         }
     }
 
@@ -111,6 +116,7 @@ impl RowButton {
             Self::Close => ProcessesHit::Close(row),
             Self::Stop => ProcessesHit::StopRow(row),
             Self::StartNow => ProcessesHit::StartNow(row),
+            Self::Forget => ProcessesHit::Forget(row),
         }
     }
 }
@@ -160,6 +166,7 @@ fn row_buttons(line: &ProcessLine, rect: Rect) -> Vec<(RowButton, Rect)> {
     }
     buttons.extend(line.stop.then_some(RowButton::Stop));
     buttons.extend(line.turn.filter(|turn| turn.waiting).map(|_| RowButton::StartNow));
+    buttons.extend(line.turn.filter(|turn| turn.learned).map(|_| RowButton::Forget));
     let labels: Vec<&str> = buttons.iter().map(|button| button.label()).collect();
     buttons.into_iter().zip(row_button_rects(rect, &labels)).collect()
 }

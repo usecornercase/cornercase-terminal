@@ -247,10 +247,25 @@ pub(crate) fn use_heavy() -> Result<()> {
     require(control::contract::HEAVY, "gives no turns to heavy commands")
 }
 
-pub(crate) fn heavy_link() -> Result<Option<Link>> {
+pub(crate) fn use_heavy_learned() -> Result<()> {
+    require(control::contract::HEAVY_LEARNED, "does not remember what heavy commands use")
+}
+
+pub(crate) struct HeavyLink {
+    pub(crate) link: Link,
+    pub(crate) learns: bool,
+}
+
+pub(crate) fn heavy_link() -> Result<Option<HeavyLink>> {
     let mut link = connect_within(None)?;
     let features = features_on(&mut link)?;
-    Ok(features.iter().any(|offered| offered == control::contract::HEAVY).then_some(link))
+    let offers = |feature: &str| features.iter().any(|offered| offered == feature);
+    let learns = offers(control::contract::HEAVY_LEARNED);
+    Ok(offers(control::contract::HEAVY).then_some(HeavyLink { link, learns }))
+}
+
+pub(crate) fn tell_held(link: &mut Link, name: &'static str, command: control::Command) {
+    let _ = ask_on(link, name, command);
 }
 
 pub(crate) fn follow_held(

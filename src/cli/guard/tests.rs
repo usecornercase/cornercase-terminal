@@ -53,6 +53,8 @@ fn refused(args: &[&str]) -> Option<String> {
 #[case::heavy_run(&["heavy", "--", "sh", "-c", "x"], crate::bots::NO_HEAVY)]
 #[case::heavy_list(&["heavy"], crate::bots::NO_HEAVY)]
 #[case::heavy_start(&["heavy", "start", "3"], crate::bots::NO_HEAVY)]
+#[case::heavy_forget(&["heavy", "forget"], crate::bots::NO_HEAVY)]
+#[case::heavy_forget_one(&["heavy", "forget", "--", "./test"], crate::bots::NO_HEAVY)]
 fn a_bot_is_refused(#[case] args: &[&str], #[case] why: &str) {
     let found = refused(args).unwrap_or_else(|| panic!("{args:?} was allowed"));
     assert!(found.starts_with(why), "{found}");

@@ -40,6 +40,11 @@ fn the_star_state_sits_next_to_the_session() {
     assert_eq!(star(Path::new("/c/session.json")), PathBuf::from("/c/star.json"));
 }
 
+#[test]
+fn what_heavy_commands_used_sits_next_to_the_session() {
+    assert_eq!(heavy(Path::new("/c/session.json")), PathBuf::from("/c/heavy.json"));
+}
+
 type Vars = &'static [(&'static str, &'static str)];
 
 fn vars(vars: Vars) -> impl Fn(&str) -> Option<OsString> {

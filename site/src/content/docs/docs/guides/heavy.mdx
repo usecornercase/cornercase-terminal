@@ -18,11 +18,11 @@ The command runs in your terminal, as without the prefix: its output, its input,
 
 A command starts at once when nothing else runs through `cornercase heavy`. Otherwise it waits in line, first come first served, until:
 
-- the last command that started has stopped growing (its memory has not risen for 10 seconds), or has run for a minute;
-- memory and CPU are not under pressure (see [when the computer struggles](../projects-workspaces-tabs/#when-the-computer-struggles));
+- the last command that started has stopped growing (its memory has not risen for 10 seconds), or has run for a minute. A command whose own runs were measured is not waited for: cornercase already knows how much it grows to;
+- memory and CPU are not under pressure (see [when the computer struggles](../projects-workspaces-tabs/#when-the-computer-struggles)). A busy CPU does not hold a short command that is first in line;
 - the free memory covers what it needs, after what the running commands still need.
 
-A command needs what `--memory` says, or the default of **Settings › Machines › Heavy commands › a command needs** (`3GB`). Once it runs, what it really uses counts. A command that needs more than the computer has still runs, alone. A small command behind a big one waits too, so the big one is never passed for ever.
+A command needs what `--memory` says, else what its last runs used, else what a similar command used, else the default of **Settings › Machines › Heavy commands › a command needs** (`3GB`). Once it runs, what it really uses counts. A command that needs more than the computer has still runs, alone. A command behind a big one waits too, unless it is short and can [go ahead](#short-commands-go-ahead) without making the big one wait longer.
 
 While it waits, it says why on stderr, at once and again every 30 seconds, then how long it waited:
 
@@ -31,6 +31,35 @@ cornercase: waiting for room: 2nd in line, needs 3 GB, 1.2 GB free (running: web
 cornercase: waiting for room: 1st in line, memory is high on this computer
 cornercase: waiting for room: 1st in line, the last command started 8s ago and its memory is still growing
 cornercase: starting after 2m 10s
+```
+
+## What cornercase learns
+
+When a command ends, cornercase keeps the most memory its process tree used and how long it took. After **3 runs** that ended well, the command needs the most its last 8 runs used, plus 20 % (at least 256 MB), and cornercase says about how long it takes. One unusual run leaves the estimate after 8 more.
+
+- **A failed or cut run** (it exited with an error, or you pressed Ctrl+C) never lowers the estimate and does not count towards the 3; it can only raise it, since it proved the command can use that much.
+- **Every worktree of a project shares** what was learned: a command is recognised by its project's repository, the folder inside it and its words, so `./run-tests` in two worktrees is one command, and in two packages of a monorepo two.
+- **A similar command lends its figures**: a command not run 3 times yet starts from the known command of its project that shares the most words at its start, so `./run-tests login` starts from `./run-tests`.
+- A command that ends in under about half a second is never measured and keeps the default.
+- **Nothing but figures is kept.** The file, `heavy.json` beside the session in cornercase's state folder, holds only digests of the words (each one mixed with the project, its folder and the words before it) and numbers: no word of a command, which may hold a secret, can be read back from it. A command not run for 90 days is dropped, and at most 512 are kept.
+
+## Short commands go ahead
+
+A waiting command may start before the one first in line when all of these hold:
+
+- its own runs are known, so cornercase knows how long it takes (a similar command's figures are not enough);
+- it fits in the free memory now;
+- the first in line would not start later because of it: it ends before the first in line can start, or it leaves room for both. When what runs has no known end, only a command of at most **10 seconds** goes ahead. Under memory pressure, or a CPU at critical, nobody goes ahead.
+
+If commands that went ahead run longer than their runs said, the first in line waits for them **one minute at most**: after that nobody else goes ahead of it. The ones behind the first in line may start a little later.
+
+## Forget what was learned
+
+Click ` forget ` on a turn whose figure says `(measured)` or `(similar command)` in **More ▴ › processes** to forget the command it came from. From a terminal:
+
+```sh
+cornercase heavy forget -- ./run-tests   # this command, in this folder's project
+cornercase heavy forget                  # everything
 ```
 
 ## A lower priority
@@ -49,7 +78,7 @@ So you can keep it in scripts, a `Makefile` or CI. The command gets `CORNERCASE_
 
 ## See and start the turns
 
-**More ▴ › processes** lists the turns first, above the panes: a running one with how long it has run and what it uses, a waiting one with why it waits and what it needs. Click ` start now ` on a waiting one, or select it and press `Enter`, to start it whatever the room. From a terminal:
+**More ▴ › processes** lists the turns first, above the panes: a running one with how long it has run and what it uses, a waiting one with why it waits, and both with what they need and where that figure comes from, such as `needs 2.4 GB (measured), about 40s`, `(similar command)`, `(default)` or `(given)` for `--memory`. Click ` start now ` on a waiting one, or select it and press `Enter`, to start it whatever the room. From a terminal, where the size of a waiting turn says the same:
 
 ```sh
 cornercase heavy            # what runs and waits
@@ -59,7 +88,7 @@ cornercase heavy start 3    # start turn 3 now
 
 ## For programs
 
-The `heavy` request (feature `heavy`) takes `{"action": "take", "entry": {"command": [...], "pid": N, "memory"?: bytes, "folder"?, "inside"?}}` and streams turn lines (stream `heavy` v1): `{"turn": 2, "state": "waiting", "waiting": "1st in line, …"}` until `{"turn": 2, "state": "running", "lower": true}`. The turn lasts as long as the connection. `{"action": "list"}` and `{"action": "start", "entry": {"turn": 2}}` list and start turns, and [`events`](../scripts-and-agents/#follow-events) sends a `heavy` event when a turn waits, runs or ends. See [Heavy commands](../scripts-and-agents/#heavy-commands) in Scripts and agents.
+The `heavy` request (feature `heavy`) takes `{"action": "take", "entry": {"command": [...], "pid": N, "memory"?: bytes, "folder"?, "inside"?}}` and streams turn lines (stream `heavy` v1): `{"turn": 2, "state": "waiting", "waiting": "1st in line, …"}` until `{"turn": 2, "state": "running", "lower": true}`. The turn lasts as long as the connection. `{"action": "list"}` and `{"action": "start", "entry": {"turn": 2}}` list and start turns; each listed turn has `source` (`measured`, `similar`, `default` or `given`) and `takes` (seconds, when known). With feature `heavy-learned`, `{"action": "end", "entry": {"ok": true}}` on the connection that holds a turn says the command ended and whether it succeeded (a turn that ends without it counts as cut), and `{"action": "forget", "entry": {"command"?: [...], "folder"?}}` forgets one command or everything and answers `{"forgotten": n}`. [`events`](../scripts-and-agents/#follow-events) sends a `heavy` event when a turn waits, runs or ends. See [Heavy commands](../scripts-and-agents/#heavy-commands) in Scripts and agents.
 
 <Aside type="caution" title="An agent allowed every cornercase command can run any program">
 `cornercase heavy -- COMMAND` runs whatever COMMAND is. If your own agent is allowed every `cornercase` command (such as `Bash(cornercase:*)` in Claude Code), it can run any program through it without asking. Allow the subcommands it needs instead, or deny `cornercase heavy`. [Bots](../bots/) cannot use it at all.
@@ -68,5 +97,5 @@ The `heavy` request (feature `heavy`) takes `{"action": "take", "entry": {"comma
 ## Limits
 
 - Turns are this computer's: `cornercase heavy` takes no `--remote`, and machines do not share turns.
-- cornercase learns what a command needs only while it runs; it does not remember it for the next time. A command whose memory jumps at its very end, such as a link step, is seen only when it jumps.
+- cornercase learns what a command used from samples of its process tree: a peak shorter than a sample can be missed (the 20 % margin covers most), and a command whose memory jumps at its very end, such as a link step, is seen only when it jumps.
 - Killing `cornercase heavy` with `SIGKILL` frees its turn while its command may go on running, and a `SIGINT` sent to `cornercase heavy` alone does not reach the command (Ctrl+C in the terminal does).

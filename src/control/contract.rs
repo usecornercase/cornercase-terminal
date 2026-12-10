@@ -6,6 +6,7 @@ use super::{Command, Response};
 pub(crate) const CONTRACT: u32 = 1;
 pub(crate) const FLOW_SYNC: &str = "flow-sync";
 pub(crate) const HEAVY: &str = "heavy";
+pub(crate) const HEAVY_LEARNED: &str = "heavy-learned";
 pub(crate) const FLOW_PERSONAS: &str = "flow-personas";
 pub(crate) const EVENTS_VERSION: u32 = 1;
 pub(crate) const WATCH_VERSION: u32 = 1;
@@ -139,6 +140,7 @@ pub(crate) const FEATURES: &[&str] = &[
     "flow-when-free",
     "pressure",
     HEAVY,
+    HEAVY_LEARNED,
 ];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
