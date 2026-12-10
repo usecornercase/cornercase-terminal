@@ -123,6 +123,17 @@ pub(crate) fn plural(n: usize, one: &str, many: &str) -> String {
     if n == 1 { format!("1 {one}") } else { format!("{n} {many}") }
 }
 
+pub(crate) fn ordinal(position: usize) -> String {
+    let suffix = match (position % 10, position % 100) {
+        (1, 11) | (2, 12) | (3, 13) => "th",
+        (1, _) => "st",
+        (2, _) => "nd",
+        (3, _) => "rd",
+        _ => "th",
+    };
+    format!("{position}{suffix}")
+}
+
 pub(crate) fn size(bytes: u64) -> String {
     let megabytes = bytes.saturating_add(MB / 2) / MB;
     if megabytes == 0 {

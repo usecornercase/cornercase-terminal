@@ -31,6 +31,8 @@ pub(crate) const ELSEWHERE: &str = "a bot works on this computer only: it cannot
 pub(crate) const NO_PLUGINS: &str = "a bot cannot run or change cornercase's plugins";
 pub(crate) const NO_MACHINES: &str = "a bot cannot change cornercase's machines";
 pub(crate) const NO_TUNNELS: &str = "a bot cannot open or close a tunnel";
+pub(crate) const NO_HEAVY: &str = "a bot cannot run a program through cornercase";
+pub(crate) const RUNS_PROGRAMS: [&str; 1] = ["heavy"];
 
 pub(crate) struct ServerStop {
     pub(crate) command: &'static str,
@@ -45,6 +47,10 @@ pub(crate) const SERVER_STOPS: [ServerStop; 3] = [
 
 pub(crate) fn stop_commands() -> Vec<&'static str> {
     SERVER_STOPS.iter().map(|stop| stop.command).collect()
+}
+
+pub(crate) fn denied_commands() -> Vec<&'static str> {
+    stop_commands().into_iter().chain(RUNS_PROGRAMS).collect()
 }
 
 pub(crate) fn stops_server(asked: &str) -> bool {

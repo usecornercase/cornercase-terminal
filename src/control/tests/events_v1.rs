@@ -287,6 +287,27 @@ fn pressure_samples() -> Vec<Sample> {
     vec![sample!("control/events/v1/message-pressure.json", event(pressure(), workspace))]
 }
 
+fn heavy_samples() -> Vec<Sample> {
+    vec![
+        sample!(
+            "control/events/v1/heavy-waiting.json",
+            event(heavy("waiting", Some("2nd in line, needs 3 GB, 1.2 GB free")), pane())
+        ),
+        sample!("control/events/v1/heavy-running.json", event(heavy("running", None), pane())),
+        sample!("control/events/v1/heavy-ended.json", event(heavy("ended", None), Ids::default())),
+    ]
+}
+
+fn heavy(state: &str, waiting: Option<&str>) -> What {
+    What::Heavy {
+        turn: 8,
+        state: state.into(),
+        command: vec!["sh".into(), "-c".into(), "sleep 5".into()],
+        needs: 3 << 30,
+        waiting: waiting.map(str::to_string),
+    }
+}
+
 fn pressure() -> What {
     What::Message {
         kind: "pressure".into(),
@@ -339,6 +360,7 @@ fn samples() -> Vec<Sample> {
         subagents(),
         messages(),
         pressure_samples(),
+        heavy_samples(),
         bots(),
         agent_lines(),
     ]
@@ -387,6 +409,7 @@ fn every_fixture_in_the_folder_is_named_by_a_sample() {
 #[case::dropped("dropped", false, false)]
 #[case::clipboard("clipboard", true, true)]
 #[case::bell("bell", true, true)]
+#[case::heavy("heavy-waiting", false, false)]
 fn only_what_programs_ask_is_a_host_event(#[case] name: &str, #[case] host: bool, #[case] of_a_pane: bool) {
     let event = sample(name).event;
 

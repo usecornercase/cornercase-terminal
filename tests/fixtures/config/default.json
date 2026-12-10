@@ -2,6 +2,8 @@
   "worktrees_dir": "~/.cornercase/worktrees",
   "fetch_minutes": 5,
   "default_memory": "4GB",
+  "heavy_memory": "3GB",
+  "heavy_low_priority": true,
   "computer_name": "",
   "pull_requests": true,
   "merged_pull_requests": true,

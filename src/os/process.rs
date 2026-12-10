@@ -5,9 +5,20 @@ use std::process::{Child, Command};
 #[cfg(unix)]
 pub(crate) use imp::kill_process_group;
 pub(crate) use imp::{
-    CommandExt, ExitStatusExt, Lineage, Pid, Signal, alive, askable, kill_process, launch_folder, leave_launch_folder,
-    on_end_signal, on_stop_signal, setsid, spawn_detached,
+    CommandExt, ExitStatusExt, Lineage, Pid, Signal, alive, askable, end_as, kill_process, launch_folder,
+    leave_launch_folder, on_end_signal, on_stop_signal, run_through, setsid, spawn_detached,
 };
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Ended {
+    Code(i32),
+    #[cfg_attr(not(unix), expect(dead_code, reason = "a Windows process ends with a code only"))]
+    Signal(i32),
+}
+
+fn code_byte(code: i32) -> u8 {
+    u8::try_from(code & 0xff).unwrap_or(1)
+}
 
 pub(crate) struct Grouped {
     child: Child,
@@ -48,9 +59,11 @@ mod imp {
     use std::thread;
 
     use rustix::io::Errno;
-    use rustix::process::test_kill_process;
+    use rustix::process::{getpriority_process, setpriority_process, test_kill_process};
     use signal_hook::consts::{SIGHUP, SIGINT, SIGQUIT, SIGTERM};
     use signal_hook::iterator::Signals;
+
+    use super::{Ended, code_byte};
 
     pub(crate) use rustix::process::{Pid, Signal, kill_process, kill_process_group, setsid};
     pub(crate) use std::os::unix::process::{CommandExt, ExitStatusExt};
@@ -132,6 +145,66 @@ mod imp {
         command.spawn()
     }
 
+    pub(crate) fn run_through(command: &mut Command, nice: Option<i32>) -> io::Result<Ended> {
+        if let Some(nice) = nice {
+            lower(command, nice);
+        }
+        let signals = Signals::new([SIGTERM, SIGHUP, SIGINT, SIGQUIT])?;
+        let handle = signals.handle();
+        let child = command.spawn();
+        let mut child = match child {
+            Ok(child) => child,
+            Err(error) => {
+                handle.close();
+                return Err(error);
+            }
+        };
+        let forwarding = forward(signals, i32::try_from(child.id()).ok().and_then(Pid::from_raw));
+        let status = child.wait();
+        handle.close();
+        let _ = forwarding.join();
+        let status = status?;
+        Ok(status.code().map_or_else(|| Ended::Signal(status.signal().unwrap_or(SIGTERM)), Ended::Code))
+    }
+
+    fn lower(command: &mut Command, nice: i32) {
+        unsafe {
+            command.pre_exec(move || {
+                if getpriority_process(None).is_ok_and(|now| now < nice) {
+                    let _ = setpriority_process(None, nice);
+                }
+                Ok(())
+            });
+        }
+    }
+
+    fn forward(mut signals: Signals, child: Option<Pid>) -> thread::JoinHandle<()> {
+        thread::spawn(move || {
+            let Some(child) = child else { return };
+            for sent in signals.forever().filter_map(passed_on) {
+                let _ = kill_process(child, sent);
+            }
+        })
+    }
+
+    fn passed_on(signal: i32) -> Option<Signal> {
+        match signal {
+            SIGTERM => Some(Signal::TERM),
+            SIGHUP => Some(Signal::HUP),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn end_as(ended: Ended) -> u8 {
+        match ended {
+            Ended::Code(code) => code_byte(code),
+            Ended::Signal(signal) => {
+                let _ = signal_hook::low_level::emulate_default_handler(signal);
+                code_byte(128 + signal)
+            }
+        }
+    }
+
     #[expect(clippy::unnecessary_wraps, reason = "it keeps the Windows signature, where moving can fail")]
     pub(crate) fn leave_launch_folder(_to: &Path) -> io::Result<()> {
         Ok(())
@@ -147,3 +220,6 @@ mod windows;
 
 #[cfg(windows)]
 use windows as imp;
+
+#[cfg(test)]
+mod tests;

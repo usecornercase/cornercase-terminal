@@ -67,6 +67,11 @@ fn there_can_be_fifty_bots() {
 }
 
 #[test]
+fn the_denied_commands_are_the_stops_and_running_a_program() {
+    assert_eq!(denied_commands(), ["kill-server", "restart", "update", "heavy"]);
+}
+
+#[test]
 fn the_server_stops_name_the_commands_and_what_they_ask() {
     assert_eq!(stop_commands(), ["kill-server", "restart", "update"]);
     for asked in ["kill-server", "restart", "restart-when-idle", "update-install"] {

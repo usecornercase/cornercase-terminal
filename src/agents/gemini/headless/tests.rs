@@ -114,7 +114,7 @@ priority = 900
 
 [[rule]]
 toolName = "run_shell_command"
-commandPrefix = ["cornercase kill-server", "cornercase restart", "cornercase update"]
+commandPrefix = ["cornercase kill-server", "cornercase restart", "cornercase update", "cornercase heavy"]
 decision = "deny"
 priority = 950
 

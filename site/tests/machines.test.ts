@@ -9,13 +9,13 @@ import { world } from '../src/lib/demo/world';
 
 const key = (k: string) => ({ key: k, metaKey: false, isComposing: false, ctrlKey: false, altKey: false, shiftKey: false });
 
-test('the Machines tab is last and lists this computer, then + add machine, which needs a real cornercase, then the free memory a start needs', () => {
+test('the Machines tab is last and lists this computer, then + add machine, which needs a real cornercase, then the free memory a start needs and the heavy commands', () => {
   const app = new App(); app.virtual = true; app.resize(110, 38); world(app, { scripted: true });
   app.openSettings();
   inputKey(app, key('ArrowLeft'));
   assert.equal(app.overlay?.kind === 'settings' && app.overlay.page, PAGE.machines);
   assert.equal(PAGE_NAMES[PAGE.machines], 'Machines');
-  assert.deepEqual(app.settingsRows(PAGE.machines).map((row) => [row.section, row.label]), [['', '  ▭ this computer'], ['', '+ add machine'], ['Free memory', 'a start needs']]);
+  assert.deepEqual(app.settingsRows(PAGE.machines).map((row) => [row.section, row.label]), [['', '  ▭ this computer'], ['', '+ add machine'], ['Free memory', 'a start needs'], ['Heavy commands', 'a command needs'], ['Heavy commands', 'at low priority']]);
   app.render();
   assert.ok(app.textAt('this computer runs the server you are using'));
 
@@ -93,6 +93,39 @@ test('a start needs takes an amount, refuses what is not one and keeps it as typ
   assert.equal(app.config.defaultMemory, '1.5GB');
   assert.ok(app.textAt('a start that names no memory needs 1.5 GB'));
   assert.equal(app.settingsRows(PAGE.machines)[at].value, '1.5GB');
+  app.destroy();
+});
+
+test('a command needs takes an amount, and at low priority flips, as the Heavy commands rows of the app do', () => {
+  const app = new App(); app.virtual = true; app.resize(110, 38); world(app, { scripted: true });
+  app.openSettings();
+  app.settingsPage(PAGE.machines);
+  app.render();
+  assert.ok(app.textAt('3GB  what cornercase heavy counts on, unless --memory says'));
+  const at = app.settingsRows(PAGE.machines).findIndex((row) => row.id === 'heavyMemory');
+  const type = (text: string) => {
+    app.settingsClick(at);
+    for (let i = 0; i < 12; i++) inputKey(app, key('Backspace'));
+    for (const ch of text) inputKey(app, key(ch));
+    inputKey(app, key('Enter'));
+    app.render();
+  };
+
+  type('lots');
+  assert.ok(app.textAt('write an amount such as 3GB or 512MB'));
+  assert.equal(app.config.heavyMemory, '3GB');
+  inputKey(app, key('Escape'));
+  type('8GB');
+  assert.equal(app.config.heavyMemory, '8GB');
+  assert.ok(app.textAt('a heavy command that names no memory needs 8 GB'));
+
+  const priority = app.settingsRows(PAGE.machines).findIndex((row) => row.id === 'heavyPriority');
+  assert.equal(app.settingsRows(PAGE.machines)[priority].value, '[x] on');
+  app.settingsClick(priority);
+  app.render();
+  assert.equal(app.config.heavyLowPriority, false);
+  assert.equal(app.settingsRows(PAGE.machines)[priority].value, '[ ] off');
+  assert.ok(app.textAt('commands run with cornercase heavy keep the normal CPU priority'));
   app.destroy();
 });
 

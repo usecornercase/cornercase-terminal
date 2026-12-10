@@ -732,6 +732,7 @@ mod context;
 mod events;
 mod files;
 mod flow;
+mod heavy;
 mod held;
 mod input;
 mod issue;
@@ -770,6 +771,7 @@ pub(in crate::cli) use flow::{
     FLOW_FILES_HELP, FLOW_HELP, FLOW_HIDE_HELP, FLOW_IMPORT_HELP, FLOW_MESSAGES_HELP, FLOW_ORDER_HELP,
     FLOW_RESTORE_HELP, FLOW_RUN_HELP, FLOW_RUNS_HELP, FLOW_SAVE_HELP, FLOW_SYNC_HELP,
 };
+pub(in crate::cli) use heavy::HEAVY_HELP;
 pub(in crate::cli) use held::HELD_HELP;
 pub(in crate::cli) use input::INPUT_HELP;
 pub(in crate::cli) use issue::ISSUE_LIST_HELP;

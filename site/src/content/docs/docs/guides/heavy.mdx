@@ -1,0 +1,72 @@
+---
+title: Heavy commands take turns
+description: Put cornercase heavy in front of a test or a build so that several agents running theirs do not start them all at once and overload the computer.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Four agents that run their tests at the same moment can bring a laptop to a crawl: everything slows down, the window too, and tests fail on their timeouts. `cornercase heavy` gives such commands turns. Put it in front of the command, after `--`:
+
+```sh
+cornercase heavy -- ./run-tests
+cornercase heavy --memory 8GB -- ./build --release
+```
+
+The command runs in your terminal, as without the prefix: its output, its input, Ctrl+C and its exit status are its own. cornercase only decides when it starts. It knows nothing about the command: it never reads its words, so it works with any tool and any language.
+
+## When a command starts
+
+A command starts at once when nothing else runs through `cornercase heavy`. Otherwise it waits in line, first come first served, until:
+
+- the last command that started has stopped growing (its memory has not risen for 10 seconds), or has run for a minute;
+- memory and CPU are not under pressure (see [when the computer struggles](../projects-workspaces-tabs/#when-the-computer-struggles));
+- the free memory covers what it needs, after what the running commands still need.
+
+A command needs what `--memory` says, or the default of **Settings › Machines › Heavy commands › a command needs** (`3GB`). Once it runs, what it really uses counts. A command that needs more than the computer has still runs, alone. A small command behind a big one waits too, so the big one is never passed for ever.
+
+While it waits, it says why on stderr, at once and again every 30 seconds, then how long it waited:
+
+```
+cornercase: waiting for room: 2nd in line, needs 3 GB, 1.2 GB free (running: web-shop › fix-login › zsh, sh -c ./test)
+cornercase: waiting for room: 1st in line, memory is high on this computer
+cornercase: waiting for room: 1st in line, the last command started 8s ago and its memory is still growing
+cornercase: starting after 2m 10s
+```
+
+## A lower priority
+
+A command that gets a turn runs at a lower CPU priority, so the window, your agents and your shells stay quick while it works: `nice` 10 on Linux and macOS, below normal on Windows, inherited by everything it starts. Turn **Settings › Machines › Heavy commands › at low priority** off to keep the normal priority. A command that runs without a turn keeps its priority.
+
+## Without a server, and inside another command
+
+`cornercase heavy` never stops work. With no cornercase server running, a server too old to give turns, or a server that stops while it waits, it runs the command at once and says so:
+
+```
+cornercase: no cornercase server is running; running it without a turn
+```
+
+So you can keep it in scripts, a `Makefile` or CI. The command gets `CORNERCASE_HEAVY` set to its turn, and a `cornercase heavy` inside it (a build that runs the tests, say) runs at once within that turn instead of waiting for itself. A program that cannot start exits with 127 when it is not found and 126 otherwise, as a shell does.
+
+## See and start the turns
+
+**More ▴ › processes** lists the turns first, above the panes: a running one with how long it has run and what it uses, a waiting one with why it waits and what it needs. Click ` start now ` on a waiting one, or select it and press `Enter`, to start it whatever the room. From a terminal:
+
+```sh
+cornercase heavy            # what runs and waits
+cornercase heavy --json
+cornercase heavy start 3    # start turn 3 now
+```
+
+## For programs
+
+The `heavy` request (feature `heavy`) takes `{"action": "take", "entry": {"command": [...], "pid": N, "memory"?: bytes, "folder"?, "inside"?}}` and streams turn lines (stream `heavy` v1): `{"turn": 2, "state": "waiting", "waiting": "1st in line, …"}` until `{"turn": 2, "state": "running", "lower": true}`. The turn lasts as long as the connection. `{"action": "list"}` and `{"action": "start", "entry": {"turn": 2}}` list and start turns, and [`events`](../scripts-and-agents/#follow-events) sends a `heavy` event when a turn waits, runs or ends. See [Heavy commands](../scripts-and-agents/#heavy-commands) in Scripts and agents.
+
+<Aside type="caution" title="An agent allowed every cornercase command can run any program">
+`cornercase heavy -- COMMAND` runs whatever COMMAND is. If your own agent is allowed every `cornercase` command (such as `Bash(cornercase:*)` in Claude Code), it can run any program through it without asking. Allow the subcommands it needs instead, or deny `cornercase heavy`. [Bots](../bots/) cannot use it at all.
+</Aside>
+
+## Limits
+
+- Turns are this computer's: `cornercase heavy` takes no `--remote`, and machines do not share turns.
+- cornercase learns what a command needs only while it runs; it does not remember it for the next time. A command whose memory jumps at its very end, such as a link step, is seen only when it jumps.
+- Killing `cornercase heavy` with `SIGKILL` frees its turn while its command may go on running, and a `SIGINT` sent to `cornercase heavy` alone does not reach the command (Ctrl+C in the terminal does).

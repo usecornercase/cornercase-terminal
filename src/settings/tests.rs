@@ -58,7 +58,7 @@ mod pages {
     #[case::issues(Page::Issues, &["Accounts", "Sources shown"])]
     #[case::ui(Page::Ui, &[""])]
     #[case::remote(Page::Remote, &["Browser", "Phone app", "Telegram", "Discord"])]
-    #[case::machines(Page::Machines, &["", "Free memory"])]
+    #[case::machines(Page::Machines, &["", "Free memory", "Heavy commands"])]
     fn hold_their_sections(#[case] page: Page, #[case] expected: &[&str]) {
         assert_eq!(sections(page), expected);
     }

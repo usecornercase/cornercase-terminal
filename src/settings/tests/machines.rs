@@ -53,13 +53,18 @@ mod the_page {
             Row::Machine(2),
             Row::AddMachine,
             Row::DefaultMemory,
+            Row::HeavyMemory,
+            Row::HeavyPriority,
         ];
         assert_eq!(s.rows(), rows);
     }
 
     #[test]
     fn with_no_machine_lists_this_computer_and_add() {
-        assert_eq!(with(&[]).rows(), [Row::Here, Row::AddMachine, Row::DefaultMemory]);
+        assert_eq!(
+            with(&[]).rows(),
+            [Row::Here, Row::AddMachine, Row::DefaultMemory, Row::HeavyMemory, Row::HeavyPriority]
+        );
     }
 }
 
@@ -185,7 +190,9 @@ mod acting {
 
         let removals: Vec<Option<Action>> = (0..s.rows().len()).map(|i| s.removal(i)).collect();
 
-        assert_eq!(removals, [None, Some(Action::RemoveMachine(0)), None, Some(Action::RemoveMachine(1)), None, None]);
+        let expected =
+            [None, Some(Action::RemoveMachine(0)), None, Some(Action::RemoveMachine(1)), None, None, None, None];
+        assert_eq!(removals, expected);
     }
 
     #[test]
@@ -215,7 +222,7 @@ mod the_toggle {
 
         let toggles: Vec<Option<bool>> = s.rows().iter().map(|row| s.row_text(row).toggle).collect();
 
-        assert_eq!(toggles, [None, Some(true), None, Some(false), None, None, None]);
+        assert_eq!(toggles, [None, Some(true), None, Some(false), None, None, None, None, None]);
     }
 
     #[test]
@@ -224,8 +231,8 @@ mod the_toggle {
 
         let flips: Vec<Option<Action>> = (0..s.rows().len()).map(|i| s.toggling(i)).collect();
 
-        let expected =
-            [None, Some(Action::ShowMachine(0, false)), None, Some(Action::ShowMachine(1, true)), None, None, None];
+        let [hide, show] = [Some(Action::ShowMachine(0, false)), Some(Action::ShowMachine(1, true))];
+        let expected = [None, hide, None, show, None, None, None, None, None];
         assert_eq!(flips, expected);
     }
 }
@@ -299,7 +306,10 @@ mod a_machine_that_is_not_shown {
     fn is_grey_says_so_and_has_no_update_row() {
         let s = with(&[(hidden(), State::Connecting)]);
 
-        assert_eq!(s.rows(), [Row::Here, Row::Machine(0), Row::AddMachine, Row::DefaultMemory]);
+        let heavy = [Row::HeavyMemory, Row::HeavyPriority];
+        let rows: Vec<Row> =
+            [Row::Here, Row::Machine(0), Row::AddMachine, Row::DefaultMemory].into_iter().chain(heavy).collect();
+        assert_eq!(s.rows(), rows);
         let row = s.row_text(&Row::Machine(0));
         assert_eq!((row.note.as_str(), row.mark, row.dangerous), ("hidden", Some(State::Connecting), false));
     }
@@ -363,6 +373,57 @@ mod the_memory_a_start_needs {
 
         assert_eq!(press(&mut s, KeyCode::Enter), Action::None);
         assert!(s.edit.as_ref().is_some_and(|edit| edit.error.is_some()));
+    }
+}
+
+mod heavy_commands {
+    use super::*;
+
+    #[test]
+    fn have_their_own_section_with_the_default_and_the_switch_on() {
+        let s = with(&[]);
+
+        let (label, value, note, _) = text(&s, &Row::HeavyMemory);
+        assert_eq!((label.as_str(), value.as_str()), ("a command needs", "3GB"));
+        assert!(note.contains("--memory"), "{note}");
+        let (label, value, _, _) = text(&s, &Row::HeavyPriority);
+        assert_eq!((label.as_str(), value.as_str()), ("at low priority", "[x] on"));
+        assert_eq!((Row::HeavyMemory.section(), Row::HeavyPriority.section()), ("Heavy commands", "Heavy commands"));
+        let keys: Vec<String> = s.describe().into_iter().map(|setting| setting.key).collect();
+        assert!(keys.iter().any(|key| key == "heavy_memory"), "{keys:?}");
+        assert!(keys.iter().any(|key| key == "heavy_low_priority"), "{keys:?}");
+    }
+
+    #[test]
+    fn the_memory_is_edited_and_saved_as_typed() {
+        let mut s = with(&[]);
+        go_to(&mut s, &Row::HeavyMemory);
+        press(&mut s, KeyCode::Enter);
+        s.edit.as_mut().expect("editing").input = "2GB".into();
+
+        assert_eq!(saved(press(&mut s, KeyCode::Enter)).heavy_memory, "2GB");
+        assert_eq!(s.notice.as_deref(), Some("a heavy command that names no memory needs 2 GB"));
+    }
+
+    #[test]
+    fn an_amount_it_cannot_read_is_refused_with_an_example() {
+        let mut s = with(&[]);
+        go_to(&mut s, &Row::HeavyMemory);
+        press(&mut s, KeyCode::Enter);
+        s.edit.as_mut().expect("editing").input = "lots".into();
+
+        assert_eq!(press(&mut s, KeyCode::Enter), Action::None);
+        let error = s.edit.as_ref().and_then(|edit| edit.error.clone());
+        assert_eq!(error.as_deref(), Some("write an amount such as 3GB or 512MB"));
+    }
+
+    #[test]
+    fn the_priority_switch_flips_and_says_so() {
+        let mut s = with(&[]);
+        go_to(&mut s, &Row::HeavyPriority);
+
+        assert!(!saved(press(&mut s, KeyCode::Enter)).heavy_low_priority);
+        assert_eq!(s.notice.as_deref(), Some("commands run with cornercase heavy keep the normal CPU priority"));
     }
 }
 

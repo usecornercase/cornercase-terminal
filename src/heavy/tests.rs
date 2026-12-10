@@ -1,0 +1,311 @@
+use std::time::{Duration, Instant};
+
+use rstest::rstest;
+
+use super::*;
+
+const GB: u64 = 1 << 30;
+const MIB: u64 = 1 << 20;
+
+fn asked(client: u64, needs: u64) -> Asked {
+    Asked { client, pid: 100 + i32::try_from(client).expect("small client"), needs, ..Asked::default() }
+}
+
+fn room(available: u64) -> Reading {
+    Reading { available: Some(available), memory: Level::Normal, cpu: Level::Normal }
+}
+
+fn secs(at: Instant, seconds: u64) -> Instant {
+    at + Duration::from_secs(seconds)
+}
+
+struct Line {
+    turns: Turns,
+    t0: Instant,
+}
+
+impl Line {
+    fn new(needs: &[u64]) -> Self {
+        let t0 = Instant::now();
+        let mut turns = Turns::default();
+        for (client, needs) in (1..).zip(needs) {
+            turns.ask(asked(client, *needs), t0);
+        }
+        Self { turns, t0 }
+    }
+
+    fn at(&self, seconds: u64) -> Instant {
+        secs(self.t0, seconds)
+    }
+
+    fn decide(&mut self, reading: Reading, seconds: u64) -> Vec<u64> {
+        let now = self.at(seconds);
+        self.turns.decide(&reading, now)
+    }
+
+    fn measure(&mut self, turn: u64, used: Option<u64>, seconds: u64) {
+        let now = self.at(seconds);
+        self.turns.measured(turn, used, now);
+    }
+
+    fn settle(&mut self, turn: u64, used: u64) {
+        self.measure(turn, Some(used), 2);
+        self.measure(turn, Some(used), 12);
+    }
+
+    fn why(&self, turn: u64, reading: Reading, seconds: u64) -> Option<(usize, Why)> {
+        self.turns.why(turn, &reading, self.at(seconds))
+    }
+}
+
+mod decide {
+    use super::*;
+
+    #[test]
+    fn the_first_starts_whatever_the_reading_says() {
+        let mut line = Line::new(&[64 * GB]);
+        let worst = Reading { available: Some(0), memory: Level::Critical, cpu: Level::Critical };
+        assert_eq!(line.decide(worst, 0), vec![1]);
+    }
+
+    #[test]
+    fn two_start_when_there_is_room_for_both() {
+        let mut line = Line::new(&[3 * GB, 3 * GB]);
+        assert_eq!(line.decide(room(8 * GB), 0), vec![1]);
+        line.settle(1, GB);
+        assert_eq!(line.decide(room(7 * GB), 12), vec![2]);
+    }
+
+    #[test]
+    fn the_second_waits_for_room_and_starts_when_the_first_leaves() {
+        let mut line = Line::new(&[3 * GB, 3 * GB]);
+        line.decide(room(4 * GB), 0);
+        line.settle(1, GB);
+        assert_eq!(line.decide(room(4 * GB), 12), Vec::<u64>::new());
+        assert_eq!(line.why(2, room(4 * GB), 12), Some((1, Why::Room { needs: 3 * GB, free: 2 * GB })));
+        assert_eq!(line.turns.leave(1), Some(1));
+        assert_eq!(line.decide(room(4 * GB), 13), vec![2]);
+    }
+
+    #[test]
+    fn a_command_that_needs_more_than_the_computer_has_runs_alone() {
+        let mut line = Line::new(&[GB, 64 * GB]);
+        line.decide(room(8 * GB), 0);
+        line.settle(1, GB);
+        assert_eq!(line.decide(room(8 * GB), 12), Vec::<u64>::new());
+        line.turns.leave(1);
+        assert_eq!(line.decide(room(8 * GB), 13), vec![2]);
+    }
+
+    #[rstest]
+    #[case::memory_high(Level::High, Level::Normal, Why::Pressure(Resource::Memory, Level::High))]
+    #[case::cpu_critical(Level::Normal, Level::Critical, Why::Pressure(Resource::Cpu, Level::Critical))]
+    #[case::both_name_the_memory(Level::Critical, Level::High, Why::Pressure(Resource::Memory, Level::Critical))]
+    fn a_raised_level_holds_the_line(#[case] memory: Level, #[case] cpu: Level, #[case] expected: Why) {
+        let mut line = Line::new(&[GB, GB]);
+        line.decide(room(64 * GB), 0);
+        line.settle(1, GB);
+        let reading = Reading { memory, cpu, ..room(64 * GB) };
+        assert_eq!(line.decide(reading, 12), Vec::<u64>::new());
+        assert_eq!(line.why(2, reading, 12), Some((1, expected)));
+    }
+
+    #[rstest]
+    #[case::memory_unread(Reading { available: None, memory: Level::Normal, cpu: Level::Normal })]
+    #[case::levels_unknown(Reading { available: Some(64 * GB), memory: Level::Unknown, cpu: Level::Unknown })]
+    #[case::nothing_read(Reading::default())]
+    fn what_cannot_be_read_holds_nobody(#[case] reading: Reading) {
+        let mut line = Line::new(&[GB, GB]);
+        line.decide(reading, 0);
+        line.settle(1, GB);
+        line.decide(reading, 12);
+        assert_eq!(line.turns.waiting().count(), 0);
+    }
+
+    #[test]
+    fn unread_memory_skips_the_wait_for_the_last_start() {
+        let mut line = Line::new(&[GB, GB, GB]);
+        assert_eq!(line.decide(Reading::default(), 0), vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn a_small_command_behind_a_big_one_that_does_not_fit_waits() {
+        let mut line = Line::new(&[GB, 16 * GB, GB]);
+        line.decide(room(8 * GB), 0);
+        line.settle(1, GB);
+        assert_eq!(line.decide(room(8 * GB), 12), Vec::<u64>::new());
+        assert_eq!(line.why(3, room(8 * GB), 12), Some((2, Why::Behind)));
+    }
+}
+
+mod arriving_together {
+    use super::*;
+
+    #[test]
+    fn the_second_waits_for_what_the_first_takes() {
+        let mut line = Line::new(&[3 * GB, 3 * GB]);
+        assert_eq!(line.decide(room(8 * GB), 0), vec![1]);
+        assert_eq!(line.why(2, room(8 * GB), 0), Some((1, Why::Settling { since: Duration::ZERO })));
+        line.measure(1, Some(2 * GB), 2);
+        assert_eq!(line.decide(room(3 * GB), 11), Vec::<u64>::new());
+        assert_eq!(line.why(2, room(3 * GB), 11), Some((1, Why::Settling { since: Duration::from_secs(11) })));
+        assert_eq!(line.decide(room(3 * GB), 12), Vec::<u64>::new());
+        assert_eq!(line.why(2, room(3 * GB), 12), Some((1, Why::Room { needs: 3 * GB, free: 2 * GB })));
+    }
+
+    #[test]
+    fn the_second_starts_once_the_first_settled_with_room_left() {
+        let mut line = Line::new(&[3 * GB, 3 * GB]);
+        line.decide(room(16 * GB), 0);
+        line.measure(1, Some(2 * GB), 2);
+        assert_eq!(line.decide(room(14 * GB), 11), Vec::<u64>::new());
+        assert_eq!(line.decide(room(14 * GB), 12), vec![2]);
+    }
+}
+
+mod settling {
+    use super::*;
+
+    fn settles_at(line: &mut Line, seconds: u64) {
+        assert_eq!(line.decide(room(64 * GB), seconds - 1), Vec::<u64>::new(), "still settling at {seconds}s - 1");
+        assert_eq!(line.decide(room(64 * GB), seconds), vec![2], "settled at {seconds}s");
+    }
+
+    #[test]
+    fn it_settles_once_it_stops_growing() {
+        let mut line = Line::new(&[GB, GB]);
+        line.decide(room(64 * GB), 0);
+        line.measure(1, Some(GB), 2);
+        line.measure(1, Some(2 * GB), 4);
+        line.measure(1, Some(2 * GB), 6);
+        settles_at(&mut line, 14);
+    }
+
+    #[test]
+    fn one_that_grows_for_ever_lets_the_next_go_at_the_limit() {
+        let mut line = Line::new(&[GB, GB]);
+        line.decide(room(256 * GB), 0);
+        for seconds in (2..60).step_by(2) {
+            line.measure(1, Some(seconds * GB / 2), seconds);
+        }
+        settles_at(&mut line, SETTLE_LIMIT.as_secs());
+    }
+
+    #[test]
+    fn a_tree_that_cannot_be_read_is_settled_at_once() {
+        let mut line = Line::new(&[GB, GB]);
+        line.decide(room(64 * GB), 0);
+        line.measure(1, Some(4 * GB), 1);
+        line.measure(1, None, 2);
+        assert_eq!(line.decide(room(64 * GB), 2), vec![2]);
+    }
+
+    #[test]
+    fn a_rise_under_the_floor_does_not_count() {
+        let mut line = Line::new(&[GB, GB]);
+        line.decide(room(64 * GB), 0);
+        line.measure(1, Some(GB), 2);
+        line.measure(1, Some(GB + 10 * MIB), 4);
+        line.measure(1, Some(GB + 20 * MIB), 8);
+        settles_at(&mut line, 12);
+    }
+
+    #[test]
+    fn a_rise_of_more_than_the_share_counts() {
+        let mut line = Line::new(&[GB, GB]);
+        line.decide(room(64 * GB), 0);
+        line.measure(1, Some(4 * GB), 2);
+        line.measure(1, Some(4 * GB + 300 * MIB), 6);
+        settles_at(&mut line, 16);
+    }
+}
+
+mod by_hand {
+    use super::*;
+
+    #[test]
+    fn a_turn_started_now_is_the_newest_start() {
+        let mut line = Line::new(&[GB, GB, GB]);
+        line.decide(room(64 * GB), 0);
+        line.settle(1, GB);
+        assert_eq!(line.turns.start_now(3, line.at(12)), Ok(()));
+        assert_eq!(line.decide(room(64 * GB), 12), Vec::<u64>::new());
+        assert_eq!(line.why(2, room(64 * GB), 13), Some((1, Why::Settling { since: Duration::from_secs(1) })));
+    }
+
+    #[test]
+    fn a_running_or_unknown_turn_cannot_be_started() {
+        let mut line = Line::new(&[GB]);
+        line.decide(room(64 * GB), 0);
+        assert_eq!(line.turns.start_now(1, line.at(1)), Err(Missing::Running));
+        assert_eq!(line.turns.start_now(9, line.at(1)), Err(Missing::NoTurn));
+    }
+
+    #[test]
+    fn leaving_frees_a_running_place_and_moves_the_waiting_up() {
+        let mut line = Line::new(&[GB, 64 * GB, GB, GB]);
+        line.decide(room(8 * GB), 0);
+        assert_eq!(line.turns.leave(2), Some(2));
+        assert_eq!(line.why(4, room(8 * GB), 0).map(|(position, _)| position), Some(2));
+        assert_eq!(line.turns.leave(1), Some(1));
+        assert_eq!(line.turns.leave(1), None);
+        assert_eq!(line.decide(room(8 * GB), 1), vec![3]);
+    }
+
+    #[test]
+    fn running_turns_are_listed_by_start() {
+        let mut line = Line::new(&[GB, GB, GB]);
+        line.decide(room(64 * GB), 0);
+        line.turns.start_now(3, line.at(1)).expect("starts");
+        let running: Vec<u64> = line.turns.running().map(Turn::id).collect();
+        let waiting: Vec<u64> = line.turns.waiting().map(Turn::id).collect();
+        assert_eq!((running, waiting), (vec![1, 3], vec![2]));
+    }
+}
+
+mod sampling {
+    use super::*;
+
+    #[test]
+    fn nothing_is_measured_with_no_turn_running() {
+        let line = Line::new(&[GB]);
+        assert_eq!(line.turns.sample_every(line.at(0)), None);
+    }
+
+    #[test]
+    fn it_samples_often_while_the_newest_settles_or_someone_waits() {
+        let mut line = Line::new(&[GB]);
+        line.decide(room(64 * GB), 0);
+        assert_eq!(line.turns.sample_every(line.at(1)), Some(SAMPLE));
+        line.settle(1, GB);
+        assert_eq!(line.turns.sample_every(line.at(12)), Some(SAMPLE_SETTLED));
+        line.turns.ask(asked(7, GB), line.at(12));
+        assert_eq!(line.turns.sample_every(line.at(12)), Some(SAMPLE));
+    }
+}
+
+mod texts {
+    use super::*;
+
+    #[rstest]
+    #[case::room(Why::Room { needs: 3 * GB, free: 1_288_490_189 }, 2, "2nd in line, needs 3 GB, 1.2 GB free")]
+    #[case::memory(Why::Pressure(Resource::Memory, Level::High), 1, "1st in line, memory is high on this computer")]
+    #[case::cpu(Why::Pressure(Resource::Cpu, Level::Critical), 1, "1st in line, cpu is critical on this computer")]
+    #[case::settling(
+        Why::Settling { since: Duration::from_secs(8) },
+        1,
+        "1st in line, the last command started 8s ago and its memory is still growing"
+    )]
+    #[case::behind(Why::Behind, 3, "3rd in line")]
+    fn a_wait_says_why(#[case] why: Why, #[case] position: usize, #[case] expected: &str) {
+        assert_eq!(why.text(position), expected);
+    }
+
+    #[rstest]
+    #[case::seconds(8, "8s")]
+    #[case::minutes(130, "2m 10s")]
+    #[case::hours(3_900, "1h 5m")]
+    fn a_duration_is_short(#[case] seconds: u64, #[case] expected: &str) {
+        assert_eq!(lasted(Duration::from_secs(seconds)), expected);
+    }
+}

@@ -12,6 +12,11 @@ const SOUND_FILE_NOTE: &str = "an absolute or ~/ path on the window's computer; 
 
 const FORUM_NOTE: &str = "a post per workspace in a forum channel of your server";
 
+const DEFAULT_MEMORY_FIELD: &str = "free memory a start needs when its flow does not say, such as 4GB or 512MB";
+
+const HEAVY_MEMORY_FIELD: &str =
+    "free memory a command run with cornercase heavy needs when --memory does not say, such as 3GB or 512MB";
+
 const ICONS_NOTE: &str = "Nerd Font icons for files and buttons, per window";
 const ICON_BAR_NOTE: &str = "the buttons under the lists, as icons; needs a Nerd Font";
 
@@ -320,9 +325,8 @@ impl Settings {
             }
             Row::Here => "name of this computer (empty is its host name)".to_string(),
             Row::Fetch => "fetch branches every (minutes, 0 turns it off)".to_string(),
-            Row::DefaultMemory => {
-                "free memory a start needs when its flow does not say, such as 4GB or 512MB".to_string()
-            }
+            Row::DefaultMemory => DEFAULT_MEMORY_FIELD.to_string(),
+            Row::HeavyMemory => HEAVY_MEMORY_FIELD.to_string(),
             Row::Token(source) => format!("{} {}", source.name(), source.token_name()),
             Row::GitlabUrl => "GitLab URL for a self-hosted server (empty is gitlab.com)".to_string(),
             Row::JiraSite => "Jira site, such as acme.atlassian.net".to_string(),

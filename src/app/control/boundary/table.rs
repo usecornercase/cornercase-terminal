@@ -1,4 +1,4 @@
-use crate::bots::{NO_PLUGINS, NO_TUNNELS};
+use crate::bots::{NO_HEAVY, NO_PLUGINS, NO_TUNNELS};
 
 pub(in crate::app) const OWN_ONLY: &str = "a bot closes only the tabs and panes it started";
 pub(super) const NO_SETTINGS: &str = "a bot cannot change cornercase's settings";
@@ -48,6 +48,7 @@ pub(super) const CLOSED: &[(&[&str], &str)] = &[
     (&["config-pair"], "a bot cannot pair a device"),
     (&["forum-server"], NO_SETTINGS),
     (&["tunnel-open", "tunnel-close", "tunnel-forget", "tunnel-hold", "tunnel-orders", "tunnel-failed"], NO_TUNNELS),
+    (&["heavy"], NO_HEAVY),
 ];
 
 #[cfg(test)]

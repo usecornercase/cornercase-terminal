@@ -33,6 +33,7 @@ mod contract;
 mod files;
 mod flow;
 mod guard;
+mod heavy;
 mod held;
 mod help;
 mod issue;
@@ -145,6 +146,7 @@ fn run_command(command: Command) -> Result<bool> {
         Command::Logs(args) => return print_logs(&args),
         Command::Stats(args) => return stats::run(&args),
         Command::Plugin(args) => return plugin::run(args.action),
+        Command::Heavy(args) => return heavy::run(args),
         Command::Server => server::run()?,
         Command::Proxy => remote::proxy(proxied)?,
     }
@@ -605,15 +607,22 @@ fn event_line(value: &Value) -> String {
             let who = (*holder, kind.as_deref(), *direction);
             tunnel_line(*port, *local, (state, error.as_deref()), who)
         }
+        (_, What::Heavy { turn, state, command, waiting, .. }) => {
+            heavy::event_line(*turn, state, command, waiting.as_deref())
+        }
         (_, What::Bot { bot, line, state, change }) => {
             bot::event_text(bot, (line.as_ref(), state.as_deref(), change.as_deref()))
         }
-        (_, What::Dropped { count }) => client::hinted(format!(
-            "{count} event{} dropped: this command fell behind; `cornercase status` shows where things are now",
-            if *count == 1 { "" } else { "s" }
-        )),
+        (_, What::Dropped { count }) => dropped_line(*count),
         (None, _) => value.to_string(),
     }
+}
+
+fn dropped_line(count: u64) -> String {
+    client::hinted(format!(
+        "{count} event{} dropped: this command fell behind; `cornercase status` shows where things are now",
+        if count == 1 { "" } else { "s" }
+    ))
 }
 
 fn clipboard_line(subject: &str, bytes: usize) -> String {

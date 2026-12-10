@@ -313,6 +313,8 @@ pub(crate) struct Config {
     pub(crate) worktrees_dir: String,
     pub(crate) fetch_minutes: u64,
     pub(crate) default_memory: String,
+    pub(crate) heavy_memory: String,
+    pub(crate) heavy_low_priority: bool,
     pub(crate) computer_name: String,
     pub(crate) pull_requests: bool,
     pub(crate) merged_pull_requests: bool,
@@ -401,6 +403,8 @@ impl Config {
         worktrees_dir: String::new(),
         fetch_minutes: 0,
         default_memory: String::new(),
+        heavy_memory: String::new(),
+        heavy_low_priority: false,
         computer_name: String::new(),
         pull_requests: false,
         merged_pull_requests: false,
@@ -485,7 +489,6 @@ impl Default for Config {
         Self {
             worktrees_dir: DEFAULT_WORKTREES_DIR.into(),
             fetch_minutes: DEFAULT_FETCH_MINUTES,
-            default_memory: DEFAULT_MEMORY.into(),
             pull_requests: true,
             merged_pull_requests: true,
             issue_tabs: DEFAULT_ISSUE_TABS.map(String::from).to_vec(),
@@ -519,7 +522,7 @@ impl Default for Config {
             remote_port: DEFAULT_PORT,
             phone_app_port: DEFAULT_APP_PORT,
             discord_forum_close: ForumClose::default().id().into(),
-            ..Self::BLANK
+            ..Self::this_computer()
         }
     }
 }
@@ -617,6 +620,21 @@ impl Config {
     pub(crate) fn default_memory(&self) -> u64 {
         crate::text::parse_size(&self.default_memory)
             .or_else(|| crate::text::parse_size(DEFAULT_MEMORY))
+            .unwrap_or(crate::text::GB)
+    }
+
+    fn this_computer() -> Self {
+        Self {
+            default_memory: DEFAULT_MEMORY.into(),
+            heavy_memory: crate::heavy::DEFAULT_MEMORY.into(),
+            heavy_low_priority: true,
+            ..Self::BLANK
+        }
+    }
+
+    pub(crate) fn heavy_memory(&self) -> u64 {
+        crate::text::parse_size(&self.heavy_memory)
+            .or_else(|| crate::text::parse_size(crate::heavy::DEFAULT_MEMORY))
             .unwrap_or(crate::text::GB)
     }
 

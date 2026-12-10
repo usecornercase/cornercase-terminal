@@ -15,6 +15,7 @@ mod contract;
 mod create;
 mod files;
 mod flow;
+mod heavy;
 mod held;
 mod idle_restart;
 mod issues;
@@ -510,6 +511,7 @@ impl App {
         self.forget_surfaces(client);
         self.forget_views(client);
         self.forget_tunnels(client);
+        self.forget_heavy(client);
         self.forget_pairing(client);
         self.messages.notices.forget(client);
         self.forget_flow_reads(Some(client));

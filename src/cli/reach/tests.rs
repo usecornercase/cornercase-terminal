@@ -47,6 +47,8 @@ mod reaching {
     #[case::plugin_status(&["--remote", "devbox", "plugin", "status"])]
     #[case::machines(&["--remote", "devbox", "machines", "retry", "vps"])]
     #[case::the_window(&["--remote", "devbox"])]
+    #[case::the_heavy_commands(&["--remote", "devbox", "heavy"])]
+    #[case::starting_a_heavy_command(&["--remote", "devbox", "heavy", "start", "3"])]
     fn goes_there(#[case] args: &[&str]) {
         let chosen = chosen(&parsed(args), &nothing).expect("allowed");
 
@@ -128,6 +130,7 @@ mod reaching {
     #[case::proxy(&["proxy"])]
     #[case::server(&["server"])]
     #[case::skill(&["skill"])]
+    #[case::a_heavy_command(&["heavy", "--", "sh", "-c", "x"])]
     fn ignore_the_variable(#[case] args: &[&str]) {
         assert_eq!(chosen(&parsed(args), &set("devbox")).expect("allowed"), None);
     }
@@ -141,6 +144,13 @@ mod reaching {
 
         assert!(matches!(error, Error::WrongUsage(_)), "{error:?}");
         assert!(error.to_string().contains("`remote` takes no --remote"), "{error}");
+    }
+
+    #[test]
+    fn a_heavy_command_runs_here_and_refuses_the_flag() {
+        let error = chosen(&parsed(&["--remote", "x", "heavy", "--", "sh"]), &nothing).expect_err("refused");
+
+        assert!(error.to_string().contains("`heavy` takes no --remote"), "{error}");
     }
 
     #[test]

@@ -5,6 +5,10 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use super::stop::{Group, Member};
 use crate::list::Cursor;
 
+pub(crate) mod turns;
+
+pub(crate) use turns::TurnRow;
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum Sort {
     #[default]
@@ -38,6 +42,7 @@ pub(crate) enum Key {
     Pane(u64),
     Cornercase,
     Process(i32, Option<u64>),
+    Turn(u64),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,6 +92,7 @@ impl PaneRow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Line {
+    Turn(usize),
     Pane(usize),
     Proc(usize, usize),
 }
@@ -111,6 +117,7 @@ pub(crate) struct Dialog {
     pub(crate) generation: u64,
     pub(crate) rows: Vec<PaneRow>,
     pub(crate) cornercase: Option<PaneRow>,
+    pub(crate) turns: Vec<TurnRow>,
     pub(crate) loaded: bool,
     pub(crate) failed: Option<String>,
     pub(crate) sort: Sort,
@@ -129,6 +136,7 @@ pub(crate) enum Action {
     Go(u64),
     ClosePane(u64),
     Stop(Group),
+    StartTurn(u64),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -139,6 +147,7 @@ pub(crate) enum Hit {
     Go(usize),
     Close(usize),
     StopRow(usize),
+    StartNow(usize),
     Stop,
     Done,
     Back,
@@ -169,6 +178,7 @@ impl Dialog {
             generation,
             rows: Vec::new(),
             cornercase: None,
+            turns: Vec::new(),
             loaded: false,
             failed: None,
             sort,
@@ -243,7 +253,7 @@ impl Dialog {
 
     pub(crate) fn visible(&self) -> Vec<Line> {
         let needle = self.needle();
-        let mut lines = Vec::new();
+        let mut lines: Vec<Line> = self.turn_lines(&needle).collect();
         for at in 0..self.shown_rows() {
             let Some(row) = self.row(at) else { continue };
             let is_cornercase = row.pane.is_none();
@@ -262,6 +272,7 @@ impl Dialog {
 
     fn key_of(&self, line: Line) -> Option<Key> {
         match line {
+            Line::Turn(at) => self.turn_key(at),
             Line::Pane(at) => self.row(at).map(PaneRow::key),
             Line::Proc(at, proc) => self.row(at)?.procs.get(proc).map(|proc| Key::Process(proc.pid, proc.started)),
         }
@@ -353,7 +364,7 @@ impl Dialog {
                 let parent = lines[..at].iter().rev().find(|line| matches!(line, Line::Pane(_)));
                 self.selected = parent.and_then(|line| self.key_of(*line));
             }
-            (Line::Proc(..), true) => {}
+            (Line::Proc(..), true) | (Line::Turn(_), _) => {}
         }
         Action::None
     }
@@ -376,6 +387,9 @@ impl Dialog {
     fn activate(&mut self) -> Action {
         let lines = self.visible();
         let line = self.selected_line(&lines).map(|at| lines[at]);
+        if let Some(Line::Turn(_)) = line {
+            return self.start_turn(line);
+        }
         let Some(Line::Pane(at)) = line else { return self.confirm(line) };
         if let Some(pane) = self.row(at).and_then(|row| row.pane) {
             return Action::Go(pane);
@@ -399,6 +413,7 @@ impl Dialog {
             Hit::Go(at) => self.pane_action(line(at), Action::Go),
             Hit::Close(at) => self.pane_action(line(at), Action::ClosePane),
             Hit::StopRow(at) => self.confirm(line(at)),
+            Hit::StartNow(at) => self.start_turn(line(at)),
             Hit::Done => Action::Close,
             Hit::Filter | Hit::Stop | Hit::Back => Action::None,
         }

@@ -410,6 +410,8 @@ Each row is a pane: `project › workspace › tab` (with `· pane N` in a split
 
 The list is measured every two seconds while it is open, and not at all otherwise. It re-sorts at each sample, except while the pointer is over the list, so the row you are about to click does not move.
 
+While [heavy commands](../heavy/) run or wait for their turn, they come first, above the panes: a running one says how long it has run, where it runs and what it uses; a waiting one says why it waits (in yellow) and what it needs. ` start now ` on a waiting one, or `Enter` on it, starts it now whatever the room.
+
 Hover a row, or pick it with the arrows, for its buttons:
 
 - **go** shows the pane (`Enter` does the same on a row).

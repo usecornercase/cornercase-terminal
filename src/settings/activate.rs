@@ -8,7 +8,7 @@ use crate::messenger::Via;
 use super::{Action, EXTRA_ARGS, Edit, NO_PLUGINS, Page, Pick, PickItem, Row, Settings, Status};
 
 impl Settings {
-    fn flip(&mut self, switch: fn(&mut Config) -> &mut bool, [on, off]: [&str; 2]) -> Action {
+    pub(super) fn flip(&mut self, switch: fn(&mut Config) -> &mut bool, [on, off]: [&str; 2]) -> Action {
         let mut config = self.config.clone();
         let value = switch(&mut config);
         *value = !*value;

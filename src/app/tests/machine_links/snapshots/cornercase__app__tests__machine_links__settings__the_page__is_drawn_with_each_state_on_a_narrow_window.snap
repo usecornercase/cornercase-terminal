@@ -1,5 +1,6 @@
 ---
 source: src/app/tests/machine_links/settings.rs
+assertion_line: 124
 expression: every_state().shown(NARROW)
 ---
 "                                                                                "
@@ -19,8 +20,8 @@ expression: every_state().shown(NARROW)
 "  │ Free memory                                                              │  "
 "  │   a start needs             4GB  what auto, the queue and flows here cou │  "
 "  │                                                                          │  "
-"  │                                                                          │  "
-"  │                                                                          │  "
+"  │ Heavy commands                                                           │  "
+"  │   a command needs           3GB  what cornercase heavy counts on, unless │  "
 "  │                                                                          │  "
 "  │ this computer runs the server you are using; enter names it, as the age… │  "
 "  │                                                  share   restart   done  │  "

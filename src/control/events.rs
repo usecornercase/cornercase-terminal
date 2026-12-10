@@ -150,6 +150,14 @@ pub(crate) enum What {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         level: Option<Level>,
     },
+    Heavy {
+        turn: u64,
+        state: String,
+        command: Vec<String>,
+        needs: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        waiting: Option<String>,
+    },
     #[serde(rename = "last-message")]
     LastMessage {
         agent: String,
@@ -175,7 +183,9 @@ impl Event {
             | What::Bell { .. }
             | What::LastMessage { .. } => Some(Kind::Pane),
             What::Notice { .. } | What::Message { .. } => Some(Kind::Workspace),
-            What::Dropped { .. } | What::Recap { .. } | What::Bot { .. } | What::Tunnel { .. } => None,
+            What::Dropped { .. } | What::Recap { .. } | What::Bot { .. } | What::Tunnel { .. } | What::Heavy { .. } => {
+                None
+            }
         }
     }
 
