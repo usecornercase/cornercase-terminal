@@ -28,6 +28,7 @@ pub(crate) use watch::{input_ended, reader_gone_within, watched};
 
 const STALE_BOOT: &str = "stale-boot";
 const NO_ROOM: &str = "no-room";
+const TOLD_WITHIN: Duration = Duration::from_secs(3);
 
 static VIEW: OnceLock<u64> = OnceLock::new();
 static STRUCTURED: OnceLock<u32> = OnceLock::new();
@@ -265,6 +266,9 @@ pub(crate) fn heavy_link() -> Result<Option<HeavyLink>> {
 }
 
 pub(crate) fn tell_held(link: &mut Link, name: &'static str, command: control::Command) {
+    if let Some(socket) = &link.guard.socket {
+        let _ = socket.set_read_timeout(Some(TOLD_WITHIN));
+    }
     let _ = ask_on(link, name, command);
 }
 

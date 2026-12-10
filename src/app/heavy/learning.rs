@@ -21,12 +21,12 @@ impl App {
             let (path, _) = self.projects.tab_with_pane(pane?)?;
             Some(path.to_path_buf())
         });
-        let Some(folder) = folder else { return Key::of("", "", command) };
+        let Some(folder) = folder else { return Key::of(b"", b"", command) };
         let (project, within) = self.heavy_project(&folder);
-        Key::of(&project.display().to_string(), &within, command)
+        key_of(&project, &within, command)
     }
 
-    fn heavy_project(&self, folder: &Path) -> (PathBuf, String) {
+    fn heavy_project(&self, folder: &Path) -> (PathBuf, Vec<u8>) {
         if let Some((common, top)) = git::shared(folder) {
             return (common, inner(folder, &top));
         }
@@ -36,13 +36,16 @@ impl App {
         });
         let holder = known.filter(|(_, path)| folder.starts_with(path)).max_by_key(|(_, path)| path.as_os_str().len());
         holder.map_or_else(
-            || (folder.to_path_buf(), String::new()),
+            || (folder.to_path_buf(), Vec::new()),
             |(project, path)| (project.clone(), inner(folder, path)),
         )
     }
 
-    pub(in crate::app) fn heavy_figures(&self, key: &Key, given: Option<u64>) -> Figures {
-        self.machines.heavy.learned.figures(key, given, self.config.heavy_memory())
+    pub(in crate::app) fn heavy_figures(&self, key: &Key, given: Option<u64>) -> (Figures, Option<Key>) {
+        let learned = &self.machines.heavy.learned;
+        let figures = learned.figures(key, given, self.config.heavy_memory());
+        let origin = figures.source.learned().then(|| learned.origin(key)).flatten();
+        (figures, origin)
     }
 
     pub(super) fn record_heavy(&mut self, turn: &Turn, end: End, now: Instant) {
@@ -111,21 +114,28 @@ impl App {
             })
             .collect();
         for (turn, key, given) in waiting {
-            let figures = self.heavy_figures(&key, given);
-            self.machines.heavy.turns.refigured(turn, figures);
+            let (figures, origin) = self.heavy_figures(&key, given);
+            self.machines.heavy.turns.refigured(turn, figures, origin);
         }
         self.decide_heavy(Instant::now(), None);
     }
 }
 
-fn inner(folder: &Path, top: &Path) -> String {
+fn key_of(project: &Path, within: &[u8], command: &[String]) -> Key {
+    Key::of(project.as_os_str().as_encoded_bytes(), within, command)
+}
+
+fn inner(folder: &Path, top: &Path) -> Vec<u8> {
     let rest = folder.strip_prefix(top).unwrap_or(Path::new(""));
-    let words: Vec<String> = rest
+    let words: Vec<&[u8]> = rest
         .components()
         .filter_map(|part| match part {
-            Component::Normal(name) => Some(name.to_string_lossy().into_owned()),
+            Component::Normal(name) => Some(name.as_encoded_bytes()),
             _ => None,
         })
         .collect();
-    words.join("/")
+    words.join(&b'/')
 }
+
+#[cfg(test)]
+mod tests;

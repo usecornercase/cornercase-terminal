@@ -255,8 +255,8 @@ mod learning {
         assert!(session.says(&["heavy"]).contains("(measured)"));
 
         assert_eq!(session.says(&["heavy", "forget"]).trim(), "forgot what was measured for 1 command");
-        session.wait_for_file("heavy.json", "what was measured is saved", |saved| saved.contains("commands"));
-        let saved = std::fs::read_to_string(session.dir.join("heavy.json")).expect("heavy.json");
+        session.wait_for_file("server.heavy.json", "what was measured is saved", |saved| saved.contains("commands"));
+        let saved = std::fs::read_to_string(session.dir.join("server.heavy.json")).expect("server.heavy.json");
         assert!(!saved.contains("sleep"), "{saved}");
 
         std::fs::write(&done, "").expect("the first may end");

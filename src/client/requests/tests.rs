@@ -4,6 +4,8 @@ use super::*;
 use crate::control::Response;
 use crate::os::socket::UnixStream;
 
+mod held;
+
 fn old_server(answer: ServerMessage) -> Result<Value> {
     let (ours, mut theirs) = UnixStream::pair().expect("a socket pair");
     let server = thread::spawn(move || {

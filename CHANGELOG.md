@@ -6,9 +6,9 @@ Every pull request that changes the app adds a section here for its new version.
 
 - **`cornercase heavy` learns what each command uses.** When a command ends well, cornercase keeps the most memory it used and how long it took. After 3 runs, its turn counts what it measured (plus 20 %) instead of the 3 GB default, says about how long it takes, and no longer makes the next command wait for its memory to settle. One unusual run leaves the estimate after 8 more; a failed run or one you stopped with Ctrl+C never lowers it.
 - **Every worktree of a project shares what was learned**, and a command not run 3 times yet starts from the known command of its project that shares the most words at its start: `./run-tests login` starts from `./run-tests`.
-- **Short commands go ahead of the line** when their own runs show they fit and the command first in line would not start later because of them. If they run longer than their runs said, the first in line waits for them one minute at most.
+- **Short commands go ahead of the line** when their own runs show they fit and the command first in line would not start later because of them. If they run longer than their runs said, nobody else goes ahead after a minute of such a delay.
 - **Processes says where each need comes from**: `needs 2.4 GB (measured), about 40s`, `(similar command)`, `(default)` or `(given)` for `--memory`, and ` forget ` on a learned one forgets it. `cornercase heavy` says the same, and `cornercase heavy forget [-- COMMAND]` forgets one command or all.
-- **Nothing but figures is kept**: `heavy.json` beside your session holds digests of the words and numbers only, so no word of a command can be read from it.
+- **Nothing but figures is kept**: `heavy.json` beside your session holds digests of the words and numbers only, never the words themselves.
 - **For programs**: the `heavy` request's `end` and `forget` actions, `source` and `takes` in its list, and the feature `heavy-learned`.
 
 ## 0.14.27

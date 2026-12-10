@@ -40,8 +40,8 @@ When a command ends, cornercase keeps the most memory its process tree used and 
 - **A failed or cut run** (it exited with an error, or you pressed Ctrl+C) never lowers the estimate and does not count towards the 3; it can only raise it, since it proved the command can use that much.
 - **Every worktree of a project shares** what was learned: a command is recognised by its project's repository, the folder inside it and its words, so `./run-tests` in two worktrees is one command, and in two packages of a monorepo two.
 - **A similar command lends its figures**: a command not run 3 times yet starts from the known command of its project that shares the most words at its start, so `./run-tests login` starts from `./run-tests`.
-- A command that ends in under about half a second is never measured and keeps the default.
-- **Nothing but figures is kept.** The file, `heavy.json` beside the session in cornercase's state folder, holds only digests of the words (each one mixed with the project, its folder and the words before it) and numbers: no word of a command, which may hold a secret, can be read back from it. A command not run for 90 days is dropped, and at most 512 are kept.
+- A command that ends in under about half a second may not be measured, and then keeps the default.
+- **Nothing but figures is kept.** The file, `heavy.json` beside the session in cornercase's state folder, holds only digests of the words (each one mixed with the project, its folder and the words before it) and numbers: no word of a command is written. Someone who has the file and knows the project's path, the folder and the words before a word can still check a guess of it, so a short or common secret in a command is not safe there. A command not run for 90 days is dropped, and at most 512 are kept.
 
 ## Short commands go ahead
 
@@ -51,16 +51,18 @@ A waiting command may start before the one first in line when all of these hold:
 - it fits in the free memory now;
 - the first in line would not start later because of it: it ends before the first in line can start, or it leaves room for both. When what runs has no known end, only a command of at most **10 seconds** goes ahead. Under memory pressure, or a CPU at critical, nobody goes ahead.
 
-If commands that went ahead run longer than their runs said, the first in line waits for them **one minute at most**: after that nobody else goes ahead of it. The ones behind the first in line may start a little later.
+If commands that went ahead run longer than their runs said, after **one minute** of such a delay nobody else goes ahead of it, and it starts once those still running end (one that runs much longer than its runs said can hold it longer). The ones behind the first in line may start a little later.
 
 ## Forget what was learned
 
 Click ` forget ` on a turn whose figure says `(measured)` or `(similar command)` in **More ▴ › processes** to forget the command it came from. A waiting command then counts the default (or a similar command's figures) at once; a running one keeps its figures until it ends. From a terminal:
 
 ```sh
-cornercase heavy forget -- ./run-tests   # this command, in this folder's project
+cornercase heavy forget -- ./run-tests   # this command, run from this same folder
 cornercase heavy forget                  # everything
 ```
+
+A command is recognised in the folder it ran from, inside its project: forget it from that same folder (or any worktree's same folder), since `./run-tests` run from `api/` is not the one run from the top.
 
 ## A lower priority
 

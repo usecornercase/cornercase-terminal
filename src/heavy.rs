@@ -36,6 +36,7 @@ pub(crate) struct Asked {
     pub(crate) takes: Option<Duration>,
     pub(crate) own: bool,
     pub(crate) key: Key,
+    pub(crate) origin: Option<Key>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -173,11 +174,11 @@ impl Turns {
         Ok(())
     }
 
-    pub(crate) fn refigured(&mut self, turn: u64, figures: Figures) {
+    pub(crate) fn refigured(&mut self, turn: u64, figures: Figures, origin: Option<Key>) {
         let Some(found) = self.line.iter_mut().find(|found| found.id == turn && !found.running()) else { return };
         let asked = &mut found.asked;
-        (asked.needs, asked.source, asked.takes, asked.own) =
-            (figures.needs, figures.source, figures.takes, figures.own);
+        (asked.needs, asked.source, asked.takes, asked.own, asked.origin) =
+            (figures.needs, figures.source, figures.takes, figures.own, origin);
     }
 
     pub(crate) fn measured(&mut self, turn: u64, used: Option<u64>, now: Instant) {

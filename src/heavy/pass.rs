@@ -102,12 +102,10 @@ impl Turns {
                 Why::Pressure(Resource::Cpu, _) => true,
                 _ => false,
             };
-        if by_them {
-            held.late += now.saturating_duration_since(held.seen.unwrap_or(now));
-            held.seen = Some(now);
-        } else {
-            held.seen = None;
+        if let Some(seen) = held.seen {
+            held.late += now.saturating_duration_since(seen);
         }
+        held.seen = by_them.then_some(now);
     }
 
     pub(super) fn passed(&mut self, passer: u64) {

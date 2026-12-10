@@ -81,12 +81,12 @@ pub(crate) struct Figures {
 type Estimate = (u64, Duration);
 
 impl Key {
-    pub(crate) fn of(project: &str, within: &str, command: &[String]) -> Self {
+    pub(crate) fn of(project: &[u8], within: &[u8], command: &[String]) -> Self {
         let mut link = Sha256::new()
             .chain_update(SEED)
-            .chain_update(project.as_bytes())
+            .chain_update(project)
             .chain_update(b"\0")
-            .chain_update(within.as_bytes())
+            .chain_update(within)
             .finalize()
             .to_vec();
         let project = hex(&link[..DIGEST]);
@@ -173,6 +173,10 @@ impl Learned {
                 own: false,
             }),
         }
+    }
+
+    pub(crate) fn knows(&self, key: &Key) -> bool {
+        self.own(key).is_some()
     }
 
     pub(crate) fn origin(&self, key: &Key) -> Option<Key> {

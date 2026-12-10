@@ -192,4 +192,19 @@ mod the_limit {
         line.turns.count_late(why, line.at(10));
         assert_eq!(late(&line, HEAD), Duration::from_secs(2));
     }
+
+    #[test]
+    fn the_time_up_to_a_passer_s_end_counts_though_it_ends_between_two_decisions() {
+        let (mut line, _) = wrong_guesses();
+        let passer = line.arrive(known(2 * GB, 5), 6);
+        assert_eq!(line.decide(room(AVAILABLE), 6), vec![passer]);
+        line.end(1);
+        let why = Why::Room { needs: 7 * GB, free: 6 * GB };
+        line.turns.count_late(why, line.at(8));
+
+        line.end(passer);
+        line.turns.count_late(why, line.at(13));
+
+        assert_eq!(late(&line, HEAD), Duration::from_secs(5));
+    }
 }

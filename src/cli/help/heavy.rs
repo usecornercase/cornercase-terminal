@@ -25,7 +25,7 @@ cornercase says it was not given a turn. Without a command, `cornercase heavy` l
 that run or wait (--json for their fields), and `cornercase heavy start TURN` starts a waiting one
 now, as the Processes dialog's start now button does. cornercase keeps only figures and digests
 of the words, never the words; `cornercase heavy forget -- COMMAND` forgets what was measured for
-COMMAND in this folder's project, and `cornercase heavy forget` forgets everything.
+COMMAND run from this folder of its project, and `cornercase heavy forget` forgets everything.
 
 Examples:
   cornercase heavy -- ./run-tests

@@ -13,7 +13,7 @@ fn words(command: &[&str]) -> Vec<String> {
 }
 
 fn key(command: &[&str]) -> Key {
-    Key::of("/home/me/shop", "", &words(command))
+    Key::of(b"/home/me/shop", b"", &words(command))
 }
 
 fn ran(peak: u64, seconds: u64, end: End) -> Ran {
@@ -200,9 +200,9 @@ mod figures {
     }
 
     #[rstest]
-    #[case::no_shared_word(Key::of("/home/me/shop", "", &words(&["./lint"])))]
-    #[case::another_project(Key::of("/home/me/blog", "", &words(&["./test", "login"])))]
-    #[case::another_folder_inside(Key::of("/home/me/shop", "api", &words(&["./test", "login"])))]
+    #[case::no_shared_word(Key::of(b"/home/me/shop", b"", &words(&["./lint"])))]
+    #[case::another_project(Key::of(b"/home/me/blog", b"", &words(&["./test", "login"])))]
+    #[case::another_folder_inside(Key::of(b"/home/me/shop", b"api", &words(&["./test", "login"])))]
     fn nothing_shared_lends_nothing(#[case] asked: Key) {
         let learned = learned_from(&key(&["./test"]), &[GB; 3]);
         assert_eq!(learned.figures(&asked, None, DEFAULT).source, Source::Default);
@@ -238,8 +238,8 @@ mod key {
 
     #[test]
     fn the_same_command_in_two_worktrees_of_a_project_has_one_key() {
-        let one = Key::of("/home/me/shop/.git", "web", &words(&["./test"]));
-        let two = Key::of("/home/me/shop/.git", "web", &words(&["./test"]));
+        let one = Key::of(b"/home/me/shop/.git", b"web", &words(&["./test"]));
+        let two = Key::of(b"/home/me/shop/.git", b"web", &words(&["./test"]));
         assert_eq!(one, two);
     }
 
@@ -248,8 +248,8 @@ mod key {
         let base = key(&["./test", "login"]);
         let elsewhere = [
             key(&["login", "./test"]),
-            Key::of("/home/me/blog", "", &words(&["./test", "login"])),
-            Key::of("/home/me/shop", "api", &words(&["./test", "login"])),
+            Key::of(b"/home/me/blog", b"", &words(&["./test", "login"])),
+            Key::of(b"/home/me/shop", b"api", &words(&["./test", "login"])),
             key(&["./lint", "login"]),
         ];
         for other in elsewhere {
@@ -269,7 +269,7 @@ mod key {
     fn shared_counts_the_equal_words_at_the_start() {
         assert_eq!(key(&["a", "b", "c"]).shared(&key(&["a", "b", "d"])), 2);
         assert_eq!(key(&["a"]).shared(&key(&["b"])), 0);
-        assert_eq!(key(&["a"]).shared(&Key::of("/other", "", &words(&["a"]))), 0);
+        assert_eq!(key(&["a"]).shared(&Key::of(b"/other", b"", &words(&["a"]))), 0);
     }
 }
 

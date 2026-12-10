@@ -292,9 +292,8 @@ impl App {
     pub(super) fn forget_turn_from_processes(&mut self, turn: u64) {
         let Some(found) = self.machines.heavy.turns.get(turn) else { return };
         let command = command_line(None, &found.asked().command, COMMAND_WIDTH);
-        let key = found.asked().key.clone();
-        let origin = self.machines.heavy.learned.origin(&key);
-        let similar = origin.as_ref().is_some_and(|origin| *origin != key);
+        let (key, origin) = (&found.asked().key, found.asked().origin.clone());
+        let similar = origin.as_ref().is_some_and(|origin| origin != key);
         let forgotten = origin.map_or(0, |origin| self.forget_learned(Some(&origin)));
         let (text, icon) = match (forgotten, similar) {
             (0, _) => (format!("nothing was measured for {command}"), ui::ToastIcon::Bug),
@@ -350,7 +349,7 @@ impl App {
             command: command_line(None, &asked.command, COMMAND_WIDTH),
             memory: if turn.running() { turn.used().unwrap_or_default() } else { asked.needs },
             waiting: !turn.running(),
-            learned: asked.source.learned() && self.machines.heavy.learned.origin(&asked.key).is_some(),
+            learned: asked.origin.as_ref().is_some_and(|origin| self.machines.heavy.learned.knows(origin)),
         }
     }
 }

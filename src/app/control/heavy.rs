@@ -68,7 +68,7 @@ impl App {
 
     fn wanted(&self, client: u64, pane: Option<u64>, take: HeavyTake) -> Wanted {
         let key = self.heavy_key(&take.command, take.folder.as_deref(), pane);
-        let figures = self.heavy_figures(&key, take.memory);
+        let (figures, origin) = self.heavy_figures(&key, take.memory);
         Wanted {
             client,
             pid: take.pid,
@@ -80,6 +80,7 @@ impl App {
             takes: figures.takes,
             own: figures.own,
             key,
+            origin,
         }
     }
 

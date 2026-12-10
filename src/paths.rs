@@ -263,7 +263,7 @@ pub(crate) fn star(session: &Path) -> PathBuf {
 }
 
 pub(crate) fn heavy(session: &Path) -> PathBuf {
-    session.with_file_name("heavy.json")
+    beside_session(session, "heavy.json")
 }
 
 pub(crate) fn tour(session: &Path) -> PathBuf {

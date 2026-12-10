@@ -495,6 +495,23 @@ mod learning {
     }
 
     #[test]
+    fn a_running_turn_forgets_only_the_command_its_figures_came_from() {
+        let (mut app, _rx, _config) = app();
+        let (short, long) = (command(&["make", "test"]), command(&["make", "test", "unit"]));
+        runs(&mut app, &short, learned::RUNS_ENOUGH);
+        runs(&mut app, &long, learned::RUNS_ENOUGH);
+        let turn = take(&mut app, FIRST, &long)["turn"].as_u64().expect("a turn");
+        let forget = json!({"action": "forget", "entry": {"command": ["make", "test", "unit"]}});
+        assert_eq!(asked(&mut app, THIRD, &forget).expect("forgot"), json!({"forgotten": 1}));
+
+        assert!(!app.heavy_rows(Instant::now())[0].learned);
+        app.forget_turn_from_processes(turn);
+
+        app.forget(FIRST);
+        assert_eq!(waiting_info(&mut app, &short)["source"], "measured");
+    }
+
+    #[test]
     fn what_was_learned_is_saved_beside_the_session() {
         let (mut app, rx, config) = app();
         let path = config.path().join("heavy.json");
