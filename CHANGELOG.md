@@ -2,6 +2,16 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.27
+
+- **Tests and builds take turns with `cornercase heavy`.** Put it in front of a heavy command, `cornercase heavy -- ./run-tests`, and it starts once this computer has room for it, one start at a time, so several agents running their tests together no longer overload it. The command runs in your terminal as before: its output, input, Ctrl+C and exit status are its own.
+- A command starts at once when nothing else runs through `cornercase heavy`. Otherwise it waits in line until the last one started has stopped growing (at most a minute), memory and CPU are not under pressure, and the free memory covers what it needs: `--memory 8GB`, or **a command needs** in Settings › Machines › Heavy commands (3 GB). While it waits it says why on stderr, at once and every 30 seconds: `cornercase: waiting for room: 2nd in line, needs 3 GB, 1.2 GB free (running: web-shop › fix-login › zsh, sh -c ./test)`.
+- **It runs at a lower CPU priority**, so the window, your agents and your shells stay quick: `nice` 10 on Linux and macOS, below normal on Windows. Settings › Machines › Heavy commands › **at low priority** turns that off.
+- **It never stops your work**: with no cornercase server running, or one too old to give turns, it runs the command at once and says so, so you can keep it in scripts and CI. A `cornercase heavy` inside another one runs within its turn.
+- **Processes lists the turns first**: what runs, for how long and what it uses, and what waits and why, with **start now** (or `Enter`) to start a waiting one whatever the room. `cornercase heavy` lists them in a terminal and `cornercase heavy start 3` starts one.
+- A bot cannot run a program through cornercase: `cornercase heavy` is refused to bots.
+- **For programs**: the `heavy` request (`take`, `list`, `start`), its stream of turn lines, a `heavy` event on `events`, `CORNERCASE_HEAVY` in the command's environment, and the feature `heavy` in `cornercase contract`.
+
 ## 0.14.26
 
 - **cornercase says when your computer struggles for memory or CPU.** Not how much is used, but whether work is waiting for it: while it lasts, a button joins the `More ▴` row, `memory high` in yellow or `cpu critical` in red, and a click opens Processes sorted by what is short, the heaviest pane first. When the row is short, `memory` shortens to `mem`: at the default sidebar width, critical memory reads `mem critical`. The button takes the place of `queue 3` when both don't fit (the count stays in the `More ▴` menu). In the icon bar it is a warning sign above the machine and Help.

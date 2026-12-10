@@ -42,6 +42,7 @@ pub(crate) enum AppEvent {
     Thread { request: u64, result: Result<Option<context::Page>> },
     Ports(super::ports_dialog::PortsEvent),
     Processes(super::processes_dialog::ProcessesEvent),
+    Heavy(super::heavy::HeavyEvent),
     Encoded { key: encode::Key, result: Result<Vec<u8>> },
     RunFiles(u64, Result<crate::flows::folder::Listing>),
     RunBranch(u64, Option<String>),
@@ -75,6 +76,14 @@ impl AppEvent {
         Self::Machine(MachineEvent::Followed(Followed { id: 1, event: follow::Event::Line("x".into()) }))
     }
 
+    fn flow_name(&self) -> &'static str {
+        match self {
+            Self::FlowModels(..) => "flow models",
+            Self::FlowFetched(..) => "flow fetched",
+            _ => "personas fetched",
+        }
+    }
+
     pub(crate) fn name(&self) -> &'static str {
         match self {
             Self::Input(_) => "input",
@@ -91,19 +100,18 @@ impl AppEvent {
             Self::QueueResult(event) => event.name(),
             Self::Usage(..) => "usage",
             Self::Breakdown { .. } => "context",
-            Self::FlowModels(..) => "flow models",
+            Self::FlowModels(..) | Self::FlowFetched(..) | Self::PersonasFetched(..) => self.flow_name(),
+            Self::RunFiles(..) => "run files",
+            Self::RunBranch(..) => "run branch",
+            Self::FlowFiles { .. } => "flow files",
             Self::AgentModels { .. } => "agent models",
-            Self::FlowFetched(..) => "flow fetched",
-            Self::PersonasFetched(..) => "personas fetched",
             Self::LastMessage { .. } | Self::LastMessageSeen { .. } => "last message",
             Self::Awaited { .. } => "pending question",
             Self::Thread { .. } => "messages",
             Self::Ports(_) => "ports",
             Self::Processes(_) => "processes",
+            Self::Heavy(_) => "heavy",
             Self::Encoded { .. } => "image encoded",
-            Self::RunFiles(..) => "run files",
-            Self::RunBranch(..) => "run branch",
-            Self::FlowFiles { .. } => "flow files",
             Self::Web(_) => "web",
             Self::Tailscale(_) => "tailscale",
             Self::Messenger(event) => event.name(),

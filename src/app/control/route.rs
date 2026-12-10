@@ -214,6 +214,7 @@ impl App {
             Command::TunnelHold(hold) => self.tunnel_hold_request(client, &hold),
             Command::TunnelOrders(_) => self.tunnel_orders_request(client),
             Command::TunnelFailed(failed) => self.tunnel_failed_request(&failed),
+            Command::Heavy(heavy) => self.heavy_request(asked, heavy),
             other => return ControlFlow::Continue(other),
         })
     }

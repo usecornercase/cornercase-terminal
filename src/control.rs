@@ -20,6 +20,7 @@ mod events;
 mod fields;
 pub(crate) mod files;
 mod flow;
+pub(crate) mod heavy;
 mod held;
 pub(crate) mod issues;
 pub(crate) mod machines;
@@ -308,6 +309,7 @@ pub(crate) enum Command {
     PersonaShow(persona::PersonaShow),
     PendingQuestion(pending::PendingQuestion),
     ReadMessages(messages::ReadMessages),
+    Heavy(heavy::HeavyRequest),
 }
 
 impl Command {
@@ -522,6 +524,7 @@ impl Command {
             Self::WorktreesRemove(_) => 123,
             Self::FreeMergedBuilds(_) => 135,
             Self::Bot(_) => 136,
+            Self::Heavy(_) => 147,
             Self::AppRoutes(_) => 137,
             Self::PullRequest(_) => 113,
             Self::Context(_) => 114,
@@ -688,6 +691,7 @@ impl Command {
         "pending-question",
         "read-messages",
         "flow-account",
+        "heavy",
     ];
 
     pub(crate) fn unreported_request(text: &str) -> bool {

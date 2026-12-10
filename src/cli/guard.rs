@@ -112,6 +112,7 @@ fn elsewhere_or_runs(path: &[&str], found: &ArgMatches) -> Option<String> {
         ["machines", "add" | "edit" | "remove" | "update" | "hide" | "show", ..] => crate::bots::NO_MACHINES,
         ["remote"] if changes_the_list(found) => crate::bots::NO_MACHINES,
         ["tunnel", ..] => crate::bots::NO_TUNNELS,
+        ["heavy", ..] => crate::bots::NO_HEAVY,
         _ => return None,
     };
     Some(String::from(why))

@@ -23,6 +23,7 @@ pub(crate) mod files;
 pub(crate) mod flows;
 pub(crate) mod git;
 pub(crate) mod graphics;
+pub(crate) mod heavy;
 pub(crate) mod highlight;
 pub mod host;
 pub(crate) mod issues;

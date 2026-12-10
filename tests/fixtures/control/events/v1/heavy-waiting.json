@@ -1,0 +1,1 @@
+{"time":"2026-10-16T09:30:00.123Z","event":"heavy","turn":8,"state":"waiting","command":["sh","-c","sleep 5"],"needs":3221225472,"waiting":"2nd in line, needs 3 GB, 1.2 GB free","project":1,"workspace":2,"tab":3,"pane":4}

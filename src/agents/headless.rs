@@ -349,7 +349,7 @@ pub(in crate::agents) fn bot_ask(folder: &Path, tools: Tools, conversation: Opti
         conversation: conversation.map(str::to_string),
         protected: vec!["bot.json", "chat.jsonl", "secrets"],
         unreadable: vec![PathBuf::from("/b.key")],
-        stops: vec!["kill-server", "restart", "update"],
+        stops: crate::bots::denied_commands(),
         ..Ask::default()
     }
 }

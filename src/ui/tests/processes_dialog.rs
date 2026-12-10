@@ -7,7 +7,17 @@ const BIG: (u16, u16) = (120, 30);
 const SMALL: (u16, u16) = (60, 28);
 
 fn pane(text: &str, program: &str, cpu: f64, memory: u64, open: bool) -> ProcessLine {
-    ProcessLine { depth: None, open, text: text.into(), program: program.into(), cpu, memory, pane: true, stop: false }
+    ProcessLine {
+        depth: None,
+        open,
+        text: text.into(),
+        program: program.into(),
+        cpu,
+        memory,
+        pane: true,
+        stop: false,
+        turn: None,
+    }
 }
 
 fn process(depth: usize, command: &str, pid: i32, cpu: f64, memory: u64) -> ProcessLine {
@@ -20,6 +30,7 @@ fn process(depth: usize, command: &str, pid: i32, cpu: f64, memory: u64) -> Proc
         memory,
         pane: false,
         stop: depth > 0,
+        turn: None,
     }
 }
 
@@ -195,4 +206,65 @@ fn the_border_is_drawn_at_the_areas_corners() {
     let buffer = terminal.backend().buffer();
     assert_eq!(buffer[(area.x, area.y)].symbol(), "╭");
     assert_eq!(buffer[(area.right() - 1, area.bottom() - 1)].symbol(), "╯");
+}
+
+fn turn(text: &str, command: &str, memory: u64, waiting: bool) -> ProcessLine {
+    ProcessLine {
+        depth: None,
+        open: false,
+        text: text.into(),
+        program: command.into(),
+        cpu: 0.0,
+        memory,
+        pane: false,
+        stop: false,
+        turn: Some(TurnMark { waiting }),
+    }
+}
+
+fn with_turns() -> Processes {
+    let mut p = processes();
+    let turns = [
+        turn("running 1m 5s · web-shop › fix/login › zsh", "sh -c sleep 5", 2100 << 20, false),
+        turn("1st in line, needs 3 GB, 1.2 GB free · /srv/api", "build --release", 3 << 30, true),
+    ];
+    p.lines.splice(0..0, turns);
+    p.selected = None;
+    p
+}
+
+#[test]
+fn processes_with_turns() {
+    insta::assert_snapshot!(snapshot(with_turns(), BIG));
+}
+
+#[test]
+fn processes_with_turns_compact() {
+    insta::assert_snapshot!(snapshot(Processes { compact: true, ..with_turns() }, SMALL));
+}
+
+#[test]
+fn a_waiting_reason_cut_short_by_a_narrow_dialog_stays_yellow() {
+    let narrow = (40, 28);
+    let p = Processes { compact: true, selected: None, ..with_turns() };
+    let row = at(&p, narrow, 1);
+    let terminal = render_sized(&shown(p), narrow.0, narrow.1);
+    let buffer = terminal.backend().buffer();
+
+    let cells: Vec<_> = (row.x..row.right()).map(|x| &buffer[(x, row.y)]).collect();
+    let text: String = cells.iter().map(|cell| cell.symbol()).collect();
+    assert!(text.contains("1st in line") && !text.contains(" · "), "{text:?}");
+    let first = cells.iter().find(|cell| cell.symbol() == "1").expect("the reason");
+    assert_eq!(first.fg, Color::Yellow);
+}
+
+#[test]
+fn a_waiting_turn_offers_start_now_and_a_running_one_nothing() {
+    let p = Processes { selected: Some(1), ..with_turns() };
+    let hit = |r: Rect| processes_hit(screen(BIG), &p, Position::new(r.right() - 3, r.y));
+
+    assert_eq!(hit(at(&p, BIG, 1)), Some(ProcessesHit::StartNow(1)));
+    let p = Processes { selected: Some(0), ..with_turns() };
+    let r = at(&p, BIG, 0);
+    assert_eq!(processes_hit(screen(BIG), &p, Position::new(r.right() - 3, r.y)), Some(ProcessesHit::Row(0)));
 }

@@ -220,6 +220,10 @@ Without `--machine`, `flow run` checks this computer the same way, but a run wit
 
 Shows the [guided tour](../../first-steps/#the-guided-tour-and-help) in the window, where it stopped. `tour start TOUR` starts another one (`--step` at a step), `next`, `back`, `skip` and `end` move it, `complete TOUR STEP` marks a step done, and `reset [TOUR]` forgets the progress. `tour list` prints every tour and its steps with your progress; with `--json` the steps come as data (ids, texts, what each points at and what completes it), so another UI can draw the same tour, and `start --no-card` keeps the window's card hidden for it.
 
+### `cornercase heavy`
+
+`cornercase heavy -- COMMAND` runs a test, a build or anything heavy once this computer has room for it, one start at a time, so several agents running theirs do not overload it. The command keeps its own output, input, signals and exit status; with no server it runs at once. `cornercase heavy` alone lists what runs and waits, and `heavy start TURN` starts a waiting one now. See [Heavy commands take turns](../../guides/heavy/) and [the command for scripts](../../guides/scripts-and-agents/#heavy-commands).
+
 ### `cornercase contract`
 
 Prints what the running server supports: its version, the version of the contract it speaks, which start of the server it is (`boot`), and its requests and streams. `--json` prints it as an object, for programs that talk to cornercase. A server too old to have it says so. See [Contract and compatibility](../../guides/scripts-and-agents/#contract-and-compatibility).
@@ -293,10 +297,12 @@ CORNERCASE_SOCKET=/tmp/cc-demo/server.sock cornercase kill-server
 | ``could not reach cornercase on `<host>`: …`` | `cornercase remote` or `--remote` couldn't connect; the end of the line is what `ssh` said. |
 | ``cornercase was not found on `<host>` …`` | The other machine has no `cornercase` where it looks; install it there, or give its path with `--command` (`--remote-command` for `--remote`). |
 | ``no cornercase server is running on `<host>` `` | A `--remote` command reached the machine, but no server runs there. |
+| ``` `heavy` takes no --remote ``` | A heavy command runs on this computer and takes its turn here (status 2). Run `cornercase heavy` on the machine itself. |
 | ``` `plugin windows` runs on the machine that shows the window, so it takes no --remote … ``` | Window processes belong to the machine that shows the window (status 2). Run it there, without `--remote` or `CORNERCASE_REMOTE`. |
 | ``` `<host>` runs cornercase <version> and this computer <version>. Update it from here with … ``` | A `--remote` command found an older cornercase there; run the command the message gives to update it (status 5). |
 | ``the cornercase on `<host>` is too old to attach to from another machine …`` | The other machine's cornercase predates `cornercase remote`. Update it there (status 5). |
 | ``` `<host>` runs cornercase <version> and this computer <version> … ``` | The two machines run different versions; the message says which one to update (status 5 when the other machine is the older one). |
+| `cornercase: no cornercase server is running; running it without a turn` | `cornercase heavy` found no server (or an older one, or the server stopped while it waited): the command runs at once, without waiting for room. |
 | `error: unrecognized subcommand '…'` | There is no such command; `cornercase --help` lists them. |
 | `error: unexpected argument '…' found` | The command has no such option; `cornercase COMMAND --help` lists its options. |
 

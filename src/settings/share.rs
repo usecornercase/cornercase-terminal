@@ -17,7 +17,7 @@ pub(crate) const NEVER_SHARED: [&str; 4] = [
     "remote access, the phone app and keep awake",
 ];
 #[cfg(test)]
-pub(crate) const LEFT_OUT: [&str; 21] = [
+pub(crate) const LEFT_OUT: [&str; 23] = [
     "jira_email",
     "discord_forum",
     "discord_forum_close",
@@ -37,6 +37,8 @@ pub(crate) const LEFT_OUT: [&str; 21] = [
     "flow_order",
     "machines",
     "default_memory",
+    "heavy_memory",
+    "heavy_low_priority",
     "computer_name",
     "shell",
 ];

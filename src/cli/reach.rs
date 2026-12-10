@@ -28,7 +28,10 @@ pub(super) enum Kind {
 
 pub(super) fn kind(command: Option<&Command>) -> Kind {
     match command {
-        None | Some(Command::Control(_) | Command::StartServer(_) | Command::Stats(_)) => Kind::There,
+        Some(Command::Heavy(args)) if args.runs() => Kind::Apart("heavy"),
+        None | Some(Command::Control(_) | Command::StartServer(_) | Command::Stats(_) | Command::Heavy(_)) => {
+            Kind::There
+        }
         Some(Command::Plugin(args)) if args.action.asks_the_server() => Kind::There,
         Some(Command::Plugin(args)) if matches!(args.action, PluginAction::Windows(_)) => Kind::BesideTheWindow,
         Some(

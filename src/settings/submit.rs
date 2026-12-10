@@ -123,16 +123,30 @@ impl Settings {
         }
     }
 
-    fn submit_default_memory(&mut self) -> Action {
+    fn submit_memory(&mut self, example: &str, saved: fn(&Config, String, u64) -> (Config, String)) -> Action {
         let Some(edit) = &mut self.edit else { return Action::None };
         let typed = edit.input.trim().to_string();
         let Some(bytes) = crate::text::parse_size(&typed) else {
-            edit.error = Some("write an amount such as 4GB or 512MB".into());
+            edit.error = Some(format!("write an amount such as {example} or 512MB"));
             return Action::None;
         };
         self.edit = None;
-        let notice = format!("a start that names no memory needs {}", crate::host::memory::shown(bytes));
-        self.save(Config { default_memory: typed, ..self.config.clone() }, notice)
+        let (config, notice) = saved(&self.config, typed, bytes);
+        self.save(config, notice)
+    }
+
+    fn submit_default_memory(&mut self) -> Action {
+        self.submit_memory("4GB", |config, typed, bytes| {
+            let notice = format!("a start that names no memory needs {}", crate::host::memory::shown(bytes));
+            (Config { default_memory: typed, ..config.clone() }, notice)
+        })
+    }
+
+    fn submit_heavy_memory(&mut self) -> Action {
+        self.submit_memory(crate::heavy::DEFAULT_MEMORY, |config, typed, bytes| {
+            let notice = format!("a heavy command that names no memory needs {}", crate::host::memory::shown(bytes));
+            (Config { heavy_memory: typed, ..config.clone() }, notice)
+        })
     }
 
     fn submit_computer_name(&mut self) -> Action {
@@ -184,6 +198,7 @@ impl Settings {
             Row::Folder => self.submit_folder(),
             Row::IssueBranch => self.submit_issue_branch(),
             Row::DefaultMemory => self.submit_default_memory(),
+            Row::HeavyMemory => self.submit_heavy_memory(),
             Row::Here => self.submit_computer_name(),
             Row::Fetch => self.submit_fetch(),
             Row::Token(source) => self.submit_token(source),

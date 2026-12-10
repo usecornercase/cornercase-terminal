@@ -39,6 +39,7 @@ mod contract;
 mod flow_sync;
 mod flows;
 mod forum;
+mod heavy;
 mod held;
 mod hints;
 mod input;

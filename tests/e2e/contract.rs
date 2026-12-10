@@ -84,6 +84,7 @@ const OPERATIONS: &[&str] = &[
     "tunnel-orders",
     "tunnel-failed",
     "free-merged-builds",
+    "heavy",
 ];
 
 fn assert_operations(contract: &Value) {
@@ -113,12 +114,12 @@ fn assert_features_and_streams(contract: &Value) {
         .chain(["tunnel-reverse", "machine-tunnels", "tunnel-hold-ended", "merged-builds", "section-folds"])
         .chain(["pending-question", "view-no-claim", "mark-seen", "read-messages", "last-message-events"])
         .chain(["cli-tls", "status-since", "paste-then-send", "paste-undo", "issue-search"])
-        .chain(["issue-list-all-projects", "close-agent-keep", "close-agent-bound", "start-folded"])
+        .chain(["issue-list-all-projects", "close-agent-keep", "close-agent-bound", "start-folded", "heavy"])
     {
         assert!(has_feature(contract, feature), "{feature}: {contract}");
     }
     let streams = ["events", "app", "changes", "flow-runs", "flow-messages", "files", "view", "surface", "config-pair"];
-    let streams = streams.into_iter().chain(["tunnel-orders"]);
+    let streams = streams.into_iter().chain(["tunnel-orders", "heavy"]);
     for stream in streams {
         assert!(has_stream(contract, stream), "{stream}: {contract}");
     }

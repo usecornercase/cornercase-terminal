@@ -100,7 +100,17 @@ mod the_page {
 
         assert_eq!(
             (rig.page().page, rig.page().rows()),
-            (Page::Machines, vec![Row::Here, Row::Machine(0), Row::AddMachine, Row::DefaultMemory])
+            (
+                Page::Machines,
+                vec![
+                    Row::Here,
+                    Row::Machine(0),
+                    Row::AddMachine,
+                    Row::DefaultMemory,
+                    Row::HeavyMemory,
+                    Row::HeavyPriority
+                ]
+            )
         );
     }
 
@@ -177,7 +187,7 @@ mod the_page {
         rig.app.machines.set_status(0, status(State::Older));
         rig.refresh(Duration::from_millis(500));
 
-        assert_eq!((rig.page().rows().len(), rig.selected()), (5, Row::AddMachine));
+        assert_eq!((rig.page().rows().len(), rig.selected()), (7, Row::AddMachine));
     }
 
     #[test]
@@ -250,7 +260,10 @@ mod the_page {
 
         rig.edit(vec![machine("vps", "vps.lan")], Duration::from_secs(2));
 
-        assert_eq!(rig.page().rows(), [Row::Here, Row::Machine(0), Row::AddMachine, Row::DefaultMemory]);
+        let heavy = [Row::HeavyMemory, Row::HeavyPriority];
+        let rows: Vec<Row> =
+            [Row::Here, Row::Machine(0), Row::AddMachine, Row::DefaultMemory].into_iter().chain(heavy).collect();
+        assert_eq!(rig.page().rows(), rows);
     }
 
     #[test]

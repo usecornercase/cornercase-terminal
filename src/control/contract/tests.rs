@@ -218,6 +218,12 @@ mod describing {
     }
 
     #[test]
+    fn heavy_commands_are_a_feature_and_an_operation() {
+        assert!(FEATURES.contains(&"heavy"));
+        assert!(Command::NAMES.contains(&"heavy"));
+    }
+
+    #[test]
     fn reverse_tunnels_are_a_feature() {
         assert!(FEATURES.contains(&"tunnel-reverse"));
     }
@@ -295,6 +301,7 @@ mod describing {
             Stream { name: "files".into(), version: 1 },
             Stream { name: "config-pair".into(), version: 1 },
             Stream { name: "tunnel-orders".into(), version: 1 },
+            Stream { name: "heavy".into(), version: 1 },
         ];
         assert_eq!(descriptor.streams, streams);
     }
@@ -321,7 +328,7 @@ mod describing {
         assert_eq!(keys, ["boot", "contract", "features", "operations", "streams", "version"]);
         assert_eq!(
             sent["streams"],
-            json!([{"name": "events", "version": 1}, {"name": "watch", "version": 1}, {"name": "surface", "version": 1}, {"name": "view", "version": 1}, {"name": "app", "version": 1}, {"name": "changes", "version": 1}, {"name": "flow-runs", "version": 1}, {"name": "flow-messages", "version": 1}, {"name": "files", "version": 1}, {"name": "config-pair", "version": 1}, {"name": "tunnel-orders", "version": 1}])
+            json!([{"name": "events", "version": 1}, {"name": "watch", "version": 1}, {"name": "surface", "version": 1}, {"name": "view", "version": 1}, {"name": "app", "version": 1}, {"name": "changes", "version": 1}, {"name": "flow-runs", "version": 1}, {"name": "flow-messages", "version": 1}, {"name": "files", "version": 1}, {"name": "config-pair", "version": 1}, {"name": "tunnel-orders", "version": 1}, {"name": "heavy", "version": 1}])
         );
         assert_eq!(sent["operations"][0], json!({"name": "status", "available": true}));
         let search = sent["operations"].as_array().expect("a list").iter().find(|o| o["name"] == "search").cloned();
@@ -464,6 +471,10 @@ mod finding_unknown_fields {
     #[case::agent_models(json!({"command": "agent-models", "args": {"agent": "opencode"}}))]
     #[case::tunnel_orders(json!({"command": "tunnel-orders", "args": {}}))]
     #[case::tunnel_failed(json!({"command": "tunnel-failed", "args": {"port": 3000, "error": "refused"}}))]
+    #[case::heavy_take(json!({"command": "heavy", "args": {"action": "take", "entry": {"command": ["sh", "-c", "x"],
+        "memory": 1024, "pid": 42, "folder": "/tmp", "inside": 3}}}))]
+    #[case::heavy_list(json!({"command": "heavy", "args": {"action": "list"}}))]
+    #[case::heavy_start(json!({"command": "heavy", "args": {"action": "start", "entry": {"turn": 3}}}))]
     #[case::contract(json!({"contract": 1, "command": "contract", "args": {}}))]
     #[case::watch(json!({"contract": 1, "boot": "1-2", "command": "watch", "args": {}}))]
     #[case::persona_import_without_its_catalogue(json!({"command": "persona-import", "args": {"personas": [],
@@ -550,7 +561,7 @@ mod an_explicit_empty_value {
             "close" | "focus" | "collapse" | "expand" => json!({"item": {"pane": 1}}),
             "move" => json!({"item": {"pane": 1}, "before": 2}),
             "todo" => json!("list"),
-            "queue" | "machines" | "bot" => json!({"action": "list"}),
+            "queue" | "machines" | "bot" | "heavy" => json!({"action": "list"}),
             "config" => json!({"action": "get"}),
             "held" => json!({"action": "send-now", "pane": 1}),
             "plugin-run" => json!({"plugin": "a", "action": "b", "revision": 1}),

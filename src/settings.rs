@@ -109,6 +109,8 @@ pub(crate) enum Row {
     UpdateMachine(usize),
     AddMachine,
     DefaultMemory,
+    HeavyMemory,
+    HeavyPriority,
 }
 
 impl Row {
@@ -135,6 +137,7 @@ impl Row {
             Self::Kind(_) | Self::AddAgent => "How each agent starts",
             Self::Recap(_) => "Recap",
             Self::DefaultMemory => "Free memory",
+            Self::HeavyMemory | Self::HeavyPriority => "Heavy commands",
             _ => "",
         }
     }
@@ -151,6 +154,19 @@ impl Row {
                 | Self::Chat(_)
                 | Self::Forum(_)
                 | Self::ForumClose(_)
+        )
+    }
+
+    fn in_machines(&self) -> bool {
+        matches!(
+            self,
+            Self::Here
+                | Self::Machine(_)
+                | Self::UpdateMachine(_)
+                | Self::AddMachine
+                | Self::DefaultMemory
+                | Self::HeavyMemory
+                | Self::HeavyPriority
         )
     }
 
@@ -189,9 +205,7 @@ impl Row {
             | Self::AddAccount(_)
             | Self::System(_)
             | Self::RenameAccount(..) => Page::Accounts,
-            Self::Here | Self::Machine(_) | Self::UpdateMachine(_) | Self::AddMachine | Self::DefaultMemory => {
-                Page::Machines
-            }
+            _ if self.in_machines() => Page::Machines,
             _ => Page::Ui,
         }
     }

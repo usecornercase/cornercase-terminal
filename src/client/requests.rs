@@ -243,6 +243,32 @@ pub(crate) fn use_flow_free_builds() -> Result<()> {
     require("flow-free-builds", "cannot free a flow's builds once its pull request merges")
 }
 
+pub(crate) fn use_heavy() -> Result<()> {
+    require(control::contract::HEAVY, "gives no turns to heavy commands")
+}
+
+pub(crate) fn heavy_link() -> Result<Option<Link>> {
+    let mut link = connect_within(None)?;
+    let features = features_on(&mut link)?;
+    Ok(features.iter().any(|offered| offered == control::contract::HEAVY).then_some(link))
+}
+
+pub(crate) fn follow_held(
+    link: &mut Link,
+    name: &'static str,
+    command: control::Command,
+    mut each: impl FnMut(Value) -> Result<bool>,
+) -> Result<StreamEnd> {
+    let answer = ask_on(link, name, command)?;
+    if each(answer)? {
+        return Ok(StreamEnd::Left);
+    }
+    match follow_on(&mut link.reader, None, link.guard.remote.as_ref(), each) {
+        Err(Error::ServerLost) => Err(lost(link, Error::ServerLost)),
+        followed => followed,
+    }
+}
+
 pub(crate) fn use_flow_when_free() -> Result<()> {
     require("flow-when-free", "cannot queue a flow until this computer has room")
 }

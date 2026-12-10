@@ -14,22 +14,12 @@ use crate::machines::send::Send;
 use crate::project::Hierarchy;
 use crate::queue::outcome::closing;
 use crate::queue::{self, Entry, Waiting};
+use crate::text::ordinal;
 use crate::ui;
 
 enum Turn {
     Started,
     Waits(String, u64),
-}
-
-fn ordinal(position: usize) -> String {
-    let suffix = match (position % 10, position % 100) {
-        (1, 11) | (2, 12) | (3, 13) => "th",
-        (1, _) => "st",
-        (2, _) => "nd",
-        (3, _) => "rd",
-        _ => "th",
-    };
-    format!("{position}{suffix}")
 }
 
 fn sent(entry: &Entry, project: u64) -> Send {

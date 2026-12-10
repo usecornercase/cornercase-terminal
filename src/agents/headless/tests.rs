@@ -298,6 +298,7 @@ mod bots {
             format!("Edit({rule}/chat.jsonl)"),
             "Bash(cornercase:*)".to_string(),
             "Bash(cornercase kill-server:*)".to_string(),
+            "Bash(cornercase heavy:*)".to_string(),
             "Bash(gh pr list:*)".to_string(),
             "Bash(git *--output*)".to_string(),
             format!("Edit({rule}/-*)"),

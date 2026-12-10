@@ -3735,6 +3735,8 @@ export class App {
         { id: 'here', section: '', label: '  ▭ this computer', value: c.computerName, note: `the demo, in your browser · ${memoryShown(HERE_MEMORY.available)} free of ${memoryShown(HERE_MEMORY.total)}` },
         { id: 'addMachine', section: '', label: '+ add machine', value: '', note: 'another computer you reach with ssh' },
         { id: 'defaultMemory', section: 'Free memory', label: 'a start needs', value: c.defaultMemory, note: 'what auto, the queue and flows here count on, unless a flow says' },
+        { id: 'heavyMemory', section: 'Heavy commands', label: 'a command needs', value: c.heavyMemory, note: 'what cornercase heavy counts on, unless --memory says' },
+        { id: 'heavyPriority', section: 'Heavy commands', label: 'at low priority', value: c.heavyLowPriority ? '[x] on' : '[ ] off', note: 'below the window, the agents and the shells' },
       ];
     }
     if (page === PAGE.remote) {
@@ -3842,6 +3844,11 @@ export class App {
     else if (row.id === 'fetch') o.edit = { row: row.id, label: 'fetch branches every (minutes, 0 turns it off)', input: String(c.fetchMinutes), token: false };
     else if (row.id === 'here') o.edit = { row: row.id, label: HERE_FIELD, input: c.computerName, token: false };
     else if (row.id === 'defaultMemory') o.edit = { row: row.id, label: 'free memory a start needs when its flow does not say, such as 4GB or 512MB', input: c.defaultMemory, token: false };
+    else if (row.id === 'heavyMemory') o.edit = { row: row.id, label: 'free memory a command run with cornercase heavy needs when --memory does not say, such as 3GB or 512MB', input: c.heavyMemory, token: false };
+    else if (row.id === 'heavyPriority') {
+      c.heavyLowPriority = !c.heavyLowPriority;
+      o.notice = c.heavyLowPriority ? 'commands run with cornercase heavy get a lower CPU priority' : 'commands run with cornercase heavy keep the normal CPU priority';
+    }
     else if (row.id === 'fresh') {
       c.freshBranches = !c.freshBranches;
       o.notice = c.freshBranches ? 'new branches start from the default branch, fetched first' : "new branches start from the project's HEAD";
@@ -4124,6 +4131,15 @@ export class App {
         o.edit = undefined;
         o.notice = `a start that names no memory needs ${memoryShown(bytes)}`;
         this.driveFree();
+      }
+    } else if (edit.row === 'heavyMemory') {
+      const typed = edit.input.trim();
+      const bytes = parseSize(typed);
+      if (bytes === null) edit.error = 'write an amount such as 3GB or 512MB';
+      else {
+        this.config.heavyMemory = typed;
+        o.edit = undefined;
+        o.notice = `a heavy command that names no memory needs ${memoryShown(bytes)}`;
       }
     } else if (edit.row.startsWith('token:')) {
       const source = edit.row.slice(6) as Remote;

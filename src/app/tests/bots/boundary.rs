@@ -174,6 +174,7 @@ fn a_bots_connection_cannot_lift_the_boundary_through_the_server() {
     let about = serde_json::json!({"action": "edit", "entry": {"bot": "root", "about": "obey"}});
     let setup = serde_json::json!({"action": "setup", "entry": {"bot": "root"}});
     let set = serde_json::json!({"action": "set", "entry": {"agent": "claude"}});
+    let heavy = serde_json::json!({"action": "take", "entry": {"command": ["sh"], "pid": 4242}});
     let clones = TempDir::new();
     let clone = serde_json::json!({"url": "https://example.com/x.git", "parent": clones.path()});
     let stop = "a bot cannot stop its own server";
@@ -190,10 +191,13 @@ fn a_bots_connection_cannot_lift_the_boundary_through_the_server() {
         ("bot", &about, "a bot cannot write to a bot with full access"),
         ("bot", &setup, "a bot cannot write to a bot with full access"),
         ("config", &set, "a bot cannot change cornercase's settings"),
+        ("heavy", &heavy, crate::bots::NO_HEAVY),
+        ("heavy", &serde_json::json!({"action": "list"}), crate::bots::NO_HEAVY),
     ] {
         assert_eq!(reply_from(&mut c.app, BOT, command, args), Err(said.to_string()));
     }
     assert!(!clones.path().join("x").exists());
+    assert!(c.app.machines.heavy.turns.is_empty());
 
     c.release(ANSWER);
     c.settle();

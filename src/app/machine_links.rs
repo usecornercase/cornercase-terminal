@@ -125,6 +125,7 @@ pub(super) struct Machines {
     pub(super) tunnels: tunnels::ThereTunnels,
     pub(super) memory: super::machine_memory::MemoryState,
     pub(super) pressure: super::pressure::PressureState,
+    pub(super) heavy: super::heavy::HeavyState,
     pub(super) host_name: fn() -> Option<String>,
 }
 
@@ -155,6 +156,7 @@ impl Machines {
             tunnels: tunnels::ThereTunnels::default(),
             memory: super::machine_memory::MemoryState::default(),
             pressure: super::pressure::PressureState::default(),
+            heavy: super::heavy::HeavyState::default(),
             host_name: crate::host::name::known,
         }
     }

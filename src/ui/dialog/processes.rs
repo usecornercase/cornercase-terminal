@@ -39,6 +39,10 @@ const DONE_LABEL: &str = "done";
 
 const BACK_LABEL: &str = "back";
 
+const START_NOW_LABEL: &str = "start now";
+
+const WHY_END: &str = " · ";
+
 pub(crate) struct Processes {
     pub(crate) filter: String,
     pub(crate) sort: usize,
@@ -61,6 +65,12 @@ pub(crate) struct ProcessLine {
     pub(crate) memory: u64,
     pub(crate) pane: bool,
     pub(crate) stop: bool,
+    pub(crate) turn: Option<TurnMark>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct TurnMark {
+    pub(crate) waiting: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +81,7 @@ pub(crate) enum ProcessesHit {
     Go(usize),
     Close(usize),
     StopRow(usize),
+    StartNow(usize),
     Stop,
     Done,
     Back,
@@ -81,6 +92,7 @@ enum RowButton {
     Go,
     Close,
     Stop,
+    StartNow,
 }
 
 impl RowButton {
@@ -89,6 +101,7 @@ impl RowButton {
             Self::Go => GO_LABEL,
             Self::Close => CLOSE_LABEL,
             Self::Stop => STOP_LABEL,
+            Self::StartNow => START_NOW_LABEL,
         }
     }
 
@@ -97,6 +110,7 @@ impl RowButton {
             Self::Go => ProcessesHit::Go(row),
             Self::Close => ProcessesHit::Close(row),
             Self::Stop => ProcessesHit::StopRow(row),
+            Self::StartNow => ProcessesHit::StartNow(row),
         }
     }
 }
@@ -145,6 +159,7 @@ fn row_buttons(line: &ProcessLine, rect: Rect) -> Vec<(RowButton, Rect)> {
         buttons.extend([RowButton::Go, RowButton::Close]);
     }
     buttons.extend(line.stop.then_some(RowButton::Stop));
+    buttons.extend(line.turn.filter(|turn| turn.waiting).map(|_| RowButton::StartNow));
     let labels: Vec<&str> = buttons.iter().map(|button| button.label()).collect();
     buttons.into_iter().zip(row_button_rects(rect, &labels)).collect()
 }
@@ -232,7 +247,18 @@ fn draw_list(f: &mut Frame, view: &View, processes: &Processes, list: Rect) {
 }
 
 fn figures(line: &ProcessLine) -> (String, String) {
-    (cpu_text(line.cpu), size(line.memory))
+    let cpu = if line.turn.is_some() { String::new() } else { cpu_text(line.cpu) };
+    (cpu, size(line.memory))
+}
+
+fn text_spans(text: String, line: &ProcessLine, base: Style) -> Vec<Span<'static>> {
+    let waiting = line.turn.is_some_and(|turn| turn.waiting);
+    let Some((why, _)) = line.text.split_once(WHY_END).filter(|_| waiting) else {
+        return vec![Span::styled(text, base)];
+    };
+    let cut = text.char_indices().nth(why.chars().count()).map_or(text.len(), |(at, _)| at);
+    let (why, rest) = text.split_at(cut);
+    vec![Span::styled(why.to_string(), base.fg(Color::Yellow)), Span::styled(rest.to_string(), base)]
 }
 
 pub(crate) fn cpu_text(cpu: f64) -> String {
@@ -241,11 +267,52 @@ pub(crate) fn cpu_text(cpu: f64) -> String {
 
 fn lead(line: &ProcessLine, bg: Style, selected: bool, first: bool, soft: Color) -> Vec<Span<'static>> {
     let mark = match (line.depth, line.open, first) {
+        _ if line.turn.is_some() => Span::styled(" ", bg),
         (None, true, true) => Span::styled("▾", bg.fg(soft)),
         (None, false, true) => Span::styled("▸", bg.fg(soft)),
         _ => Span::styled(" ", bg),
     };
     vec![rail(selected, bg), mark, Span::styled(" ", bg)]
+}
+
+#[derive(Clone, Copy)]
+struct Look {
+    bg: Style,
+    base: Style,
+    dim: Style,
+    figure: Style,
+    soft: Color,
+    selected: bool,
+}
+
+fn compact_lines(line: &ProcessLine, look: Look, (indent, room): (&str, usize)) -> Vec<Line<'static>> {
+    let Look { bg, base, dim, soft, selected, .. } = look;
+    let (cpu, memory) = figures(line);
+    let text = truncate_right(&format!("{indent}{}", line.text), room);
+    let shown = [&line.program, &cpu, &memory].into_iter().filter(|part| !part.is_empty());
+    let detail = format!("{indent}{}", shown.map(String::as_str).collect::<Vec<_>>().join(" · "));
+    vec![
+        Line::from([lead(line, bg, selected, true, soft), text_spans(text, line, base)].concat()),
+        Line::from(
+            [lead(line, bg, selected, false, soft), vec![Span::styled(truncate_right(&detail, room), dim)]].concat(),
+        ),
+        Line::from(lead(line, bg, selected, false, soft)),
+    ]
+}
+
+fn wide_line(line: &ProcessLine, look: Look, (indent, room): (&str, usize)) -> Line<'static> {
+    let Look { bg, base, dim, figure, soft, selected } = look;
+    let (cpu, memory) = figures(line);
+    let fixed = CPU_WIDTH + MEMORY_WIDTH + 6;
+    let program = PROGRAM_WIDTH.min(room.saturating_sub(fixed) / 3);
+    let text = room.saturating_sub(fixed + program);
+    let shown = truncate_right(&format!("{indent}{}", line.text), text);
+    let mut spans = lead(line, bg, selected, true, soft);
+    spans.extend(text_spans(format!("{shown:<text$}  "), line, base));
+    spans.push(Span::styled(format!("{:<program$}  ", truncate_right(&line.program, program)), dim));
+    spans.push(Span::styled(format!("{cpu:>CPU_WIDTH$}  "), base));
+    spans.push(Span::styled(format!("{memory:>MEMORY_WIDTH$}"), figure));
+    Line::from(spans)
 }
 
 fn draw_line(f: &mut Frame, view: &View, processes: &Processes, (line, selected): (&ProcessLine, bool), rect: Rect) {
@@ -258,29 +325,12 @@ fn draw_line(f: &mut Frame, view: &View, processes: &Processes, (line, selected)
     };
     let indent = " ".repeat(line.depth.map_or(0, |depth| (depth.min(MAX_DEPTH) + 1) * INDENT));
     let room = usize::from(rect.width.saturating_sub(LEAD + 1));
-    let (cpu, memory) = figures(line);
+    let figure = if line.turn.is_some_and(|turn| turn.waiting) { dim } else { base };
+    let look = Look { bg, base, dim, figure, soft: view.soft, selected };
     let lines = if processes.compact {
-        let text = truncate_right(&format!("{indent}{}", line.text), room);
-        let detail = format!("{indent}{} · {cpu} · {memory}", line.program);
-        vec![
-            Line::from([lead(line, bg, selected, true, view.soft), vec![Span::styled(text, base)]].concat()),
-            Line::from(
-                [lead(line, bg, selected, false, view.soft), vec![Span::styled(truncate_right(&detail, room), dim)]]
-                    .concat(),
-            ),
-            Line::from(lead(line, bg, selected, false, view.soft)),
-        ]
+        compact_lines(line, look, (&indent, room))
     } else {
-        let fixed = CPU_WIDTH + MEMORY_WIDTH + 6;
-        let program = PROGRAM_WIDTH.min(room.saturating_sub(fixed) / 3);
-        let text = room.saturating_sub(fixed + program);
-        let shown = truncate_right(&format!("{indent}{}", line.text), text);
-        let mut spans = lead(line, bg, selected, true, view.soft);
-        spans.push(Span::styled(format!("{shown:<text$}  "), base));
-        spans.push(Span::styled(format!("{:<program$}  ", truncate_right(&line.program, program)), dim));
-        spans.push(Span::styled(format!("{cpu:>CPU_WIDTH$}  "), base));
-        spans.push(Span::styled(format!("{memory:>MEMORY_WIDTH$}"), base));
-        vec![Line::from(spans)]
+        vec![wide_line(line, look, (&indent, room))]
     };
     f.render_widget(Paragraph::new(lines).style(bg), rect);
     if processes.compact || selected || hovered(view, rect) {

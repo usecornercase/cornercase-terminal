@@ -1,5 +1,6 @@
 ---
 source: src/app/tests/machine_links/settings.rs
+assertion_line: 119
 expression: every_state().shown(WIDE)
 ---
 "  ⌕ search projects, workspaces, tabs                    │                                                                                      "
@@ -19,9 +20,9 @@ expression: every_state().shown(WIDE)
 "  │ Free memory                                                                                                                              │  "
 "  │   a start needs             4GB  what auto, the queue and flows here count on, unless a flow says                                        │  "
 "  │                                                                                                                                          │  "
-"  │                                                                                                                                          │  "
-"  │                                                                                                                                          │  "
-"  │                                                                                                                                          │  "
+"  │ Heavy commands                                                                                                                           │  "
+"  │   a command needs           3GB  what cornercase heavy counts on, unless --memory says                                                   │  "
+"  │   at low priority           [x] on  below the window, the agents and the shells                                                          │  "
 "  │                                                                                                                                          │  "
 "  │                                                                                                                                          │  "
 "  │                                                                                                                                          │  "

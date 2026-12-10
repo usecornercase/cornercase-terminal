@@ -147,6 +147,7 @@ mod the_rules {
     #[case::output_quoted_double("git -C /w/shop diff \"--output=/tmp/x\"")]
     #[case::output_quoted_apart("git -C /w/shop show HEAD '--output' /tmp/x")]
     #[case::a_stop("cornercase kill-server")]
+    #[case::a_heavy_command("cornercase heavy -- sh -c x")]
     fn what_was_refused_live_on_2_1_325(#[case] command: &str) {
         assert!(!allows(&ask(&["/w/shop", "/w/my shop"]), command), "{command}");
     }

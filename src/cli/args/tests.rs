@@ -408,3 +408,49 @@ mod flow_account {
         assert!(parsed(&args).is_ok());
     }
 }
+
+mod heavy {
+    use super::*;
+    use crate::cli::args::{HeavyAction, HeavyArgs};
+
+    fn heavy(args: &[&str]) -> HeavyArgs {
+        let Some(Command::Heavy(heavy)) = parsed(args).expect("parse").command else { panic!("not heavy") };
+        heavy
+    }
+
+    #[test]
+    fn the_words_after_the_dashes_are_the_command_s_own() {
+        let parsed = heavy(&["heavy", "--memory", "8GB", "--", "./build", "--release", "--json", "start"]);
+
+        assert_eq!(parsed.command, ["./build", "--release", "--json", "start"]);
+        assert_eq!(parsed.memory.as_deref(), Some("8GB"));
+        assert!(parsed.runs());
+        assert!(!parsed.json);
+    }
+
+    #[test]
+    fn without_a_command_it_lists() {
+        let parsed = heavy(&["heavy", "--json"]);
+
+        assert!(!parsed.runs());
+        assert!(parsed.json);
+        assert!(parsed.action.is_none());
+    }
+
+    #[test]
+    fn start_takes_a_turn() {
+        let parsed = heavy(&["heavy", "start", "3", "--json"]);
+
+        assert!(matches!(&parsed.action, Some(HeavyAction::Start { turn: 3, print }) if print.json));
+        assert!(!parsed.runs());
+    }
+
+    #[rstest]
+    #[case::memory_without_a_command(&["heavy", "--memory", "3GB"])]
+    #[case::json_with_a_command(&["heavy", "--json", "--", "sh"])]
+    #[case::start_without_a_turn(&["heavy", "start"])]
+    #[case::a_command_without_dashes(&["heavy", "sh", "-c", "x"])]
+    fn is_wrong_usage(#[case] args: &[&str]) {
+        assert!(parsed(args).is_err());
+    }
+}

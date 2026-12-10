@@ -42,9 +42,18 @@ mod file {
         }
     }
 
-    fn interface_keys() -> Config {
+    fn machine_keys() -> Config {
         Config {
             computer_name: "mac".into(),
+            default_memory: "6GB".into(),
+            heavy_memory: "2GB".into(),
+            heavy_low_priority: false,
+            ..recap_keys()
+        }
+    }
+
+    fn interface_keys() -> Config {
+        Config {
             icon_bar: true,
             icons: "on".into(),
             agents_section: true,
@@ -80,7 +89,7 @@ mod file {
             )]
             .into(),
             active_accounts: [("claude".into(), "home".into())].into(),
-            ..recap_keys()
+            ..machine_keys()
         }
     }
 
@@ -89,7 +98,6 @@ mod file {
         let expected = Config {
             worktrees_dir: "worktrees".into(),
             fetch_minutes: 12,
-            default_memory: "6GB".into(),
             pull_requests: false,
             merged_pull_requests: false,
             shared_files: true,

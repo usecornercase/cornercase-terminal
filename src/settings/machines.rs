@@ -16,6 +16,8 @@ const HIDDEN_HINT: &str =
 const UPDATE_NOTE: &str = "installs this version there with cornercase update; nothing restarts";
 const ADD_NOTE: &str = "another computer you reach with ssh";
 const MEMORY_NOTE: &str = "what auto, the queue and flows here count on, unless a flow says";
+const HEAVY_MEMORY_NOTE: &str = "what cornercase heavy counts on, unless --memory says";
+const HEAVY_PRIORITY_NOTE: &str = "below the window, the agents and the shells";
 
 pub(super) enum Picked {
     Machine { at: usize, machine: Machine, update: bool },
@@ -31,7 +33,7 @@ impl Settings {
                 rows.push(Row::UpdateMachine(at));
             }
         }
-        rows.extend([Row::AddMachine, Row::DefaultMemory]);
+        rows.extend([Row::AddMachine, Row::DefaultMemory, Row::HeavyMemory, Row::HeavyPriority]);
         rows
     }
 
@@ -113,6 +115,13 @@ impl Settings {
             Row::DefaultMemory => {
                 ("a start needs".into(), self.config.default_memory.clone(), MEMORY_NOTE.into(), false)
             }
+            Row::HeavyMemory => {
+                ("a command needs".into(), self.config.heavy_memory.clone(), HEAVY_MEMORY_NOTE.into(), false)
+            }
+            Row::HeavyPriority => {
+                let value = if self.config.heavy_low_priority { "[x] on" } else { "[ ] off" };
+                ("at low priority".into(), value.into(), HEAVY_PRIORITY_NOTE.into(), false)
+            }
             _ => ("+ add machine".into(), String::new(), ADD_NOTE.into(), false),
         }
     }
@@ -178,6 +187,14 @@ impl Settings {
         match row {
             Row::Here => self.start_edit(row.clone(), self.config.computer_name.clone()),
             Row::DefaultMemory => self.start_edit(row.clone(), self.config.default_memory.clone()),
+            Row::HeavyMemory => self.start_edit(row.clone(), self.config.heavy_memory.clone()),
+            Row::HeavyPriority => self.flip(
+                |c| &mut c.heavy_low_priority,
+                [
+                    "commands run with cornercase heavy get a lower CPU priority",
+                    "commands run with cornercase heavy keep the normal CPU priority",
+                ],
+            ),
             Row::Machine(at) => Action::EditMachine(*at),
             Row::UpdateMachine(at) => Action::UpdateMachine(*at),
             Row::AddMachine => Action::AddMachine,

@@ -111,7 +111,7 @@ pub(crate) fn ask(input: &Input, first: Option<&Path>, path: Option<&OsStr>) -> 
         env: environment(bot, &input.session, first, path),
         protected: vec![folder::BOT_FILE, folder::CHAT_FILE, folder::SECRETS_FILE],
         unreadable: input.key.iter().cloned().collect(),
-        stops: super::stop_commands(),
+        stops: super::denied_commands(),
         repositories: input.repositories.clone(),
     }
 }

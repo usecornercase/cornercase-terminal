@@ -269,6 +269,7 @@ impl Command {
             Self::Clone(clone) => clone.fields(fields),
             Self::Recap(ask) => ask.fields(fields),
             Self::Bot(bot) => bot.fields(fields),
+            Self::Heavy(heavy) => heavy.fields(fields),
             Self::Machines(machines) => machines.fields(fields),
             Self::FocusMachine(focus) => focus.fields(fields),
             Self::Tour(tour) => tour.fields(fields),
