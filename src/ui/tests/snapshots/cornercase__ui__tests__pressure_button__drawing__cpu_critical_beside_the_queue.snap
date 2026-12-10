@@ -1,0 +1,5 @@
+---
+source: src/ui/tests/pressure_button.rs
+expression: "row_text(&t, footer(roomy()).more)"
+---
+  More ▴            queue 2  cpu critical  Help

@@ -1,7 +1,9 @@
 use super::*;
 use crate::agents::Known;
 use crate::flows::{builtin, store};
+use crate::host::pressure::Readings;
 use crate::os::memory::Memory;
+use crate::pressure::{Level, PressureInfo};
 use crate::text::GB;
 
 const CLIENT: u64 = 7;
@@ -65,6 +67,17 @@ fn warning(command: &str) -> Value {
     match command {
         "flow-run" => json!({ "workspace": WORKSPACE, "warning": "this computer has 1 GB free" }),
         command => promised(command),
+    }
+}
+
+fn under_pressure(command: &str) -> Value {
+    match command {
+        "machines" => {
+            let mut listed = with_free(11 * GB);
+            listed["here"]["pressure"] = json!({ "memory": "high", "cpu": "normal" });
+            listed
+        }
+        command => roomy(command),
     }
 }
 
@@ -717,8 +730,7 @@ mod the_queue {
         assert_eq!(code, "not-found");
     }
 
-    #[test]
-    fn counts_the_entries_waiting_for_room_and_opens_the_queue_on_a_click() {
+    fn two_waiting() -> Auto {
         let mut auto = auto(roomy, vec![web_shop()]);
         auto.remote.rig.app.config.default_memory = "16GB".into();
         auto.remote.rig.app.set_queue_area(AREA);
@@ -729,14 +741,37 @@ mod the_queue {
                 json!({"contract": 1, "command": "queue", "args": {"action": "add", "entry": entry}}).to_string();
             auto.remote.rig.app.request(CLIENT, &text, Some(AREA), Instant::now());
         }
+        auto
+    }
+
+    #[test]
+    fn counts_the_entries_waiting_for_room_and_opens_the_queue_on_a_click() {
+        let mut auto = two_waiting();
         let areas = app_areas(&auto.remote.rig.app);
-        let button = ui::queue_button(areas.more, 2);
+        let button = ui::queue_button(areas.more, 2, None);
 
         let drawn = render(&mut auto.remote.rig.app, AREA).backend().to_string();
         assert!(drawn.contains("queue 2"), "{drawn}");
 
         click(&mut auto.remote.rig.app, button.as_position());
         assert!(matches!(auto.remote.rig.app.overlay, Some(Overlay::QueueList(_))));
+    }
+
+    #[test]
+    fn give_the_footer_to_critical_pressure_and_stay_in_the_more_menu() {
+        let mut auto = two_waiting();
+        let app = &mut auto.remote.rig.app;
+        app.machines.pressure.read =
+            |_, _| Readings::Given(PressureInfo { memory: Level::Critical, cpu: Level::Normal });
+        app.watch_pressure(Instant::now() + Duration::from_secs(60));
+
+        let drawn = render(app, AREA).backend().to_string();
+        assert!(drawn.contains("mem critical") && !drawn.contains("queue 2"), "{drawn}");
+
+        let more = ui::more_button(app_areas(app).more);
+        click(app, more.as_position());
+        let drawn = render(app, AREA).backend().to_string();
+        assert!(drawn.contains("queue · 2 waiting"), "{drawn}");
     }
 }
 
@@ -836,5 +871,43 @@ mod the_start_flow_dialog {
 
         choose(&mut auto, None);
         assert_eq!(line(&auto), short);
+    }
+}
+
+mod a_machine_s_pressure {
+    use super::*;
+    use crate::app::machine_memory::PRESSURE_FOR;
+
+    fn listed(answer: fn(&str) -> Value) -> Value {
+        listed_after(answer, Duration::ZERO)["pressure"].clone()
+    }
+
+    fn listed_after(answer: fn(&str) -> Value, age: Duration) -> Value {
+        let mut auto = auto(answer, vec![web_shop()]);
+        let project = auto.project();
+        auto.start(&json!({ "machine": "auto", "project": project })).expect("started");
+        let held = &mut auto.remote.rig.app.machines.held_mut()[0];
+        let (_, read_at) = held.cache.memory.read.as_mut().expect("the reading");
+        *read_at -= age;
+        let listed = auto.ask_at("machines", &json!({ "action": "list" }), Instant::now()).expect("listed");
+        listed["machines"][0].clone()
+    }
+
+    #[test]
+    fn comes_with_its_memory_reading() {
+        assert_eq!(listed(under_pressure), json!({ "memory": "high", "cpu": "normal" }));
+    }
+
+    #[test]
+    fn goes_once_its_reading_is_old_but_the_memory_stays() {
+        let machine = listed_after(under_pressure, PRESSURE_FOR);
+
+        assert_eq!(machine["pressure"], Value::Null);
+        assert_eq!(machine["memory"]["available"], json!(11 * GB));
+    }
+
+    #[test]
+    fn of_an_older_machine_reads_as_unknown() {
+        assert_eq!(listed(roomy), json!({ "memory": "unknown", "cpu": "unknown" }));
     }
 }

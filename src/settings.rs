@@ -62,6 +62,7 @@ pub(crate) enum Row {
     SoundWaiting,
     SoundDone,
     SoundSubagents,
+    PressureNotice,
     Updates,
     StarPrompt,
     Tour,
@@ -269,7 +270,7 @@ impl Detail {
     }
 }
 
-const LOOK_ROWS: [Row; 30] = [
+const LOOK_ROWS: [Row; 31] = [
     Row::AddAgent,
     Row::Sidebar,
     Row::Tabs,
@@ -294,6 +295,7 @@ const LOOK_ROWS: [Row; 30] = [
     Row::SoundWaiting,
     Row::SoundDone,
     Row::SoundSubagents,
+    Row::PressureNotice,
     Row::Updates,
     Row::StarPrompt,
     Row::Tour,

@@ -51,7 +51,7 @@ impl Toast {
     pub(super) fn lasts(&self) -> Duration {
         match self.icon {
             _ if self.undo.is_some() || self.go.is_some() || self.tunnel.is_some() || self.lingers => UNDO_FOR,
-            ui::ToastIcon::Bug => BUG_FOR,
+            ui::ToastIcon::Bug | ui::ToastIcon::Warning => BUG_FOR,
             ui::ToastIcon::Restart => Duration::MAX,
             ui::ToastIcon::Check | ui::ToastIcon::Agent(_) => TOAST_FOR,
         }
@@ -67,7 +67,7 @@ impl Toast {
             }
             _ if self.tunnel.is_some() => Some(ui::ToastButton::Close),
             ui::ToastIcon::Restart => Some(ui::ToastButton::Cancel),
-            ui::ToastIcon::Check | ui::ToastIcon::Agent(_) | ui::ToastIcon::Bug => None,
+            ui::ToastIcon::Check | ui::ToastIcon::Agent(_) | ui::ToastIcon::Bug | ui::ToastIcon::Warning => None,
         };
         ui::Toast { message: &self.message, icon: self.icon, button }
     }

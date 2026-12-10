@@ -135,6 +135,7 @@ pub(crate) const FEATURES: &[&str] = &[
     "computer-name",
     "flow-run-merged",
     "flow-when-free",
+    "pressure",
 ];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

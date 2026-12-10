@@ -16,6 +16,7 @@ use crate::control::contract::Refusal;
 use crate::control::{Item, ProcessStopped};
 use crate::error::Result;
 use crate::log::{Job, Level};
+use crate::pressure::Resource;
 use crate::process::command_line;
 use crate::process::escalation::Outcome;
 use crate::processes::dialog::{Action, AgentTag, Dialog, Hit, Line as At, PaneRow, ProcRow, Sort, Step, Target};
@@ -27,7 +28,7 @@ use crate::ui;
 
 const REFRESH_EVERY: Duration = Duration::from_secs(2);
 
-const BASELINE: Duration = Duration::from_millis(500);
+pub(super) const BASELINE: Duration = Duration::from_millis(500);
 
 const COMMAND_WIDTH: usize = 40;
 
@@ -42,7 +43,7 @@ const STOPS: &str = if cfg!(windows) {
 pub(super) struct ProcessesState {
     refresh: Refresh,
     previous: Option<Times>,
-    sort: Sort,
+    pub(super) sort: Sort,
     stopping: usize,
 }
 
@@ -52,6 +53,7 @@ pub(crate) enum ProcessesEvent {
     Sampled { generation: u64, result: Result<Sample> },
     Stopped(Vec<Stopped>),
     StopAnswered { request: u64, result: std::result::Result<ProcessStopped, Refusal> },
+    Heaviest { resource: Resource, episode: u64, result: Result<Sample> },
 }
 
 impl App {
@@ -88,6 +90,9 @@ impl App {
             ProcessesEvent::Sampled { generation, result } => self.processes_sampled(generation, result, area),
             ProcessesEvent::Stopped(stopped) => self.processes_stopped(&stopped),
             ProcessesEvent::StopAnswered { request, result } => self.process_stop_answered(request, result),
+            ProcessesEvent::Heaviest { resource, episode, result } => {
+                self.heaviest_answered(resource, episode, result);
+            }
         }
     }
 
@@ -184,7 +189,7 @@ impl App {
         );
     }
 
-    fn process_place(&self, pane: u64) -> String {
+    pub(super) fn process_place(&self, pane: u64) -> String {
         let Some(at) = self.projects.tab_of_pane(pane) else { return format!("pane {pane}") };
         let (project, workspace) = (&self.projects[at.project()], self.projects.workspace(at.workspace()));
         let tab = self.projects.tab(at);

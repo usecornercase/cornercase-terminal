@@ -61,6 +61,8 @@ pub(crate) const MACHINE: &str = "\u{eb3a}";
 
 pub(crate) const MORE: &str = "\u{eb51}";
 
+pub(crate) const PRESSURE: &str = "\u{ea6c}";
+
 pub(crate) const DOT: &str = "\u{f09df}";
 
 const COUNTS: [&str; 9] = [

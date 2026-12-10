@@ -425,6 +425,7 @@ impl App {
             flow: self.has_run(),
             plugins: u16::try_from(self.buttoned_plugins().count()).unwrap_or(u16::MAX),
             machine: self.machine_label().is_some(),
+            pressure: self.pressure_shown().is_some(),
         }
     }
 
@@ -451,6 +452,11 @@ impl App {
             ui::ActivityItem::More => self.open_more(pos),
             ui::ActivityItem::Machine => self.open_machines(pos),
             ui::ActivityItem::Queue => self.open_queue(None),
+            ui::ActivityItem::Pressure => {
+                if let Some((resource, _)) = self.pressure_shown() {
+                    self.open_pressure(resource);
+                }
+            }
         }
         Ok(())
     }
@@ -465,9 +471,11 @@ impl App {
         let machine =
             self.machine_label().map(|label| ui::machine_button(areas.machine, &label, self.machine_tunnels()).0);
         let waiting = self.panels.queued.queue().waiting().len();
+        let pressure = self.pressure_shown();
         [
             (ui::help_button(areas.more), ui::ActivityItem::Help),
-            (ui::queue_button(areas.more, waiting), ui::ActivityItem::Queue),
+            (ui::queue_button(areas.more, waiting, pressure), ui::ActivityItem::Queue),
+            (ui::pressure_button(areas.more, pressure).0, ui::ActivityItem::Pressure),
             (ui::more_button(areas.more), ui::ActivityItem::More),
             (ui::recap_button(areas.worktrees), ui::ActivityItem::Recap),
             (machine.unwrap_or_default(), ui::ActivityItem::Machine),

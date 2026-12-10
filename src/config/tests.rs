@@ -65,6 +65,7 @@ mod file {
             sound_waiting: "~/sounds/ping.wav".into(),
             sound_done: "/usr/share/sounds/done.oga".into(),
             sound_subagents: true,
+            pressure_notice: false,
             check_updates: false,
             star_prompt: false,
             tour: false,

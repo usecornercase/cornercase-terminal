@@ -79,7 +79,7 @@ const WORKTREES: [&str; 8] = [
     "gh",
     "glab",
 ];
-const INTERFACE: [&str; 25] = [
+const INTERFACE: [&str; 26] = [
     "sidebar",
     "tabs",
     "icon_bar",
@@ -102,6 +102,7 @@ const INTERFACE: [&str; 25] = [
     "sound_waiting",
     "sound_done",
     "sound_subagents",
+    "pressure_notice",
     "check_updates",
     "star_prompt",
     "tour",

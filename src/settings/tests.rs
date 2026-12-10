@@ -678,6 +678,7 @@ pub(crate) fn ui_rows() -> Vec<Row> {
         Row::SoundWaiting,
         Row::SoundDone,
         Row::SoundSubagents,
+        Row::PressureNotice,
         Row::Updates,
         Row::StarPrompt,
         Row::Tour,

@@ -272,6 +272,7 @@ impl App {
             todo_pending: self.panels.todos.pending() > 0,
             plugin_buttons: self.plugin_faces(),
             queue_waiting: self.panels.queued.queue().waiting().len(),
+            pressure: self.pressure_shown(),
             ..ui::View::default()
         }
     }

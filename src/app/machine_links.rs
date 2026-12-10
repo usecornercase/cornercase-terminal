@@ -124,6 +124,7 @@ pub(super) struct Machines {
     pub(super) ports: ports::RemotePorts,
     pub(super) tunnels: tunnels::ThereTunnels,
     pub(super) memory: super::machine_memory::MemoryState,
+    pub(super) pressure: super::pressure::PressureState,
     pub(super) host_name: fn() -> Option<String>,
 }
 
@@ -153,6 +154,7 @@ impl Machines {
             ports: ports::RemotePorts::default(),
             tunnels: tunnels::ThereTunnels::default(),
             memory: super::machine_memory::MemoryState::default(),
+            pressure: super::pressure::PressureState::default(),
             host_name: crate::host::name::known,
         }
     }
@@ -478,7 +480,8 @@ impl App {
             let error = held.and_then(|held| self.machines.reason(held));
             let retry_at = held.and_then(Held::retry_at);
             let memory = held.and_then(Self::held_memory);
-            Info { retry_at, memory, ..Info::of(machine, held.map(|held| &held.status), problem, error) }
+            let pressure = held.and_then(Self::held_pressure);
+            Info { retry_at, memory, pressure, ..Info::of(machine, held.map(|held| &held.status), problem, error) }
         })
         .collect()
     }

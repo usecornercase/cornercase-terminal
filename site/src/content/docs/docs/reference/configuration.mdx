@@ -136,6 +136,7 @@ Your [agent accounts](../../guides/accounts/). One section per agent that takes 
 | **sound when it needs you** | The file played when an agent waits for you or fails: an absolute path or one starting with `~/`, read on the window's computer. Empty plays the built-in one. |
 | **sound when it finishes** | The file played when an agent finishes. Empty plays the built-in one. |
 | **sound for subagents** | Also play it for agents started by another agent or by a flow. Off by default, so only the agents you started make a sound. With **notices for subagents** off, they play none either way. |
+| **pressure notice** | A toast and a desktop notification when this computer's memory or CPU turns critical, naming the pane that weighs most when it is a real part of the load. On by default; off keeps the footer's button. See [`pressure_notice`](#pressure_notice). |
 | **check for updates** | *Every hour*: ask GitHub for the latest release when the server starts and then hourly, and offer to [update](../../installation/#update) when there is a newer one. *Never*: don't ask. |
 | **guided tour** | *On a new install*: the [guided tour](../../first-steps/#the-guided-tour-and-help) shows once by itself, the first time cornercase runs. *Only from Help*: it never shows by itself. See [`tour`](#tour). |
 | **start the tour** | Opens the guided tour. |
@@ -308,6 +309,7 @@ Every key is optional: a missing key takes its default. Here is a complete file,
   "sound_waiting": "",
   "sound_done": "",
   "sound_subagents": false,
+  "pressure_notice": true,
   "check_updates": true,
   "star_prompt": true,
   "tour": true,
@@ -386,6 +388,7 @@ Every key is optional: a missing key takes its default. Here is a complete file,
 | [`sound_waiting`](#sound_waiting) | string | `""` |
 | [`sound_done`](#sound_done) | string | `""` |
 | [`sound_subagents`](#sound_subagents) | boolean | `false` |
+| [`pressure_notice`](#pressure_notice) | boolean | `true` |
 | [`check_updates`](#check_updates) | boolean | `true` |
 | [`star_prompt`](#star_prompt) | boolean | `true` |
 | [`tour`](#tour) | boolean | `true` |
@@ -666,6 +669,10 @@ The file played when an agent finishes, the same way as [`sound_waiting`](#sound
 #### `sound_subagents`
 
 Whether the sound also plays for agents started by another agent (with `cornercase start`, `new-tab` or `split` run in its pane) or by a [flow](../../guides/flows/), the ones the [agents section](../../guides/projects-workspaces-tabs/#the-agents-section) hangs under another. `false` by default: only the agents you started make a sound, and the others still get their toast and notification. An agent whose parent closed, or whose parent's agent is gone, counts as one you started. With [`notify_subagents`](#notify_subagents) `false` the others make no notice at all, so this setting has nothing to play.
+
+#### `pressure_notice`
+
+Whether a toast and a desktop notification say so when this computer's memory or CPU [turns critical](../../guides/projects-workspaces-tabs/#when-the-computer-struggles), naming the pane that weighs most when it is a real part of the load (one core of CPU, a tenth of the memory). `true` by default; `false` keeps the footer's button and the `pressure` events for programs, and drops only the notice.
 
 #### `check_updates`
 

@@ -5,6 +5,7 @@ use rstest::rstest;
 
 use super::*;
 use crate::control::Direction;
+use crate::pressure::{Level, Resource};
 use crate::test_util::fixture;
 
 const TIME: &str = "2026-10-16T09:30:00.123Z";
@@ -246,6 +247,8 @@ fn messages() -> Vec<Sample> {
         failed,
         run: None,
         role: None,
+        resource: None,
+        level: None,
     };
     let workspace = Ids { project: Some(1), workspace: Some(2), ..Ids::default() };
     let merged = "pull request merged in fix-login: 2 agents closed · ▶ on the workspace reopens them";
@@ -279,6 +282,24 @@ fn messages() -> Vec<Sample> {
     ]
 }
 
+fn pressure_samples() -> Vec<Sample> {
+    let workspace = Ids { project: Some(1), workspace: Some(2), ..Ids::default() };
+    vec![sample!("control/events/v1/message-pressure.json", event(pressure(), workspace))]
+}
+
+fn pressure() -> What {
+    What::Message {
+        kind: "pressure".into(),
+        message: "memory is critical on this computer: shop › fix-login › claude uses 5.2 GB".into(),
+        panes: vec![7],
+        failed: false,
+        run: None,
+        role: None,
+        resource: Some(Resource::Memory),
+        level: Some(Level::Critical),
+    }
+}
+
 fn exited() -> What {
     What::Message {
         kind: "flow-exited".into(),
@@ -287,6 +308,8 @@ fn exited() -> What {
         failed: false,
         run: Some(12),
         role: Some("coder".into()),
+        resource: None,
+        level: None,
     }
 }
 
@@ -299,6 +322,8 @@ fn a_message(panes: Vec<u64>) -> Event {
             failed: false,
             run: None,
             role: None,
+            resource: None,
+            level: None,
         },
         Ids::default(),
     )
@@ -313,6 +338,7 @@ fn samples() -> Vec<Sample> {
         machines(),
         subagents(),
         messages(),
+        pressure_samples(),
         bots(),
         agent_lines(),
     ]

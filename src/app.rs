@@ -150,6 +150,7 @@ mod picker_dialog;
 mod plugin_popup;
 mod plugins;
 mod ports_dialog;
+mod pressure;
 mod processes_dialog;
 mod project_settings_dialog;
 mod pull_requests;
@@ -491,6 +492,7 @@ impl App {
         self.drive_restarts(now);
         self.drive_team_accounts(now);
         self.keep_awake(now);
+        self.watch_pressure(now);
         self.offer_star(now, clock);
         self.offer_tour(now);
         self.watch_messengers(now);

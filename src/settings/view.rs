@@ -191,9 +191,12 @@ impl Settings {
                 "when an agent in another tab needs you or finishes".into(),
                 false,
             ),
-            Row::NotifySubagents | Row::Sound | Row::SoundWaiting | Row::SoundDone | Row::SoundSubagents => {
-                notice_row(config, row)
-            }
+            Row::NotifySubagents
+            | Row::Sound
+            | Row::SoundWaiting
+            | Row::SoundDone
+            | Row::SoundSubagents
+            | Row::PressureNotice => notice_row(config, row),
             Row::Updates => {
                 let value = if config.check_updates { "[x] every hour" } else { "[ ] never" };
                 ("check for updates".into(), value.into(), "asks GitHub for the latest release".into(), false)
@@ -445,6 +448,11 @@ fn notice_row(config: &Config, row: &Row) -> (String, String, String, bool) {
         Row::Sound => ("sound", switch(config.sound), "also while you look at cornercase, on the window's computer"),
         Row::SoundWaiting => ("sound when it needs you", file(&config.sound_waiting), SOUND_FILE_NOTE),
         Row::SoundDone => ("sound when it finishes", file(&config.sound_done), SOUND_FILE_NOTE),
+        Row::PressureNotice => (
+            "pressure notice",
+            switch(config.pressure_notice),
+            "when memory or CPU is critical; names the heaviest pane if any",
+        ),
         _ => ("sound for subagents", switch(config.sound_subagents), "agents started by another agent or by a flow"),
     };
     (label.into(), value, note.into(), false)

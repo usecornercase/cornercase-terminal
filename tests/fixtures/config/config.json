@@ -85,6 +85,7 @@
   "sound_waiting": "~/sounds/ping.wav",
   "sound_done": "/usr/share/sounds/done.oga",
   "sound_subagents": true,
+  "pressure_notice": false,
   "check_updates": false,
   "star_prompt": false,
   "tour": false,

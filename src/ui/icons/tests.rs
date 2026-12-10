@@ -13,7 +13,7 @@ fn the_symbols_subset_holds_every_glyph() {
         .into_iter()
         .chain([&NERD.said, &NERD.full_screen, &NERD.restore])
         .copied()
-        .chain([ISSUES, FLOW, WORKTREES, RECAP, HELP, MORE, DOT, MANY])
+        .chain([ISSUES, FLOW, WORKTREES, RECAP, HELP, MACHINE, MORE, PRESSURE, DOT, MANY])
         .chain(COUNTS);
     let kinds = NAMES.iter().chain(EXTENSIONS).map(|(_, icon)| icon.glyph);
     let kinds = kinds.chain(lucide::LUCIDE.iter().map(|(_, glyph)| *glyph));
