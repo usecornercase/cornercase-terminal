@@ -34,7 +34,7 @@ const FOLDER_WIDTH: usize = 40;
 #[derive(Debug)]
 pub(crate) enum HeavyEvent {
     Measured(Vec<(u64, Option<u64>)>),
-    Saved,
+    Saved(bool),
 }
 
 pub(super) struct HeavyState {
@@ -119,7 +119,7 @@ impl App {
     pub(super) fn heavy_answered(&mut self, event: HeavyEvent) {
         match event {
             HeavyEvent::Measured(measured) => self.heavy_measured(measured),
-            HeavyEvent::Saved => self.heavy_saved(),
+            HeavyEvent::Saved(saved) => self.heavy_saved(saved),
         }
     }
 

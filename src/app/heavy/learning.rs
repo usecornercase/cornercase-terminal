@@ -79,10 +79,10 @@ impl App {
             job,
             move || snapshot.write(&path),
             |result, _| {
-                if let Err(error) = result {
+                if let Err(error) = &result {
                     log::warning!("heavy", "cannot save what heavy commands used", error = error);
                 }
-                Some(AppEvent::Heavy(HeavyEvent::Saved))
+                Some(AppEvent::Heavy(HeavyEvent::Saved(result.is_ok())))
             },
         );
     }
@@ -99,10 +99,12 @@ impl App {
         }
     }
 
-    pub(super) fn heavy_saved(&mut self) {
+    pub(super) fn heavy_saved(&mut self, saved: bool) {
         let state = &mut self.machines.heavy;
         state.saving = false;
-        if state.unsaved {
+        if !saved {
+            state.unsaved = true;
+        } else if state.unsaved {
             self.save_heavy_learned();
         }
     }

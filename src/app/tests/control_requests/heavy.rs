@@ -543,6 +543,29 @@ mod learning {
     }
 
     #[test]
+    fn a_save_that_failed_is_written_again_when_the_server_stops() {
+        let (mut app, rx, config) = app();
+        let blocker = config.path().join("blocker");
+        std::fs::write(&blocker, "").expect("a file in the way");
+        let path = blocker.join("heavy.json");
+        app.set_heavy_learned(path.clone());
+        run(&mut app, &json!({}), true);
+        loop {
+            let event = rx.recv_timeout(Duration::from_secs(10)).expect("the save ends");
+            let saved = matches!(event, AppEvent::Heavy(crate::app::heavy::HeavyEvent::Saved(false)));
+            app.handle_event(event, AREA).expect("handle event");
+            if saved {
+                break;
+            }
+        }
+        std::fs::remove_file(&blocker).expect("the way cleared");
+
+        app.flush_heavy_learned();
+
+        assert_ne!(learned::load(&path), learned::Learned::default());
+    }
+
+    #[test]
     fn what_was_learned_is_saved_beside_the_session() {
         let (mut app, rx, config) = app();
         let path = config.path().join("heavy.json");
