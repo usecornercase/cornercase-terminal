@@ -224,7 +224,7 @@ export const page = {
     ] as [string, string][],
     label: "The app's board on a phone: a demo machine's agents under Waiting, Done and Working, each with its workspace and how long it has been there.",
     badge: 'Download on the App Store',
-    soon: ['Coming soon on', 'Google Play'] as [string, string],
+    play: 'Get it on Google Play',
     note: 'Free and open source. No account, no sign-in.',
     site: 'More about the app →',
     pair: 'Pair it with your computer →',
@@ -247,7 +247,7 @@ export const page = {
     authors: 'The cornercase authors',
     or: 'or',
     built: 'Built with Rust, ratatui and libghostty-vt',
-    marks: 'Apple, the Apple logo and App Store are trademarks of Apple Inc., registered in the U.S. and other countries. Google Play is a trademark of Google LLC.',
+    marks: 'Apple, the Apple logo and App Store are trademarks of Apple Inc., registered in the U.S. and other countries. Google Play and the Google Play logo are trademarks of Google LLC.',
   },
 };
 
