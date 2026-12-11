@@ -226,7 +226,7 @@ export const page: Page = {
     ],
     label: 'O quadro do app em um celular: os agentes de uma máquina de demonstração em Waiting, Done e Working, cada um com seu workspace e há quanto tempo está ali.',
     badge: 'Baixar na App Store',
-    soon: ['Em breve no', 'Google Play'],
+    play: 'Disponível no Google Play',
     note: 'Gratuito e de código aberto. Sem conta, sem login.',
     site: 'Mais sobre o app →',
     pair: 'Pareie com o seu computador →',
@@ -249,7 +249,7 @@ export const page: Page = {
     authors: 'Os autores do cornercase',
     or: 'ou',
     built: 'Feito com Rust, ratatui e libghostty-vt',
-    marks: 'Apple, o logotipo da Apple e App Store são marcas comerciais da Apple Inc., registradas nos EUA e em outros países. Google Play é uma marca comercial da Google LLC.',
+    marks: 'Apple, o logotipo da Apple e App Store são marcas comerciais da Apple Inc., registradas nos EUA e em outros países. Google Play e o logotipo do Google Play são marcas comerciais da Google LLC.',
   },
 };
 

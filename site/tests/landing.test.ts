@@ -27,7 +27,7 @@ test('the phone section and the guide lead to the same app', () => {
   for (const text of [phone, guide]) {
     assert.ok(text.includes('https://apps.apple.com/app/id6835431973'), 'no App Store link');
     assert.ok(text.includes('https://usecornercase.github.io/cornercase-mobile/'), "no link to the app's site");
-    assert.ok(!text.includes('play.google.com'), 'a Google Play link before the app is there');
+    assert.ok(text.includes('https://play.google.com/store/apps/details?id=dev.usecornercase.mobile'), 'no Google Play link');
   }
   assert.ok(guide.split('\n').includes('## The phone app'), 'the heading the landing links was renamed');
   assert.ok(phone.includes('guides/phone/#the-phone-app'));
