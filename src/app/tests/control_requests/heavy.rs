@@ -325,3 +325,260 @@ mod over_time {
         assert_eq!(take(&mut app, FIRST, &json!({"inside": 7})), json!({"turn": 1, "state": "running", "lower": true}));
     }
 }
+
+mod learning {
+    use super::*;
+    use crate::heavy::learned;
+    use crate::test_util::{git, git_repo};
+
+    const MEASURED: u64 = GB + GB / 5;
+
+    fn command(words: &[&str]) -> Value {
+        json!({ "command": words })
+    }
+
+    fn run(app: &mut App, extra: &Value, ok: bool) {
+        let turn = take(app, FIRST, extra)["turn"].as_u64().expect("a turn");
+        app.machines.heavy.turns.measured(turn, Some(GB), Instant::now());
+        let ended = asked(app, FIRST, &json!({"action": "end", "entry": {"ok": ok}})).expect("ended");
+        assert_eq!(ended, json!({"ended": turn}));
+    }
+
+    fn runs(app: &mut App, extra: &Value, times: usize) {
+        for _ in 0..times {
+            run(app, extra, true);
+        }
+    }
+
+    fn waiting_info(app: &mut App, extra: &Value) -> Value {
+        take(app, SECOND, &json!({"command": ["./other"]}));
+        take(app, THIRD, extra);
+        let list = asked(app, 50, &json!({"action": "list"})).expect("a list");
+        list["turns"][1].clone()
+    }
+
+    #[test]
+    fn after_a_few_runs_a_command_counts_what_it_measured() {
+        let (mut app, _rx, _config) = app();
+        runs(&mut app, &json!({}), learned::RUNS_ENOUGH);
+
+        let info = waiting_info(&mut app, &json!({}));
+
+        assert_eq!((info["source"].clone(), info["needs"].clone()), (json!("measured"), json!(MEASURED)), "{info}");
+        assert_eq!(info["takes"], 1, "a run shorter than a second reads as one: {info}");
+        let rows = app.heavy_rows(Instant::now());
+        assert!(rows[1].text.ends_with("· outside cornercase · needs 1.2 GB (measured), about 1s"), "{}", rows[1].text);
+        assert!(rows[1].learned);
+    }
+
+    #[test]
+    fn runs_that_failed_or_were_cut_leave_the_default() {
+        let (mut app, _rx, _config) = app();
+        for _ in 0..learned::RUNS_ENOUGH {
+            run(&mut app, &json!({}), false);
+            let turn = take(&mut app, FIRST, &json!({}))["turn"].as_u64().expect("a turn");
+            app.machines.heavy.turns.measured(turn, Some(GB), Instant::now());
+            app.forget(FIRST);
+        }
+
+        let info = waiting_info(&mut app, &json!({}));
+
+        assert_eq!(info["source"], "default", "{info}");
+        assert!(!app.heavy_rows(Instant::now())[1].learned);
+    }
+
+    #[test]
+    fn another_worktree_of_the_project_uses_what_was_learned() {
+        let repo = git_repo(&[]);
+        let tmp = TempDir::new();
+        let worktree = tmp.path().join("wt");
+        git(repo.path(), &["worktree", "add", "--quiet", "-b", "wt", &worktree.display().to_string()]);
+        let other = git_repo(&[]);
+        let (mut app, _rx, _config) = app();
+        runs(&mut app, &json!({"folder": repo.path()}), learned::RUNS_ENOUGH);
+
+        assert_eq!(waiting_info(&mut app, &json!({"folder": worktree}))["source"], "measured");
+        app.forget(THIRD);
+        take(&mut app, THIRD, &json!({"folder": other.path()}));
+        let list = asked(&mut app, 50, &json!({"action": "list"})).expect("a list");
+        assert_eq!(list["turns"][1]["source"], "default", "{list}");
+    }
+
+    #[rstest]
+    #[case::one_word_more(command(&["sh", "-c", "sleep 5", "again"]), "similar")]
+    #[case::memory_given(json!({"memory": GB}), "given")]
+    fn the_figures_say_where_they_come_from(#[case] extra: Value, #[case] source: &str) {
+        let (mut app, _rx, _config) = app();
+        runs(&mut app, &json!({}), learned::RUNS_ENOUGH);
+
+        assert_eq!(waiting_info(&mut app, &extra)["source"], source);
+    }
+
+    #[test]
+    fn an_end_lets_the_next_start_once_and_a_later_close_changes_nothing() {
+        let (mut app, _rx, _config) = app();
+        first_then_second(&mut app);
+        app.take_events();
+
+        asked(&mut app, FIRST, &json!({"action": "end", "entry": {"ok": true}})).expect("ended");
+        app.forget(FIRST);
+
+        assert_eq!(pushed_to(&mut app, SECOND), [json!({"turn": 2, "state": "running", "lower": true})]);
+        let refused = asked(&mut app, FIRST, &json!({"action": "end", "entry": {"ok": true}})).expect_err("no turn");
+        assert_eq!(refused.code, "not-found");
+    }
+
+    #[test]
+    fn forget_drops_one_command_or_all() {
+        let (mut app, _rx, _config) = app();
+        runs(&mut app, &json!({}), learned::RUNS_ENOUGH);
+        runs(&mut app, &command(&["./other"]), learned::RUNS_ENOUGH);
+
+        let one = json!({"action": "forget", "entry": {"command": ["./other"]}});
+        assert_eq!(asked(&mut app, THIRD, &one).expect("forgot"), json!({"forgotten": 1}));
+        assert_eq!(asked(&mut app, THIRD, &one).expect("forgot"), json!({"forgotten": 0}));
+        let all = json!({"action": "forget", "entry": {}});
+        assert_eq!(asked(&mut app, THIRD, &all).expect("forgot"), json!({"forgotten": 1}));
+    }
+
+    #[test]
+    fn forget_in_processes_says_how_it_went() {
+        let (mut app, _rx, _config) = app();
+        runs(&mut app, &json!({}), learned::RUNS_ENOUGH);
+        let turn = waiting_info(&mut app, &json!({}))["turn"].as_u64().expect("a turn");
+        let toasted = |app: &App| app.messages.toast.as_ref().map(|toast| (toast.message.clone(), toast.icon));
+
+        app.forget_turn_from_processes(turn);
+        let forgot = "forgot what was measured for sh -c sleep 5".to_string();
+        assert_eq!(toasted(&app), Some((forgot, ui::ToastIcon::Check)));
+        let listed = asked(&mut app, 50, &json!({"action": "list"})).expect("a list");
+        assert_eq!(
+            (listed["turns"][1]["source"].clone(), listed["turns"][1]["needs"].clone()),
+            (json!("default"), json!(3 * GB))
+        );
+        let row = app.heavy_rows(Instant::now()).remove(1);
+        assert!(row.text.ends_with("needs 3 GB (default)") && !row.learned, "{row:?}");
+
+        app.forget_turn_from_processes(turn);
+        assert_eq!(toasted(&app), Some(("nothing was measured for sh -c sleep 5".to_string(), ui::ToastIcon::Bug)));
+    }
+
+    #[test]
+    fn forgetting_a_similar_command_says_so_and_leaves_the_default() {
+        let (mut app, _rx, _config) = app();
+        runs(&mut app, &command(&["make", "test"]), learned::RUNS_ENOUGH);
+        let turn = waiting_info(&mut app, &command(&["make", "test", "unit"]))["turn"].as_u64().expect("a turn");
+
+        app.forget_turn_from_processes(turn);
+
+        let toast = app.messages.toast.as_ref().expect("a toast");
+        assert!(
+            toast.message.starts_with("forgot what was measured for a command similar to make"),
+            "{}",
+            toast.message
+        );
+        let listed = asked(&mut app, 50, &json!({"action": "list"})).expect("a list");
+        assert_eq!(listed["turns"][1]["source"], "default", "{listed}");
+    }
+
+    #[test]
+    fn a_running_turn_keeps_its_figures_but_offers_no_forget_once_forgotten() {
+        let (mut app, _rx, _config) = app();
+        runs(&mut app, &json!({}), learned::RUNS_ENOUGH);
+        take(&mut app, FIRST, &json!({}));
+        assert!(app.heavy_rows(Instant::now())[0].learned);
+
+        asked(&mut app, THIRD, &json!({"action": "forget", "entry": {}})).expect("forgot");
+
+        let row = app.heavy_rows(Instant::now()).remove(0);
+        assert!(row.text.contains("(measured)") && !row.learned, "{row:?}");
+    }
+
+    #[test]
+    fn a_running_turn_forgets_only_the_command_its_figures_came_from() {
+        let (mut app, _rx, _config) = app();
+        let (short, long) = (command(&["make", "test"]), command(&["make", "test", "unit"]));
+        runs(&mut app, &short, learned::RUNS_ENOUGH);
+        runs(&mut app, &long, learned::RUNS_ENOUGH);
+        let turn = take(&mut app, FIRST, &long)["turn"].as_u64().expect("a turn");
+        let forget = json!({"action": "forget", "entry": {"command": ["make", "test", "unit"]}});
+        assert_eq!(asked(&mut app, THIRD, &forget).expect("forgot"), json!({"forgotten": 1}));
+
+        assert!(!app.heavy_rows(Instant::now())[0].learned);
+        app.forget_turn_from_processes(turn);
+
+        app.forget(FIRST);
+        assert_eq!(waiting_info(&mut app, &short)["source"], "measured");
+    }
+
+    #[test]
+    fn a_run_that_used_more_raises_what_the_next_one_waiting_needs() {
+        let (mut app, _rx, _config) = app();
+        runs(&mut app, &json!({}), learned::RUNS_ENOUGH);
+        let first = take(&mut app, FIRST, &json!({}))["turn"].as_u64().expect("a turn");
+        take(&mut app, SECOND, &command(&["./other"]));
+        let next = take(&mut app, THIRD, &json!({}))["turn"].as_u64().expect("a waiting turn");
+        app.machines.heavy.turns.measured(first, Some(8 * GB), Instant::now());
+
+        asked(&mut app, FIRST, &json!({"action": "end", "entry": {"ok": true}})).expect("ended");
+
+        let listed = asked(&mut app, 50, &json!({"action": "list"})).expect("a list");
+        let turns = listed["turns"].as_array().expect("turns");
+        let found = turns.iter().find(|turn| turn["turn"] == next).expect("the next one");
+        assert_eq!(found["needs"], json!(8 * GB + 8 * GB / 5), "{found}");
+    }
+
+    #[test]
+    fn a_change_made_while_a_save_runs_is_written_when_the_server_stops() {
+        let (mut app, _rx, config) = app();
+        let path = config.path().join("heavy.json");
+        app.set_heavy_learned(path.clone());
+        run(&mut app, &json!({}), true);
+        wait_until("the first save is written", || path.exists());
+
+        asked(&mut app, THIRD, &json!({"action": "forget", "entry": {}})).expect("forgot");
+        app.flush_heavy_learned();
+
+        assert_eq!(learned::load(&path), learned::Learned::default());
+    }
+
+    #[test]
+    fn a_save_that_failed_is_written_again_when_the_server_stops() {
+        let (mut app, rx, config) = app();
+        let blocker = config.path().join("blocker");
+        std::fs::write(&blocker, "").expect("a file in the way");
+        let path = blocker.join("heavy.json");
+        app.set_heavy_learned(path.clone());
+        run(&mut app, &json!({}), true);
+        loop {
+            let event = rx.recv_timeout(Duration::from_secs(10)).expect("the save ends");
+            let saved = matches!(event, AppEvent::Heavy(crate::app::heavy::HeavyEvent::Saved(false)));
+            app.handle_event(event, AREA).expect("handle event");
+            if saved {
+                break;
+            }
+        }
+        std::fs::remove_file(&blocker).expect("the way cleared");
+
+        app.flush_heavy_learned();
+
+        assert_ne!(learned::load(&path), learned::Learned::default());
+    }
+
+    #[test]
+    fn what_was_learned_is_saved_beside_the_session() {
+        let (mut app, rx, config) = app();
+        let path = config.path().join("heavy.json");
+        app.set_heavy_learned(path.clone());
+
+        runs(&mut app, &json!({}), learned::RUNS_ENOUGH);
+
+        let key = app.heavy_key(&["sh".into(), "-c".into(), "sleep 5".into()], None, None);
+        let saved = |app: &mut App| {
+            drain(app, &rx);
+            learned::load(&path).figures(&key, None, 3 * GB)
+        };
+        wait_until("the last run is saved", || saved(&mut app).source == learned::Source::Measured);
+        assert_eq!(saved(&mut app).needs, MEASURED);
+    }
+}

@@ -137,6 +137,7 @@ pub(crate) enum Action {
     ClosePane(u64),
     Stop(Group),
     StartTurn(u64),
+    ForgetTurn(u64),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -148,6 +149,7 @@ pub(crate) enum Hit {
     Close(usize),
     StopRow(usize),
     StartNow(usize),
+    Forget(usize),
     Stop,
     Done,
     Back,
@@ -414,6 +416,7 @@ impl Dialog {
             Hit::Close(at) => self.pane_action(line(at), Action::ClosePane),
             Hit::StopRow(at) => self.confirm(line(at)),
             Hit::StartNow(at) => self.start_turn(line(at)),
+            Hit::Forget(at) => self.forget_turn(line(at)),
             Hit::Done => Action::Close,
             Hit::Filter | Hit::Stop | Hit::Back => Action::None,
         }

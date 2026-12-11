@@ -1,10 +1,13 @@
 use std::time::{Duration, Instant};
 
+use self::learned::{Figures, Key, Source};
 use crate::host::memory::shown;
 use crate::pressure::{Level, Resource};
 use crate::text::ordinal;
 
+pub(crate) mod learned;
 pub(crate) mod measure;
+mod pass;
 
 pub(crate) const DEFAULT_MEMORY: &str = "3GB";
 pub(crate) const SETTLE_LIMIT: Duration = Duration::from_secs(60);
@@ -13,6 +16,8 @@ pub(crate) const SETTLE_PERCENT: u64 = 5;
 pub(crate) const SETTLE_FLOOR: u64 = 64 * 1024 * 1024;
 pub(crate) const SAMPLE: Duration = Duration::from_secs(2);
 pub(crate) const SAMPLE_SETTLED: Duration = Duration::from_secs(10);
+pub(crate) const SAMPLE_QUICK: Duration = Duration::from_millis(500);
+pub(crate) const QUICK_FOR: Duration = Duration::from_secs(4);
 pub(crate) const REMIND: Duration = Duration::from_secs(30);
 pub(crate) const NICE: i32 = 10;
 pub(crate) const ENV: &str = "CORNERCASE_HEAVY";
@@ -27,6 +32,11 @@ pub(crate) struct Asked {
     pub(crate) needs: u64,
     pub(crate) pane: Option<u64>,
     pub(crate) folder: Option<String>,
+    pub(crate) source: Source,
+    pub(crate) takes: Option<Duration>,
+    pub(crate) own: bool,
+    pub(crate) key: Key,
+    pub(crate) origin: Option<Key>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -101,6 +111,7 @@ pub(crate) struct Turn {
     asked: Asked,
     arrived: Instant,
     run: Option<Run>,
+    held: pass::Held,
 }
 
 impl Turn {
@@ -127,6 +138,10 @@ impl Turn {
     pub(crate) fn running(&self) -> bool {
         self.run.is_some()
     }
+
+    pub(crate) fn ran(&self, now: Instant) -> Option<(u64, Duration)> {
+        self.run.map(|run| (run.peak, now.saturating_duration_since(run.at)))
+    }
 }
 
 #[derive(Debug, Default)]
@@ -139,7 +154,7 @@ pub(crate) struct Turns {
 impl Turns {
     pub(crate) fn ask(&mut self, asked: Asked, now: Instant) -> u64 {
         self.next += 1;
-        self.line.push(Turn { id: self.next, asked, arrived: now, run: None });
+        self.line.push(Turn { id: self.next, asked, arrived: now, run: None, held: pass::Held::default() });
         self.next
     }
 
@@ -159,6 +174,13 @@ impl Turns {
         Ok(())
     }
 
+    pub(crate) fn refigured(&mut self, turn: u64, figures: Figures, origin: Option<Key>) {
+        let Some(found) = self.line.iter_mut().find(|found| found.id == turn && !found.running()) else { return };
+        let asked = &mut found.asked;
+        (asked.needs, asked.source, asked.takes, asked.own, asked.origin) =
+            (figures.needs, figures.source, figures.takes, figures.own, origin);
+    }
+
     pub(crate) fn measured(&mut self, turn: u64, used: Option<u64>, now: Instant) {
         if let Some(run) = self.line.iter_mut().find(|found| found.id == turn).and_then(|found| found.run.as_mut()) {
             run.measured(used, now);
@@ -167,14 +189,22 @@ impl Turns {
 
     pub(crate) fn decide(&mut self, reading: &Reading, now: Instant) -> Vec<u64> {
         let mut started = Vec::new();
-        loop {
-            let Some(head) = self.waiting().next().map(Turn::id) else { break };
-            if self.blocker(reading, now).is_some() || self.start_now(head, now).is_err() {
+        while let Some(next) = self.next_start(reading, now) {
+            if self.start_now(next, now).is_err() {
                 break;
             }
-            started.push(head);
+            started.push(next);
         }
         started
+    }
+
+    fn next_start(&mut self, reading: &Reading, now: Instant) -> Option<u64> {
+        let head = self.waiting().next()?.id;
+        let Some(why) = self.blocker(reading, now) else { return Some(head) };
+        self.count_late(why, now);
+        let passer = self.passer(why, reading, now)?;
+        self.passed(passer);
+        Some(passer)
     }
 
     pub(crate) fn why(&self, turn: u64, reading: &Reading, now: Instant) -> Option<(usize, Why)> {
@@ -185,6 +215,9 @@ impl Turns {
 
     pub(crate) fn sample_every(&self, now: Instant) -> Option<Duration> {
         let newest = self.newest()?;
+        if now.saturating_duration_since(newest.at) < QUICK_FOR {
+            return Some(SAMPLE_QUICK);
+        }
         let busy = self.waiting().next().is_some() || !newest.settled(now);
         Some(if busy { SAMPLE } else { SAMPLE_SETTLED })
     }
@@ -215,16 +248,23 @@ impl Turns {
         self.line.iter().filter_map(|turn| turn.run).max_by_key(|run| run.order)
     }
 
+    fn newest_unmeasured(&self) -> Option<Run> {
+        let unmeasured =
+            self.line.iter().filter(|turn| turn.asked.source != Source::Measured && !turn.held.went_ahead());
+        unmeasured.filter_map(|turn| turn.run).max_by_key(|run| run.order)
+    }
+
     fn blocker(&self, reading: &Reading, now: Instant) -> Option<Why> {
-        let newest = self.newest()?;
-        if let Some(why) = pressed(reading) {
+        self.newest()?;
+        let head = self.waiting().next()?;
+        if let Some(why) = pressed(reading, pass::short(&head.asked)) {
             return Some(why);
         }
         let available = reading.available?;
-        if !newest.settled(now) {
+        if let Some(newest) = self.newest_unmeasured().filter(|newest| !newest.settled(now)) {
             return Some(Why::Settling { since: now.saturating_duration_since(newest.at) });
         }
-        let needs = self.waiting().next()?.asked.needs;
+        let needs = head.asked.needs;
         let free = self.free(available);
         (needs > free).then_some(Why::Room { needs, free })
     }
@@ -235,10 +275,11 @@ impl Turns {
     }
 }
 
-fn pressed(reading: &Reading) -> Option<Why> {
+fn pressed(reading: &Reading, short: bool) -> Option<Why> {
+    let lets_short = |resource: Resource, level: Level| short && resource == Resource::Cpu && level == Level::High;
     [(Resource::Memory, reading.memory), (Resource::Cpu, reading.cpu)]
         .into_iter()
-        .find(|(_, level)| level.raised())
+        .find(|(resource, level)| level.raised() && !lets_short(*resource, *level))
         .map(|(resource, level)| Why::Pressure(resource, level))
 }
 
@@ -255,9 +296,20 @@ impl Why {
         }
     }
 
+    pub(crate) fn brief(self, position: usize) -> String {
+        match self {
+            Self::Room { free, .. } => format!("{} in line, {} free", ordinal(position), shown(free)),
+            _ => self.text(position),
+        }
+    }
+
     pub(crate) fn about_room(self) -> bool {
         matches!(self, Self::Room { .. })
     }
+}
+
+pub(crate) fn about(takes: Duration) -> Duration {
+    Duration::from_secs(u64::try_from(takes.as_millis().div_ceil(1000)).unwrap_or(u64::MAX).max(1))
 }
 
 pub(crate) fn lasted(took: Duration) -> String {

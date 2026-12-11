@@ -4,14 +4,22 @@ use rstest::rstest;
 
 use super::*;
 
-const GB: u64 = 1 << 30;
+pub(super) const GB: u64 = 1 << 30;
 const MIB: u64 = 1 << 20;
 
 fn asked(client: u64, needs: u64) -> Asked {
     Asked { client, pid: 100 + i32::try_from(client).expect("small client"), needs, ..Asked::default() }
 }
 
-fn room(available: u64) -> Reading {
+pub(super) fn unknown(needs: u64) -> Asked {
+    Asked { needs, ..Asked::default() }
+}
+
+pub(super) fn known(needs: u64, takes: u64) -> Asked {
+    Asked { needs, source: Source::Measured, takes: Some(Duration::from_secs(takes)), own: true, ..Asked::default() }
+}
+
+pub(super) fn room(available: u64) -> Reading {
     Reading { available: Some(available), memory: Level::Normal, cpu: Level::Normal }
 }
 
@@ -19,41 +27,55 @@ fn secs(at: Instant, seconds: u64) -> Instant {
     at + Duration::from_secs(seconds)
 }
 
-struct Line {
-    turns: Turns,
+pub(super) struct Line {
+    pub(super) turns: Turns,
     t0: Instant,
 }
 
 impl Line {
     fn new(needs: &[u64]) -> Self {
-        let t0 = Instant::now();
-        let mut turns = Turns::default();
-        for (client, needs) in (1..).zip(needs) {
-            turns.ask(asked(client, *needs), t0);
-        }
-        Self { turns, t0 }
+        Self::of(needs.iter().map(|needs| unknown(*needs)).collect())
     }
 
-    fn at(&self, seconds: u64) -> Instant {
+    pub(super) fn of(asked: Vec<Asked>) -> Self {
+        let mut line = Self { turns: Turns::default(), t0: Instant::now() };
+        for asked in asked {
+            line.arrive(asked, 0);
+        }
+        line
+    }
+
+    pub(super) fn arrive(&mut self, asked: Asked, seconds: u64) -> u64 {
+        let client = self.turns.next + 1;
+        let pid = 100 + i32::try_from(client).expect("small client");
+        self.turns.ask(Asked { client, pid, ..asked }, self.at(seconds))
+    }
+
+    pub(super) fn end(&mut self, turn: u64) {
+        let client = self.turns.get(turn).expect("a turn").asked.client;
+        self.turns.leave(client);
+    }
+
+    pub(super) fn at(&self, seconds: u64) -> Instant {
         secs(self.t0, seconds)
     }
 
-    fn decide(&mut self, reading: Reading, seconds: u64) -> Vec<u64> {
+    pub(super) fn decide(&mut self, reading: Reading, seconds: u64) -> Vec<u64> {
         let now = self.at(seconds);
         self.turns.decide(&reading, now)
     }
 
-    fn measure(&mut self, turn: u64, used: Option<u64>, seconds: u64) {
+    pub(super) fn measure(&mut self, turn: u64, used: Option<u64>, seconds: u64) {
         let now = self.at(seconds);
         self.turns.measured(turn, used, now);
     }
 
-    fn settle(&mut self, turn: u64, used: u64) {
+    pub(super) fn settle(&mut self, turn: u64, used: u64) {
         self.measure(turn, Some(used), 2);
         self.measure(turn, Some(used), 12);
     }
 
-    fn why(&self, turn: u64, reading: Reading, seconds: u64) -> Option<(usize, Why)> {
+    pub(super) fn why(&self, turn: u64, reading: Reading, seconds: u64) -> Option<(usize, Why)> {
         self.turns.why(turn, &reading, self.at(seconds))
     }
 }
@@ -228,6 +250,23 @@ mod settling {
     }
 
     #[test]
+    fn a_measured_command_does_not_hold_the_next() {
+        let mut line = Line::of(vec![known(GB, 30), unknown(GB)]);
+        assert_eq!(line.decide(room(64 * GB), 0), vec![1, 2]);
+    }
+
+    #[test]
+    fn a_command_not_measured_still_holds_the_line_after_a_measured_one_starts() {
+        let mut line = Line::of(vec![unknown(GB), known(GB, 30), unknown(GB)]);
+        assert_eq!(line.decide(room(64 * GB), 0), vec![1]);
+        line.turns.start_now(2, line.at(1)).expect("starts");
+        assert_eq!(line.decide(room(64 * GB), 1), Vec::<u64>::new());
+        assert_eq!(line.why(3, room(64 * GB), 1), Some((1, Why::Settling { since: Duration::from_secs(1) })));
+        line.settle(1, GB);
+        assert_eq!(line.decide(room(64 * GB), 12), vec![3]);
+    }
+
+    #[test]
     fn a_rise_of_more_than_the_share_counts() {
         let mut line = Line::new(&[GB, GB]);
         line.decide(room(64 * GB), 0);
@@ -290,10 +329,19 @@ mod sampling {
     }
 
     #[test]
+    fn it_samples_quickly_in_the_first_seconds_of_a_start() {
+        let mut line = Line::new(&[GB]);
+        line.decide(room(64 * GB), 0);
+        assert_eq!(line.turns.sample_every(line.at(0)), Some(SAMPLE_QUICK));
+        assert_eq!(line.turns.sample_every(line.at(3)), Some(SAMPLE_QUICK));
+        assert_eq!(line.turns.sample_every(line.at(4)), Some(SAMPLE));
+    }
+
+    #[test]
     fn it_samples_often_while_the_newest_settles_or_someone_waits() {
         let mut line = Line::new(&[GB]);
         line.decide(room(64 * GB), 0);
-        assert_eq!(line.turns.sample_every(line.at(1)), Some(SAMPLE));
+        assert_eq!(line.turns.sample_every(line.at(5)), Some(SAMPLE));
         line.settle(1, GB);
         assert_eq!(line.turns.sample_every(line.at(12)), Some(SAMPLE_SETTLED));
         line.turns.ask(asked(7, GB), line.at(12));
@@ -316,6 +364,27 @@ mod texts {
     #[case::behind(Why::Behind, 3, "3rd in line")]
     fn a_wait_says_why(#[case] why: Why, #[case] position: usize, #[case] expected: &str) {
         assert_eq!(why.text(position), expected);
+    }
+
+    #[rstest]
+    #[case::room(Why::Room { needs: 3 * GB, free: 1_288_490_189 }, 2, "2nd in line, 1.2 GB free")]
+    #[case::memory(Why::Pressure(Resource::Memory, Level::High), 1, "1st in line, memory is high on this computer")]
+    #[case::settling(
+        Why::Settling { since: Duration::from_secs(8) },
+        1,
+        "1st in line, the last command started 8s ago and its memory is still growing"
+    )]
+    #[case::behind(Why::Behind, 3, "3rd in line")]
+    fn a_brief_wait_leaves_the_need_to_the_row(#[case] why: Why, #[case] position: usize, #[case] expected: &str) {
+        assert_eq!(why.brief(position), expected);
+    }
+
+    #[rstest]
+    #[case::under_a_second(Duration::from_millis(600), 1)]
+    #[case::a_part_of_a_second_more(Duration::from_millis(40_100), 41)]
+    #[case::whole_seconds(Duration::from_secs(40), 40)]
+    fn about_rounds_a_duration_up_to_a_second_at_least(#[case] takes: Duration, #[case] seconds: u64) {
+        assert_eq!(about(takes), Duration::from_secs(seconds));
     }
 
     #[rstest]

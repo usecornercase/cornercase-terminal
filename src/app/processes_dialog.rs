@@ -172,6 +172,7 @@ impl App {
             Action::ClosePane(pane) => self.close_from_processes(pane),
             Action::Stop(group) => self.stop_processes(group),
             Action::StartTurn(turn) => self.start_turn_from_processes(turn),
+            Action::ForgetTurn(turn) => self.forget_turn_from_processes(turn),
         }
     }
 
@@ -342,7 +343,7 @@ fn turn_line(turn: &TurnRow) -> ui::ProcessLine {
         memory: turn.memory,
         pane: false,
         stop: false,
-        turn: Some(ui::TurnMark { waiting: turn.waiting }),
+        turn: Some(ui::TurnMark { waiting: turn.waiting, learned: turn.learned }),
     }
 }
 
@@ -413,6 +414,7 @@ fn hit_of(hit: ui::ProcessesHit) -> Hit {
         ui::ProcessesHit::Close(row) => Hit::Close(row),
         ui::ProcessesHit::StopRow(row) => Hit::StopRow(row),
         ui::ProcessesHit::StartNow(row) => Hit::StartNow(row),
+        ui::ProcessesHit::Forget(row) => Hit::Forget(row),
         ui::ProcessesHit::Stop => Hit::Stop,
         ui::ProcessesHit::Done => Hit::Done,
         ui::ProcessesHit::Back => Hit::Back,

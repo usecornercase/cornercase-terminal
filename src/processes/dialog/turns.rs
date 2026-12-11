@@ -9,6 +9,7 @@ pub(crate) struct TurnRow {
     pub(crate) command: String,
     pub(crate) memory: u64,
     pub(crate) waiting: bool,
+    pub(crate) learned: bool,
 }
 
 impl TurnRow {
@@ -39,11 +40,17 @@ impl Dialog {
     }
 
     pub(super) fn start_turn(&self, line: Option<Line>) -> Action {
+        self.turn_at(line).filter(|turn| turn.waiting).map_or(Action::None, |turn| Action::StartTurn(turn.id))
+    }
+
+    pub(super) fn forget_turn(&self, line: Option<Line>) -> Action {
+        self.turn_at(line).filter(|turn| turn.learned).map_or(Action::None, |turn| Action::ForgetTurn(turn.id))
+    }
+
+    fn turn_at(&self, line: Option<Line>) -> Option<&TurnRow> {
         match line {
-            Some(Line::Turn(at)) => {
-                self.turns.get(at).filter(|turn| turn.waiting).map_or(Action::None, |turn| Action::StartTurn(turn.id))
-            }
-            _ => Action::None,
+            Some(Line::Turn(at)) => self.turns.get(at),
+            _ => None,
         }
     }
 }

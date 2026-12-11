@@ -222,7 +222,7 @@ Shows the [guided tour](../../first-steps/#the-guided-tour-and-help) in the wind
 
 ### `cornercase heavy`
 
-`cornercase heavy -- COMMAND` runs a test, a build or anything heavy once this computer has room for it, one start at a time, so several agents running theirs do not overload it. The command keeps its own output, input, signals and exit status; with no server it runs at once. `cornercase heavy` alone lists what runs and waits, and `heavy start TURN` starts a waiting one now. See [Heavy commands take turns](../../guides/heavy/) and [the command for scripts](../../guides/scripts-and-agents/#heavy-commands).
+`cornercase heavy -- COMMAND` runs a test, a build or anything heavy once this computer has room for it, one start at a time, so several agents running theirs do not overload it. The command keeps its own output, input, signals and exit status; with no server it runs at once. `cornercase heavy` alone lists what runs and waits, with where each need comes from (`measured`, `similar command`, `default` or `given`) and about how long it takes, `heavy start TURN` starts a waiting one now, and `heavy forget [-- COMMAND]` forgets what was measured for that command run from this folder of its project, or for every command, and prints `forgot what was measured for 3 commands` or `nothing was measured`. See [Heavy commands take turns](../../guides/heavy/) and [the command for scripts](../../guides/scripts-and-agents/#heavy-commands).
 
 ### `cornercase contract`
 

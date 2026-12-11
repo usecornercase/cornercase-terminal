@@ -26,6 +26,10 @@ impl HeavyArgs {
     pub(crate) fn runs(&self) -> bool {
         self.action.is_none() && !self.command.is_empty()
     }
+
+    pub(crate) fn here(&self) -> bool {
+        self.runs() || matches!(&self.action, Some(HeavyAction::Forget { command, .. }) if !command.is_empty())
+    }
 }
 
 #[derive(Debug, Subcommand)]
@@ -36,5 +40,16 @@ pub(crate) enum HeavyAction {
         turn: u64,
         #[command(flatten)]
         print: Print,
+    },
+    #[command(about = "Forget what was measured, for one command or for all")]
+    Forget {
+        #[command(flatten)]
+        print: Print,
+        #[arg(
+            last = true,
+            value_name = "COMMAND",
+            help = "The command whose figures to forget, after --; all without"
+        )]
+        command: Vec<OsString>,
     },
 }

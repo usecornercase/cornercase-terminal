@@ -229,3 +229,39 @@ mod waiting {
         assert!(rest.is_empty(), "{rest}");
     }
 }
+
+#[cfg(unix)]
+mod learning {
+    use super::*;
+
+    const LEARNED: &str = "sleep 2";
+
+    #[test]
+    fn a_command_run_a_few_times_counts_what_it_measured_and_can_be_forgotten() {
+        let session = Session::new();
+        session.says(&["start-server"]);
+        for _ in 0..3 {
+            assert!(heavy(&session, &script(LEARNED)).status.success());
+        }
+        let done = session.folder("flags").join("done");
+        let first = spawned(&session, &format!("while [ ! -e '{}' ]; do sleep 0.1; done", done.display()));
+        wait_until("the first runs", || turns(&session).first().is_some_and(|t| t["state"] == "running"));
+
+        let second = spawned(&session, LEARNED);
+        wait_until("the second waits", || turns(&session).get(1).is_some_and(|t| t["state"] == "waiting"));
+        let waiting = turns(&session)[1].clone();
+        assert_eq!(waiting["source"], "measured", "{waiting}");
+        assert!(waiting["takes"].is_u64(), "{waiting}");
+        assert!(session.says(&["heavy"]).contains("(measured)"));
+
+        assert_eq!(session.says(&["heavy", "forget"]).trim(), "forgot what was measured for 1 command");
+        session.wait_for_file("server.heavy.json", "what was measured is saved", |saved| saved.contains("commands"));
+        let saved = std::fs::read_to_string(session.dir.join("server.heavy.json")).expect("server.heavy.json");
+        assert!(!saved.contains("sleep"), "{saved}");
+
+        std::fs::write(&done, "").expect("the first may end");
+        let mut first = first;
+        assert!(first.wait().expect("the first ends").success());
+        assert!(second.wait_with_output().expect("the second ends").status.success());
+    }
+}

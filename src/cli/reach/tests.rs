@@ -49,6 +49,7 @@ mod reaching {
     #[case::the_window(&["--remote", "devbox"])]
     #[case::the_heavy_commands(&["--remote", "devbox", "heavy"])]
     #[case::starting_a_heavy_command(&["--remote", "devbox", "heavy", "start", "3"])]
+    #[case::forgetting_every_heavy_command(&["--remote", "devbox", "heavy", "forget"])]
     fn goes_there(#[case] args: &[&str]) {
         let chosen = chosen(&parsed(args), &nothing).expect("allowed");
 
@@ -131,6 +132,7 @@ mod reaching {
     #[case::server(&["server"])]
     #[case::skill(&["skill"])]
     #[case::a_heavy_command(&["heavy", "--", "sh", "-c", "x"])]
+    #[case::forgetting_a_heavy_command(&["heavy", "forget", "--", "sh", "-c", "x"])]
     fn ignore_the_variable(#[case] args: &[&str]) {
         assert_eq!(chosen(&parsed(args), &set("devbox")).expect("allowed"), None);
     }

@@ -12,6 +12,7 @@ fn row(id: u64, place: &str, waiting: bool) -> TurnRow {
         command: "sh -c sleep 5".into(),
         memory: 1 << 30,
         waiting,
+        learned: false,
     }
 }
 
@@ -51,4 +52,15 @@ fn start_now_and_enter_start_only_a_waiting_turn() {
     assert_eq!(enter(&mut dialog), Action::None);
     dialog.key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE), 10);
     assert_eq!(enter(&mut dialog), Action::StartTurn(2));
+}
+
+#[test]
+fn forget_acts_only_on_a_turn_whose_figures_were_learned() {
+    let mut dialog = Dialog::new(1, Sort::Cpu);
+    dialog.listed(Ok((Vec::new(), None)), false);
+    let learned = TurnRow { learned: true, ..row(1, "shop › main › zsh", false) };
+    dialog.turns_listed(vec![learned, row(2, "/srv/api", true)]);
+
+    assert_eq!(dialog.click(Hit::Forget(0)), Action::ForgetTurn(1));
+    assert_eq!(dialog.click(Hit::Forget(1)), Action::None);
 }

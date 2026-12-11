@@ -45,6 +45,41 @@ mod listing {
     }
 }
 
+mod learned {
+    use super::*;
+
+    fn with(info: Value, extra: &Value) -> TurnInfo {
+        let mut info = info;
+        info.as_object_mut().expect("info").extend(extra.as_object().expect("extra").clone());
+        serde_json::from_value(info).expect("info")
+    }
+
+    #[test]
+    fn a_waiting_turn_says_where_its_figure_comes_from_and_how_long_it_takes() {
+        let info = with(waiting(), &json!({"source": "similar", "takes": 40}));
+
+        assert_eq!(
+            turn_text(&info),
+            "5  waiting  3 GB (similar command)  outside cornercase  build  about 40s  1st in line, needs 3 GB, 1.2 GB free"
+        );
+    }
+
+    #[test]
+    fn a_running_turn_shows_what_it_uses_without_a_source() {
+        let info = with(running(), &json!({"source": "measured", "takes": 65}));
+
+        assert_eq!(turn_text(&info), "4  running  1 GB  shop › fix-login › zsh  sh -c sleep 5  about 1m 5s");
+    }
+
+    #[rstest]
+    #[case::none(0, "nothing was measured")]
+    #[case::one(1, "forgot what was measured for 1 command")]
+    #[case::three(3, "forgot what was measured for 3 commands")]
+    fn forgetting_says_how_many(#[case] forgotten: usize, #[case] expected: &str) {
+        assert_eq!(forgot_text(forgotten), expected);
+    }
+}
+
 mod events {
     use super::*;
 
