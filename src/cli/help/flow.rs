@@ -240,7 +240,7 @@ it back. A run whose orchestrator's agent exited has stopped moving too: `stoppe
 orchestrator's agent exited`.
 
 A role whose `cornercase heavy` command waits for its turn adds `, waiting for room` after its status (turn, with
-its id and state, with --json, also for a running one; `cornercase heavy` says why and starts it now).
+its id and state, with --json, also for a running one; `cornercase heavy` says why, and `cornercase heavy start TURN` starts it now).
 
 Examples:
   cornercase flow runs
