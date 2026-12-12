@@ -75,3 +75,18 @@ fn its_box_names_the_persona_only_while_the_agent_works(
     assert!(line.contains(words), "{line}");
     assert_eq!(line.contains(" · reviewer"), tagged, "{line}");
 }
+
+#[test]
+fn a_box_with_short_names_still_has_room_for_the_whole_words() {
+    let flow = full_issue();
+    let start = Instant::now();
+    let progress = progress(&flow, &["coder"], start);
+    let of = |role: &str| if role == "coder" { State::Waits(Some(Status::Working)) } else { working(role) };
+    let mut d = Diagram::plan(&flow, MUTED, false).live(&progress, of, Ending::default(), start);
+    for node in d.stages.iter_mut().flatten().chain([&mut d.orchestrator]) {
+        node.role = node.role.chars().take(3).collect();
+        node.text = "claude".into();
+    }
+    let t = render(&d, 120);
+    assert!(find(&t, "waiting for room").is_some());
+}
