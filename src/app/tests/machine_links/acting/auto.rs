@@ -70,17 +70,6 @@ fn warning(command: &str) -> Value {
     }
 }
 
-fn under_pressure(command: &str) -> Value {
-    match command {
-        "machines" => {
-            let mut listed = with_free(11 * GB);
-            listed["here"]["pressure"] = json!({ "memory": "high", "cpu": "normal" });
-            listed
-        }
-        command => roomy(command),
-    }
-}
-
 fn older(command: &str) -> Value {
     match command {
         "machines" => json!({ "here": { "icon": "▭", "version": "0.12.0" } }),
@@ -487,14 +476,14 @@ mod the_queue {
     use crate::queue::State;
 
     impl Auto {
-        fn asks(&mut self, command: &str, args: &Value) -> std::result::Result<Value, (String, String)> {
+        pub(super) fn asks(&mut self, command: &str, args: &Value) -> std::result::Result<Value, (String, String)> {
             let text = json!({"contract": 1, "command": command, "args": args}).to_string();
             self.remote.rig.app.request(CLIENT, &text, Some(AREA), Instant::now());
             let answers = self.remote.rig.app.take_answers();
             replied(&answers.last().expect("an answer at once").1)
         }
 
-        fn waits(&mut self, needs: &str) -> u64 {
+        pub(super) fn waits(&mut self, needs: &str) -> u64 {
             self.remote.rig.app.config.default_memory = needs.into();
             self.remote.rig.app.set_queue_area(AREA);
             let project = self.project();
@@ -503,18 +492,18 @@ mod the_queue {
             added["id"].as_u64().expect("an id")
         }
 
-        fn until_started(&mut self, id: u64) {
+        pub(super) fn until_started(&mut self, id: u64) {
             self.remote.rig.until("the entry starts", |app| {
                 app.panels.queued.queue().entry(id).is_some_and(|entry| matches!(entry.state, State::Started { .. }))
             });
         }
 
-        fn drive(&mut self) {
+        pub(super) fn drive(&mut self) {
             self.remote.rig.app.refresh_at(Instant::now(), crate::time::now());
             self.remote.rig.until("the memory is read", |app| !app.memory_asking());
         }
 
-        fn listed(&mut self, id: u64) -> Value {
+        pub(super) fn listed(&mut self, id: u64) -> Value {
             let listed = self.asks("queue", &json!({ "action": "list" })).expect("the list");
             let entries = listed["entries"].as_array().cloned().unwrap_or_default();
             entries.into_iter().find(|entry| entry["id"] == id).expect("the entry")
@@ -874,40 +863,4 @@ mod the_start_flow_dialog {
     }
 }
 
-mod a_machine_s_pressure {
-    use super::*;
-    use crate::app::machine_memory::PRESSURE_FOR;
-
-    fn listed(answer: fn(&str) -> Value) -> Value {
-        listed_after(answer, Duration::ZERO)["pressure"].clone()
-    }
-
-    fn listed_after(answer: fn(&str) -> Value, age: Duration) -> Value {
-        let mut auto = auto(answer, vec![web_shop()]);
-        let project = auto.project();
-        auto.start(&json!({ "machine": "auto", "project": project })).expect("started");
-        let held = &mut auto.remote.rig.app.machines.held_mut()[0];
-        let (_, read_at) = held.cache.memory.read.as_mut().expect("the reading");
-        *read_at -= age;
-        let listed = auto.ask_at("machines", &json!({ "action": "list" }), Instant::now()).expect("listed");
-        listed["machines"][0].clone()
-    }
-
-    #[test]
-    fn comes_with_its_memory_reading() {
-        assert_eq!(listed(under_pressure), json!({ "memory": "high", "cpu": "normal" }));
-    }
-
-    #[test]
-    fn goes_once_its_reading_is_old_but_the_memory_stays() {
-        let machine = listed_after(under_pressure, PRESSURE_FOR);
-
-        assert_eq!(machine["pressure"], Value::Null);
-        assert_eq!(machine["memory"]["available"], json!(11 * GB));
-    }
-
-    #[test]
-    fn of_an_older_machine_reads_as_unknown() {
-        assert_eq!(listed(roomy), json!({ "memory": "unknown", "cpu": "unknown" }));
-    }
-}
+mod pressure;

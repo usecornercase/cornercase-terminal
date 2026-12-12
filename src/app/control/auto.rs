@@ -236,7 +236,10 @@ impl App {
         };
         let send = Send::FlowRun(run);
         match candidate.verdict(needs) {
-            Verdict::Fits => self.relay_reserving(asked.client, &name, send, (needs, asked.now)),
+            Verdict::Fits => {
+                let handled = self.relay_reserving(asked.client, &name, send, (needs, asked.now))?;
+                self.warn(asked.client, Ok(handled), candidate.warning())
+            }
             Verdict::Short(text) => {
                 self.same_boot(&name, &send)?;
                 Err(Refusal::new(Code::NoRoom, text))

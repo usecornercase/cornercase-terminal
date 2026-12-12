@@ -495,10 +495,12 @@ impl App {
         self.refresh_memory(super::machine_memory::REFRESH);
         let infos = self.machine_infos();
         let (on, here, host_name) = (self.window_on(), self.here_memory(), (self.machines.host_name)());
+        let pressure = self.here_pressure();
         if let Some(Overlay::Settings(s)) = &mut self.overlay {
             s.take_machines(infos);
             s.on = on;
             s.here_memory = here;
+            s.here_pressure = pressure;
             s.host_name = host_name;
             s.now = SystemTime::now();
         }
