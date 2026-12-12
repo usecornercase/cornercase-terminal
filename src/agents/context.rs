@@ -144,7 +144,7 @@ pub(crate) struct Look<'a> {
 
 #[derive(Debug)]
 enum Reader {
-    Claude(claude::Reader),
+    Claude(Box<claude::Reader>),
     Codex(codex::Reader),
     Gemini(gemini::Reader),
     Opencode(opencode::Reader),
@@ -157,7 +157,7 @@ enum Reader {
 impl Reader {
     fn new(kind: Known) -> Self {
         match kind {
-            Known::Claude => Self::Claude(claude::Reader::default()),
+            Known::Claude => Self::Claude(Box::default()),
             Known::Codex => Self::Codex(codex::Reader::default()),
             Known::Gemini => Self::Gemini(gemini::Reader::default()),
             Known::Opencode => Self::Opencode(opencode::Reader::default()),

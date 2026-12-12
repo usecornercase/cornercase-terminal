@@ -473,7 +473,7 @@ mod sleeping {
 
         term.sleep(Some(PathBuf::from("folder")));
 
-        wait_until("cmd ends", || !crate::process::running(pid, None));
+        wait_until("cmd ends", || !process::running(pid, None));
         assert!(term.asleep() && term.shell_pid().is_none() && !term.exited());
         assert!(term.emulator.snapshot().expect("snapshot").contents().contains("kept-screen"));
         assert_eq!(term.cwd(), Some(PathBuf::from("folder")));
