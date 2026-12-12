@@ -53,3 +53,25 @@ fn a_narrow_panel_cuts_the_words_like_the_agent() {
     assert!(find(&t, "waiting").is_some());
     insta::assert_snapshot!("panel_waiting_for_room_narrow", t.backend());
 }
+
+#[rstest]
+#[case::while_it_waits(State::Waits(Some(Status::Working)), "waiting for room", false)]
+#[case::while_it_works(State::Agent(Some(Status::Working)), "claude", true)]
+#[case::once_it_exited(State::Exited, "exited", false)]
+fn its_box_names_the_persona_only_while_the_agent_works(
+    #[case] state: State,
+    #[case] words: &str,
+    #[case] tagged: bool,
+) {
+    let mut flow = full_issue();
+    let coder = flow.roles.iter_mut().find(|role| role.name == "coder").expect("a coder");
+    coder.persona = Some("reviewer".into());
+    let start = Instant::now();
+    let progress = progress(&flow, &["coder"], start);
+    let of = |role: &str| if role == "coder" { state } else { working(role) };
+    let t = render(&Diagram::plan(&flow, MUTED, false).live(&progress, of, Ending::default(), start), 140);
+    let (_, y) = find(&t, "━ coder").or_else(|| find(&t, "─ coder")).expect("the coder's box");
+    let line = (0..t.backend().buffer().area.width).map(|x| cell(&t, x, y + 1).symbol()).collect::<String>();
+    assert!(line.contains(words), "{line}");
+    assert_eq!(line.contains(" · reviewer"), tagged, "{line}");
+}
