@@ -2,6 +2,15 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.31
+
+- **Let idle agents sleep to free their memory.** **sleep** in a tab's ` ⋯ ` or an agent's row menu ends the agent's process and everything it started (its MCP servers, language servers, background commands), and keeps the pane with its last screen, dimmed, under ` claude is asleep ` and a ` wake ` button. Its row shows `☾` in the colour of the status it had, and the toast says how much memory it freed.
+- **Nothing is lost by sleeping.** An agent that is working, waiting for you, showing a dialog or on screen stays awake, and so does one that started a program listening on a port, shares its shell with another program, has a task scheduled with Claude Code's `/loop`, holds a draft, has a message on its way, or cannot resume its conversation (opencode never sleeps). When cornercase cannot read its ports and processes, it stays awake too. The toast says why.
+- **It wakes when you need it**: click ` wake `, choose **wake**, type in its pane (that key is dropped, so type again once it is back), or send it a message with `cornercase send`, which goes once the agent is back. It resumes in the same pane, in its own conversation; a flow's role with its role.
+- **Or let them sleep on their own**: Settings › Agents › **sleep idle agents** (`sleep_idle_minutes`, off by default) puts an agent to sleep after that many minutes with its turn over, off screen and untouched. Time the computer spends asleep does not count, and the orchestrator of a running flow never sleeps on its own.
+- **A sleeping agent stays asleep across a restart** of the server, without starting its shell.
+- **For programs**: `cornercase agents sleep` and `cornercase agents wake` (`--workspace`, `--worktree`, `--tab`, `--pane`), the requests `agents-sleep` and `agents-wake`, a pane's `asleep` in `status --json` and `status --panes`, and the feature `agent-sleep` in `cornercase contract`. Bots cannot ask them; their `send` wakes the agent they write to.
+
 ## 0.14.30
 
 - **Flows tell their agents to take turns for tests and builds.** Every role of every run, and its orchestrator, is told to put `cornercase heavy --` in front of builds, full test suites and project-wide checks, and how to wait for a turn without giving up on it, so several flows on one computer no longer run them all at once. Built-in flows, your own and flows saved by older versions get it with nothing to change.
