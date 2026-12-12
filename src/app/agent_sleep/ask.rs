@@ -7,10 +7,11 @@ use crate::agents::sleep::{self, Asked, Stop, Watch};
 use crate::app::App;
 use crate::app::event::AppEvent;
 use crate::app::toast::Toast;
+use crate::error::{self, Error};
 use crate::log::{self, Job, Level};
-use crate::ports::{self, Places};
+use crate::ports::Port;
 use crate::processes::stop;
-use crate::project::Hierarchy;
+use crate::project::{Hierarchy, TabAt};
 use crate::term::Term;
 use crate::{text, ui};
 
@@ -36,10 +37,11 @@ impl App {
             self.agents.sleeps.idle_checking = true;
         }
         let (places, watches) = (self.port_places(), self.sleep_watches(&check));
+        let (read, workspaces) = (self.agents.sleeps.ports, self.sleep_workspaces(&check));
         let job = Job::new(Level::Debug, "app", "sleep check").with("panes", check.panes.len());
         self.spawn_job(
             job,
-            move || Ok(scan(&places, &watches)),
+            move || scan(&watches, read(&places, &workspaces)),
             move |found, _| Some(AppEvent::SleepChecked(Box::new(Checked { check, scan: found.ok() }))),
         );
     }
@@ -87,6 +89,14 @@ impl App {
             late: !term.agent.agent().is_some_and(sleep::sees_background),
         };
         check.panes.iter().filter_map(|&(pane, _)| self.projects.pane_by(pane).map(watch)).collect()
+    }
+
+    fn sleep_workspaces(&self, check: &Check) -> Vec<u64> {
+        let workspace = |&(pane, _): &(u64, u32)| self.projects.tab_of_pane(pane).map(TabAt::workspace);
+        let mut found: Vec<u64> =
+            check.panes.iter().filter_map(workspace).map(|at| self.projects.workspace(at).id).collect();
+        found.dedup();
+        found
     }
 
     fn sleep_answered(&mut self, origin: Origin, slept: Slept) {
@@ -149,7 +159,8 @@ impl App {
     }
 }
 
-fn scan(places: &Places, watches: &[Watch]) -> Scan {
+fn scan(watches: &[Watch], ports: Result<Vec<Port>, String>) -> error::Result<Scan> {
+    let ports = ports.map_err(Error::Rejected)?;
     let others = watches.iter().map(|watch| (watch.pane, sleep::read_others(watch))).collect();
-    Scan { ports: ports::scan(places, None), others }
+    Ok(Scan { ports, others })
 }

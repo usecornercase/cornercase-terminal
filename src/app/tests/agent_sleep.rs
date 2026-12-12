@@ -132,6 +132,14 @@ mod refusing {
     }
 
     #[test]
+    fn an_agent_whose_ports_cannot_be_read_stays_awake() {
+        let (mut app, rx, _dirs, pane) = off_screen();
+        app.agents.sleeps.ports = |_, _| Err("cannot read the TCP table".into());
+
+        assert_eq!(refused(&mut app, &rx, pane), "claude: cornercase could not check its ports and processes");
+    }
+
+    #[test]
     fn a_waiting_agent_stays_awake() {
         let (mut app, rx, _dirs, pane) = off_screen();
         update(&mut app, pane, Activity::Waiting);

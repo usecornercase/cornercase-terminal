@@ -2,7 +2,7 @@ use std::time::Instant;
 
 pub(in crate::app) use self::restore::Dormant;
 use crate::agents::sleep::Others;
-use crate::ports::Port;
+use crate::ports::{self, Places, Port};
 
 mod ask;
 mod band;
@@ -14,13 +14,29 @@ mod wake;
 
 pub(in crate::app) const CANNOT_RESUME: &str = "its conversation cannot be resumed";
 
-#[derive(Debug, Default)]
+pub(in crate::app) type PortReader = fn(&Places, &[u64]) -> Result<Vec<Port>, String>;
+
+#[derive(Debug)]
 pub(in crate::app) struct Sleeps {
+    pub(in crate::app) ports: PortReader,
     waking: Vec<u64>,
     not_resumed: Vec<u64>,
     idle_checking: bool,
     idle_asked: Option<Instant>,
     rested_at: Option<Instant>,
+}
+
+impl Default for Sleeps {
+    fn default() -> Self {
+        Self {
+            ports: ports::checked,
+            waking: Vec::new(),
+            not_resumed: Vec::new(),
+            idle_checking: false,
+            idle_asked: None,
+            rested_at: None,
+        }
+    }
 }
 
 impl Sleeps {
