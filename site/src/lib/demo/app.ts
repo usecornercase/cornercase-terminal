@@ -3737,6 +3737,7 @@ export class App {
         { id: 'defaultMemory', section: 'Free memory', label: 'a start needs', value: c.defaultMemory, note: 'what auto, the queue and flows here count on, unless a flow says' },
         { id: 'heavyMemory', section: 'Heavy commands', label: 'a command needs', value: c.heavyMemory, note: 'what cornercase heavy counts on, unless --memory says' },
         { id: 'heavyPriority', section: 'Heavy commands', label: 'at low priority', value: c.heavyLowPriority ? '[x] on' : '[ ] off', note: 'below the window, the agents and the shells' },
+        { id: 'heavyFlows', section: 'Heavy commands', label: 'flows take turns', value: c.heavyFlows ? '[x] on' : '[ ] off', note: "a flow's agents are told to put cornercase heavy before tests and builds" },
       ];
     }
     if (page === PAGE.remote) {
@@ -3848,6 +3849,10 @@ export class App {
     else if (row.id === 'heavyPriority') {
       c.heavyLowPriority = !c.heavyLowPriority;
       o.notice = c.heavyLowPriority ? 'commands run with cornercase heavy get a lower CPU priority' : 'commands run with cornercase heavy keep the normal CPU priority';
+    }
+    else if (row.id === 'heavyFlows') {
+      c.heavyFlows = !c.heavyFlows;
+      o.notice = c.heavyFlows ? 'flows tell their agents to take turns for tests and builds' : 'flows no longer tell their agents about cornercase heavy';
     }
     else if (row.id === 'fresh') {
       c.freshBranches = !c.freshBranches;

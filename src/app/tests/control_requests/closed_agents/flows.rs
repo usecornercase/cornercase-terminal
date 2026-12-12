@@ -81,6 +81,9 @@ fn a_role_closed_earlier_comes_back_fresh_in_a_tab_named_after_it() {
     let tab = app.projects[0].workspaces[0].tabs.iter().find(|tab| tab.id == fresh.tab).expect("its tab");
     assert_eq!(tab.name.as_deref(), Some("tester"));
     assert_eq!(app.runs.all()[0].members.len(), 5);
+    let pane = app.runs.all()[0].pane_of("tester").expect("the tester's pane");
+    let launch = app.agents.launches.of_pane(pane).next().expect("the tester starts fresh");
+    assert!(launch.prompt().is_some_and(|prompt| prompt.contains("cornercase heavy --")), "{:?}", launch.prompt());
 }
 
 #[test]

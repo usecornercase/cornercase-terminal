@@ -23,7 +23,7 @@ expression: every_state().shown(WIDE)
 "  │ Heavy commands                                                                                                                           │  "
 "  │   a command needs           3GB  what cornercase heavy counts on, unless --memory says                                                   │  "
 "  │   at low priority           [x] on  below the window, the agents and the shells                                                          │  "
-"  │                                                                                                                                          │  "
+"  │   flows take turns          [x] on  a flow's agents are told to put cornercase heavy before tests and builds                             │  "
 "  │                                                                                                                                          │  "
 "  │                                                                                                                                          │  "
 "  │                                                                                                                                          │  "

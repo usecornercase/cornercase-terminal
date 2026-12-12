@@ -78,7 +78,7 @@ While a linked machine [struggles](../projects-workspaces-tabs/#when-the-compute
 
 The section **Free memory** has one row, **a start needs**: the free memory `auto` and the [queue](../queue/#wait-for-room) count on for a start whose [flow doesn't say its own](../flows/#the-memory-a-run-needs), and what such a flow is checked for when it [starts on this computer](../flows/#start-a-flow). It is `4GB` unless you change it: click it and type an amount such as `4GB`, `512MB` or `1.5GB` (units are powers of 1024, as memory is sold). It is kept in [`default_memory`](../../reference/configuration/#default_memory), and it isn't part of the settings you share, since it depends on your machines.
 
-After it, **Heavy commands** holds two rows for [`cornercase heavy`](../heavy/): **a command needs** (`3GB`), the free memory a heavy command counts on unless its `--memory` says, and **at low priority** (`[x] on`), whether a command that gets its turn runs at a lower CPU priority. They are kept in [`heavy_memory`](../../reference/configuration/#heavy_memory) and [`heavy_low_priority`](../../reference/configuration/#heavy_low_priority).
+After it, **Heavy commands** holds three rows for [`cornercase heavy`](../heavy/): **a command needs** (`3GB`), the free memory a heavy command counts on unless its `--memory` says, **at low priority** (`[x] on`), whether a command that gets its turn runs at a lower CPU priority, and **flows take turns** (`[x] on`), whether a flow's agents are [told to use it](../heavy/#flows-tell-their-agents). They are kept in [`heavy_memory`](../../reference/configuration/#heavy_memory), [`heavy_low_priority`](../../reference/configuration/#heavy_low_priority) and [`heavy_flows`](../../reference/configuration/#heavy_flows).
 
 ## What you need
 

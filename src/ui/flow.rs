@@ -46,6 +46,7 @@ const TAG_GAP: &str = " · ";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum State {
     Agent(Option<Status>),
+    Waits(Option<Status>),
     Exited,
     Closed,
 }
@@ -63,12 +64,21 @@ impl State {
             Self::Closed => CLOSED,
             Self::Exited => EXITED,
             Self::Agent(_) => agent,
+            Self::Waits(_) => crate::heavy::WAITING_FOR_ROOM,
         }
+    }
+
+    fn working(self) -> bool {
+        matches!(self, Self::Agent(Some(Status::Working)) | Self::Waits(Some(Status::Working)))
+    }
+
+    fn waits(self) -> bool {
+        matches!(self, Self::Waits(_))
     }
 
     fn icon(self, muted: Color, spin: Option<u8>, lit: bool) -> Option<Span<'static>> {
         match self {
-            Self::Agent(status) => Some(status_icon(muted, status.unwrap_or(Status::Idle), spin)),
+            Self::Agent(status) | Self::Waits(status) => Some(status_icon(muted, status.unwrap_or(Status::Idle), spin)),
             Self::Exited => Some(reopen_mark(lit)),
             Self::Closed => None,
         }

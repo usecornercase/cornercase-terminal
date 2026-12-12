@@ -14,6 +14,27 @@ cornercase heavy --memory 8GB -- ./build --release
 
 The command runs in your terminal, as without the prefix: its output, its input, Ctrl+C and its exit status are its own. cornercase only decides when it starts. It knows nothing about the command: it never reads its words, so it works with any tool and any language.
 
+## Flows tell their agents
+
+You do not have to set anything up for a [flow](../flows/): cornercase tells every role of every run, and its orchestrator, to put `cornercase heavy --` in front of builds, full test suites and project-wide checks, and not in front of the quick checks of what it just touched. It also tells them that a command waiting for its turn is not a failure, so they never stop it, start it twice or run it without the prefix, and that they keep waiting for it with their shell tool's longest time limit. The text comes from cornercase, not from the flow file, so built-in flows, your own and flows saved by older versions all get it.
+
+While a role's command waits, the Flow panel says `waiting for room` in yellow where its agent goes, in its team row and its box, and `cornercase flow runs` says `working, waiting for room`. A click on the role goes to its pane, where the command says why it waits; **More ▴ › processes** or `cornercase heavy start` starts it now.
+
+Turn **Settings › Machines › Heavy commands › flows take turns** off (`heavy_flows` in `config.json`) and the next agents a flow starts are told nothing about `cornercase heavy`.
+
+## Agents outside a flow
+
+An agent you start yourself is told nothing. Paste this into your project's `AGENTS.md` (or `CLAUDE.md`) to tell it the same thing:
+
+```md
+Several agents may run on this computer at once, so heavy commands take turns: put `cornercase heavy --`
+in front of every build, full test suite and project-wide type check or lint you run
+(`cornercase heavy -- COMMAND ARGS`), and not in front of the quick checks of what you just touched.
+The command may first wait for its turn and print `cornercase: waiting for room` with the reason:
+that is not a failure, so never stop it, start it a second time or run it without the prefix.
+Run it with your shell tool's longest time limit, and keep waiting for it while it runs.
+```
+
 ## When a command starts
 
 A command starts at once when nothing else runs through `cornercase heavy`. Otherwise it waits in line, first come first served, until:
@@ -90,7 +111,7 @@ cornercase heavy start 3    # start turn 3 now
 
 ## For programs
 
-The `heavy` request (feature `heavy`) takes `{"action": "take", "entry": {"command": [...], "pid": N, "memory"?: bytes, "folder"?, "inside"?}}` and streams turn lines (stream `heavy` v1): `{"turn": 2, "state": "waiting", "waiting": "1st in line, …"}` until `{"turn": 2, "state": "running", "lower": true}`. The turn lasts as long as the connection. `{"action": "list"}` and `{"action": "start", "entry": {"turn": 2}}` list and start turns; each listed turn has `source` (`measured`, `similar`, `default` or `given`) and `takes` (whole seconds, rounded up, when known). With feature `heavy-learned`, `{"action": "end", "entry": {"ok": true}}` on the connection that holds a turn says the command ended and whether it succeeded (a turn that ends without it counts as cut), and `{"action": "forget", "entry": {"command"?: [...], "folder"?}}` forgets one command or everything and answers `{"forgotten": n}`. [`events`](../scripts-and-agents/#follow-events) sends a `heavy` event when a turn waits, runs or ends. See [Heavy commands](../scripts-and-agents/#heavy-commands) in Scripts and agents.
+With feature `flow-turn`, a role of [`flow runs`](../scripts-and-agents/#follow-a-flow-run) whose pane holds a turn has `turn`, `{"turn": 2, "state": "waiting"}` or `"running"`. The `heavy` request (feature `heavy`) takes `{"action": "take", "entry": {"command": [...], "pid": N, "memory"?: bytes, "folder"?, "inside"?}}` and streams turn lines (stream `heavy` v1): `{"turn": 2, "state": "waiting", "waiting": "1st in line, …"}` until `{"turn": 2, "state": "running", "lower": true}`. The turn lasts as long as the connection. `{"action": "list"}` and `{"action": "start", "entry": {"turn": 2}}` list and start turns; each listed turn has `source` (`measured`, `similar`, `default` or `given`) and `takes` (whole seconds, rounded up, when known). With feature `heavy-learned`, `{"action": "end", "entry": {"ok": true}}` on the connection that holds a turn says the command ended and whether it succeeded (a turn that ends without it counts as cut), and `{"action": "forget", "entry": {"command"?: [...], "folder"?}}` forgets one command or everything and answers `{"forgotten": n}`. [`events`](../scripts-and-agents/#follow-events) sends a `heavy` event when a turn waits, runs or ends. See [Heavy commands](../scripts-and-agents/#heavy-commands) in Scripts and agents.
 
 <Aside type="caution" title="An agent allowed every cornercase command can run any program">
 `cornercase heavy -- COMMAND` runs whatever COMMAND is. If your own agent is allowed every `cornercase` command (such as `Bash(cornercase:*)` in Claude Code), it can run any program through it without asking. Allow the subcommands it needs instead, or deny `cornercase heavy`. [Bots](../bots/) cannot use it at all.

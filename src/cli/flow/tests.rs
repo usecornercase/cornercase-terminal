@@ -140,7 +140,9 @@ fn ordering_says_the_order_the_flows_are_in() {
 
 mod runs {
     use super::*;
-    use crate::control::{AccountChange, BackSpec, FlowSpec, RoleSpec, RoleState, RunFile, StageSpec, StepInfo};
+    use crate::control::{
+        AccountChange, BackSpec, FlowSpec, RoleSpec, RoleState, RoleTurn, RunFile, StageSpec, StepInfo,
+    };
 
     fn spec() -> FlowSpec {
         let role = |name: &str| RoleSpec { name: name.into(), agent: "claude".into(), ..RoleSpec::default() };
@@ -230,6 +232,19 @@ mod runs {
         assert!(text.contains("  tester        -          -\n"), "{text}");
         assert!(text.contains("  exited: coder; `cornercase agents reopen --workspace 4` brings it back\n"), "{text}");
         assert!(text.contains("  reviewer      pane 14    closed\n"), "{text}");
+    }
+
+    #[test]
+    fn a_role_whose_command_waits_for_a_turn_says_so_and_a_running_turn_says_nothing() {
+        let mut waiting = run();
+        waiting.roles[0].turn = Some(RoleTurn { turn: 3, state: "running".into() });
+        waiting.roles[1].status = Some("working".into());
+        waiting.roles[1].turn = Some(RoleTurn { turn: 4, state: "waiting".into() });
+
+        let text = runs_text_at(&FlowRuns { runs: vec![waiting], ..FlowRuns::default() });
+
+        assert!(text.contains("  coder         pane 13    working, waiting for room\n"), "{text}");
+        assert!(text.contains("  orchestrator  pane 12    working\n"), "{text}");
     }
 
     #[test]

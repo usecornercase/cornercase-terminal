@@ -43,6 +43,7 @@ fn switch(row: &Row) -> Option<&'static str> {
         Row::SoundSubagents => "sound_subagents",
         Row::PressureNotice => "pressure_notice",
         Row::HeavyPriority => "heavy_low_priority",
+        Row::HeavyFlows => "heavy_flows",
         Row::Updates => "check_updates",
         Row::StarPrompt => "star_prompt",
         Row::Tour => "tour",

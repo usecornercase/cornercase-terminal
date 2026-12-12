@@ -5,7 +5,6 @@ use ratatui::text::Span;
 
 use super::geometry::{At, Cell, E, Geometry, N, Place, Placed, S, W};
 use super::{Diagram, Hit, Lit, Node, State, TAG_GAP};
-use crate::agents::activity::Status;
 use crate::flows::progress::Edge;
 use crate::text;
 use crate::ui::theme::{BRAND_COLOR, WAITING_COLOR, hover_colour, line_colour};
@@ -233,7 +232,7 @@ fn draw_box(frame: &mut Canvas, d: &Diagram, node: &Node, placed: &Placed, hover
     let r = placed.rect;
     let lit = hover.is_some_and(|(x, y)| r.contains(Position::new(x, y)));
     let focused = matches!(placed.place, Place::Role { stage, .. } if d.focus == Some(stage));
-    let working = node.state == Some(State::Agent(Some(Status::Working))) || focused;
+    let working = node.state.is_some_and(State::working) || focused;
     let borders = if working { &HEAVY } else { &LIGHT };
     let bg = if lit { Style::default().bg(hover_colour(d.light)) } else { Style::default() };
     let border = bg.fg(if working { node.colour } else { line_colour(d.light) });
@@ -287,9 +286,11 @@ fn draw_words(frame: &mut Canvas, d: &Diagram, node: &Node, (r, hover): (Rect, O
     let reserve = if icon.is_some() { 6 } else { 4 };
     let words = node.state.map_or(node.text.as_str(), |state| state.words(&node.text));
     let room = usize::from(r.width.saturating_sub(reserve));
-    let words = with_persona(words, node.persona.as_deref().filter(|_| node.state.is_none_or(|s| !s.gone())), room);
+    let waits = node.state.is_some_and(State::waits);
+    let tagged = node.state.is_none_or(|s| !s.gone()) && !waits;
+    let words = with_persona(words, node.persona.as_deref().filter(|_| tagged), room);
     let words = text::truncate_cells(&words, room);
-    frame.put((r.x + 2, r.y + 1), &words, bg.fg(d.muted));
+    frame.put((r.x + 2, r.y + 1), &words, bg.fg(if waits { Color::Yellow } else { d.muted }));
     if let (Some(icon), Some(cell)) = (icon, cell) {
         frame.put(cell, &icon.content, bg.patch(icon.style));
     }

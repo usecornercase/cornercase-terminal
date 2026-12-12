@@ -55,6 +55,7 @@ mod the_page {
             Row::DefaultMemory,
             Row::HeavyMemory,
             Row::HeavyPriority,
+            Row::HeavyFlows,
         ];
         assert_eq!(s.rows(), rows);
     }
@@ -63,7 +64,7 @@ mod the_page {
     fn with_no_machine_lists_this_computer_and_add() {
         assert_eq!(
             with(&[]).rows(),
-            [Row::Here, Row::AddMachine, Row::DefaultMemory, Row::HeavyMemory, Row::HeavyPriority]
+            [Row::Here, Row::AddMachine, Row::DefaultMemory, Row::HeavyMemory, Row::HeavyPriority, Row::HeavyFlows]
         );
     }
 }
@@ -191,7 +192,7 @@ mod acting {
         let removals: Vec<Option<Action>> = (0..s.rows().len()).map(|i| s.removal(i)).collect();
 
         let expected =
-            [None, Some(Action::RemoveMachine(0)), None, Some(Action::RemoveMachine(1)), None, None, None, None];
+            [None, Some(Action::RemoveMachine(0)), None, Some(Action::RemoveMachine(1)), None, None, None, None, None];
         assert_eq!(removals, expected);
     }
 
@@ -222,7 +223,7 @@ mod the_toggle {
 
         let toggles: Vec<Option<bool>> = s.rows().iter().map(|row| s.row_text(row).toggle).collect();
 
-        assert_eq!(toggles, [None, Some(true), None, Some(false), None, None, None, None, None]);
+        assert_eq!(toggles, [None, Some(true), None, Some(false), None, None, None, None, None, None]);
     }
 
     #[test]
@@ -232,7 +233,7 @@ mod the_toggle {
         let flips: Vec<Option<Action>> = (0..s.rows().len()).map(|i| s.toggling(i)).collect();
 
         let [hide, show] = [Some(Action::ShowMachine(0, false)), Some(Action::ShowMachine(1, true))];
-        let expected = [None, hide, None, show, None, None, None, None, None];
+        let expected = [None, hide, None, show, None, None, None, None, None, None];
         assert_eq!(flips, expected);
     }
 }
@@ -306,7 +307,7 @@ mod a_machine_that_is_not_shown {
     fn is_grey_says_so_and_has_no_update_row() {
         let s = with(&[(hidden(), State::Connecting)]);
 
-        let heavy = [Row::HeavyMemory, Row::HeavyPriority];
+        let heavy = [Row::HeavyMemory, Row::HeavyPriority, Row::HeavyFlows];
         let rows: Vec<Row> =
             [Row::Here, Row::Machine(0), Row::AddMachine, Row::DefaultMemory].into_iter().chain(heavy).collect();
         assert_eq!(s.rows(), rows);
@@ -392,6 +393,29 @@ mod heavy_commands {
         let keys: Vec<String> = s.describe().into_iter().map(|setting| setting.key).collect();
         assert!(keys.iter().any(|key| key == "heavy_memory"), "{keys:?}");
         assert!(keys.iter().any(|key| key == "heavy_low_priority"), "{keys:?}");
+    }
+
+    #[test]
+    fn the_flows_row_is_on_by_default_and_named_in_the_settings() {
+        let s = with(&[]);
+
+        let (label, value, note, _) = text(&s, &Row::HeavyFlows);
+        assert_eq!((label.as_str(), value.as_str()), ("flows take turns", "[x] on"));
+        assert!(note.contains("cornercase heavy"), "{note}");
+        assert_eq!(Row::HeavyFlows.section(), "Heavy commands");
+        let keys: Vec<String> = s.describe().into_iter().map(|setting| setting.key).collect();
+        assert!(keys.iter().any(|key| key == "heavy_flows"), "{keys:?}");
+    }
+
+    #[test]
+    fn the_flows_switch_flips_both_ways_and_says_so() {
+        let mut s = with(&[]);
+        go_to(&mut s, &Row::HeavyFlows);
+
+        assert!(!saved(press(&mut s, KeyCode::Enter)).heavy_flows);
+        assert_eq!(s.notice.as_deref(), Some("flows no longer tell their agents about cornercase heavy"));
+        assert!(saved(press(&mut s, KeyCode::Enter)).heavy_flows);
+        assert_eq!(s.notice.as_deref(), Some("flows tell their agents to take turns for tests and builds"));
     }
 
     #[test]

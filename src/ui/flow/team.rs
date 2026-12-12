@@ -91,8 +91,10 @@ fn draw_row(buf: &mut Buffer, slot: &Slot, (row, member): (u16, &Member), longes
     };
     slot.put(buf, (row, 2), &fit.role, role);
     let mut x = fit.role_w.saturating_add(4);
-    for part in [&fit.agent, &fit.branch].into_iter().flatten() {
-        slot.put(buf, (row, x), part, dim(look.muted));
+    let said = if member.state.waits() { Style::default().fg(Color::Yellow) } else { dim(look.muted) };
+    for (part, style) in [(&fit.agent, said), (&fit.branch, dim(look.muted))] {
+        let Some(part) = part else { continue };
+        slot.put(buf, (row, x), part, style);
         x = x.saturating_add(cells(part)).saturating_add(2);
     }
     slot.put_right(buf, row, &fit.pane, dim(look.muted));

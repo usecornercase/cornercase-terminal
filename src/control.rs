@@ -80,7 +80,7 @@ pub(crate) use flow::{
     FlowCloseWhenMerged, FlowDefault, FlowDefaultSet, FlowDelete, FlowExport, FlowFiles, FlowHide, FlowImport,
     FlowInfo, FlowList, FlowMessage, FlowMessages, FlowOrder, FlowOrdered, FlowRemoved, FlowRestore, FlowRun, FlowRuns,
     FlowRunsWatch, FlowSave, FlowSaved, FlowSpec, FlowSync, FlowSyncFailure, Flows, FlowsSynced, Imported,
-    MachineFlows, MemberInfo, RoleInfo, RoleState, RunEdge, RunFile, RunFiles, RunInfo, RunState, StepInfo,
+    MachineFlows, MemberInfo, RoleInfo, RoleState, RoleTurn, RunEdge, RunFile, RunFiles, RunInfo, RunState, StepInfo,
 };
 #[cfg(test)]
 pub(crate) use flow::{BackSpec, RoleSpec, StageSpec};

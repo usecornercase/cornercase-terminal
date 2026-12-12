@@ -7,6 +7,16 @@ use crate::config::Config;
 
 pub(super) const WAIT_FIRST: &str = "Wait for the orchestrator's first message before doing anything.";
 
+pub(super) const HEAVY_TOLD: &str = " Several teams may run on this computer at once, so heavy commands take turns: \
+    put `cornercase heavy --` in front of every build, full test suite and project-wide type check or lint you run \
+    (`cornercase heavy -- COMMAND ARGS`), and not in front of the quick checks of what you just touched. The command \
+    runs as without the prefix, with its own output and exit status, but it may first wait for its turn and print \
+    `cornercase: waiting for room` with the reason: that is not a failure, so never stop it, start it a second time \
+    or run it without the prefix. Run it with your shell tool's longest time limit (600000 ms on Claude Code's \
+    Bash). If the tool stops waiting before the command has ended, check whether the command still runs: if it \
+    does, keep waiting for it and reading its output without ending your turn; if the tool ended it, run it again \
+    the same way.";
+
 pub(crate) fn member(config: &Config, role: &Role, branch: Option<&str>, dir: Option<&Path>) -> String {
     let prompt = role.prompt.trim();
     let prompt = prompt.strip_suffix(WAIT_FIRST).map_or(prompt, str::trim_end);
@@ -28,6 +38,9 @@ pub(crate) fn member(config: &Config, role: &Role, branch: Option<&str>, dir: Op
             role.name
         ),
     };
+    if config.heavy_flows {
+        told.push_str(HEAVY_TOLD);
+    }
     if let Some(dir) = dir {
         told.push_str(&persona(config, role, dir));
         told.push_str(&answers(role, dir));
@@ -138,7 +151,7 @@ pub(crate) fn brief(flow: &Flow, task: &str, branch: &str, team: Team, dir: Opti
     if let Some(dir) = dir {
         out.push_str(&files(dir));
     }
-    out.push_str(&rules(flow, members, own, dir));
+    out.push_str(&rules(flow, members, own, dir, config.heavy_flows));
     out
 }
 
@@ -492,6 +505,14 @@ const FAILED_RULE: &str = "- An agent whose turn ended `failed` (its last messag
     `cornercase send` or `cornercase mark` warns that a stage has not run since the last change, run that stage \
     first, or say in your final summary why not.\n";
 
+pub(super) const HEAVY_RULE: &str = "- The roles put `cornercase heavy --` in front of their builds, full test \
+    suites and project-wide checks, so that the teams on this computer take turns. A role can sit for a long time \
+    on a command that waits for its turn: that is not a stuck agent, so keep waiting and never tell it to stop the \
+    command or to run it without the prefix. `cornercase heavy` lists the commands that run and wait, and why. If a \
+    wait prints `shell`, the role ended its turn with a command still running or waiting: it has not answered yet, \
+    so wait for it with `cornercase wait --pane N --timeout 540` (no `--until`), which ends when its turn is really \
+    over.\n";
+
 fn pane_flags(flow: &Flow, members: &[Member]) -> String {
     let flags: Vec<String> = flow
         .roles
@@ -502,7 +523,7 @@ fn pane_flags(flow: &Flow, members: &[Member]) -> String {
     flags.join(" ")
 }
 
-fn rules(flow: &Flow, members: &[Member], own: Option<u64>, dir: Option<&Path>) -> String {
+fn rules(flow: &Flow, members: &[Member], own: Option<u64>, dir: Option<&Path>, heavy: bool) -> String {
     let others = pane_flags(flow, members);
     let mark = own.map_or_else(|| "cornercase mark".to_string(), |id| format!("cornercase mark --pane {id}"));
     format!(
@@ -534,7 +555,7 @@ fn rules(flow: &Flow, members: &[Member], own: Option<u64>, dir: Option<&Path>) 
          and end your turn with a short summary.\n\
          - These rules hold after the plan too: when the user asks for more work, send it to the agent that does \
          it, wait in the foreground until it answers, then report.\n",
-        context = [CONTEXT_RULE, FAILED_RULE].concat(),
+        context = [CONTEXT_RULE, FAILED_RULE, if heavy { HEAVY_RULE } else { "" }].concat(),
         panes = others,
         edit = if dir.is_some() { "the worktree's files" } else { "files" },
         only = if dir.is_some() { " The run's folder is the only place you write." } else { "" }
