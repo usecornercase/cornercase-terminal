@@ -161,6 +161,14 @@ mod unread_head {
     }
 
     #[test]
+    fn a_short_transcript_whose_last_line_is_unfinished_does_not_hold() {
+        let mut written = Written::new();
+        written.transcript.started = Some(at("2026-12-12T09:00:00.000Z"));
+        written.append(&format!("{OPENED}\n{}", &call("Read", false)[..40]));
+        assert!(!written.holds(at("2026-12-12T10:00:30.000Z")));
+    }
+
+    #[test]
     fn a_long_transcript_whose_tail_reaches_before_the_start_does_not_hold() {
         let mut written = Written::new();
         written.transcript.started = Some(at("2026-12-12T11:00:00.000Z"));

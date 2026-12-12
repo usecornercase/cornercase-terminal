@@ -337,7 +337,7 @@ impl Transcript {
         }
         self.len = std::fs::metadata(&self.path).map_or(0, |m| m.len());
         if batch.reset || std::mem::take(&mut self.fresh) {
-            self.scheduled = Scheduled::unseen(self.len > batch.bytes.len() as u64);
+            self.scheduled = Scheduled::unseen(batch.headless);
         }
         if let Some(mark) = batch.bytes.rsplit(|b| *b == b'\n').find_map(mark) {
             self.compaction.hides = matches!(mark, Mark::Compacted);
