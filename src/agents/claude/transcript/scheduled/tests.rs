@@ -90,6 +90,12 @@ mod wakeup {
 mod crons {
     use super::*;
 
+    fn started_at(stamp: &str) -> Written {
+        let mut written = Written::new();
+        written.transcript.started = Some(at(stamp));
+        written
+    }
+
     #[test]
     fn a_created_cron_holds_until_it_is_deleted() {
         let mut written = Written::opened();
@@ -100,10 +106,31 @@ mod crons {
     }
 
     #[test]
-    fn a_cron_in_the_history_does_not_count() {
-        let mut written = Written::new();
+    fn a_cron_from_before_the_agent_started_does_not_count() {
+        let mut written = started_at("2026-12-12T11:00:00.000Z");
         written.append(&format!("{OPENED}\n{}\n", call("CronCreate", false)));
-        assert!(!written.holds(at("2026-12-12T10:00:30.000Z")));
+        assert!(!written.holds(at("2026-12-12T11:00:30.000Z")));
+    }
+
+    #[test]
+    fn a_cron_in_the_first_read_after_the_agent_started_counts() {
+        let mut written = started_at("2026-12-12T09:00:00.000Z");
+        written.append(&format!("{OPENED}\n{}\n", call("CronCreate", false)));
+        assert!(written.holds(at("2026-12-12T10:00:30.000Z")));
+    }
+
+    #[test]
+    fn a_read_error_does_not_forget_a_counted_cron() {
+        let mut written = started_at("2026-12-12T09:00:00.000Z");
+        let cron = format!("{}\n", call("CronCreate", false));
+        written.append(&cron);
+        std::fs::remove_file(written.dir.path().join("session.jsonl")).expect("remove the transcript");
+        written.transcript.update();
+        assert!(written.holds(at("2026-12-12T10:00:30.000Z")));
+
+        written.append(&cron);
+        written.append(&format!("{}\n", call("CronDelete", false)));
+        assert!(!written.holds(at("2026-12-12T10:00:30.000Z")), "counted once when read again");
     }
 
     #[test]
@@ -111,5 +138,33 @@ mod crons {
         let mut written = Written::opened();
         written.append(&format!("{}\n", call("CronCreate", true)));
         assert!(!written.holds(at("2026-12-12T10:00:30.000Z")));
+    }
+}
+
+mod unread_head {
+    use super::*;
+
+    fn filler(stamp: &str) -> String {
+        let line = format!(
+            r#"{{"isSidechain":false,"type":"assistant","timestamp":"{stamp}","message":{{"role":"assistant","content":[{{"type":"text","text":"{}"}}],"usage":{{}}}},"uuid":"u"}}"#,
+            "x".repeat(4000)
+        );
+        format!("{line}\n").repeat(300)
+    }
+
+    #[test]
+    fn a_long_transcript_read_from_its_middle_holds_while_its_tail_is_all_after_the_start() {
+        let mut written = Written::new();
+        written.transcript.started = Some(at("2026-12-12T09:00:00.000Z"));
+        written.append(&filler("2026-12-12T10:00:00.000Z"));
+        assert!(written.holds(at("2026-12-12T10:00:30.000Z")));
+    }
+
+    #[test]
+    fn a_long_transcript_whose_tail_reaches_before_the_start_does_not_hold() {
+        let mut written = Written::new();
+        written.transcript.started = Some(at("2026-12-12T11:00:00.000Z"));
+        written.append(&filler("2026-12-12T10:00:00.000Z"));
+        assert!(!written.holds(at("2026-12-12T11:00:30.000Z")));
     }
 }

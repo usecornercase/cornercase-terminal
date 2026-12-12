@@ -232,7 +232,8 @@ pub(in crate::agents) struct Transcript {
     pub(in crate::agents) compaction: Compaction,
     pub(in crate::agents) failed: bool,
     pub(in crate::agents) scheduled: Scheduled,
-    read_once: bool,
+    pub(in crate::agents) started: Option<SystemTime>,
+    fresh: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -310,7 +311,8 @@ impl Transcript {
             compaction: Compaction::default(),
             failed: false,
             scheduled: Scheduled::default(),
-            read_once: false,
+            started: None,
+            fresh: true,
         }
     }
 
@@ -319,7 +321,6 @@ impl Transcript {
         self.interrupted = None;
         self.compaction = Compaction::default();
         self.failed = false;
-        self.scheduled = Scheduled::default();
     }
 
     pub(in crate::agents) fn update(&mut self) {
@@ -327,15 +328,17 @@ impl Transcript {
             self.forget_turn();
             self.len = 0;
             self.tail = Tail::default();
-            self.read_once = false;
+            self.fresh = true;
             return;
         };
         if batch.reset {
             self.forget_turn();
             self.prompted = None;
         }
-        let history = batch.reset || !std::mem::replace(&mut self.read_once, true);
         self.len = std::fs::metadata(&self.path).map_or(0, |m| m.len());
+        if batch.reset || std::mem::take(&mut self.fresh) {
+            self.scheduled = Scheduled::unseen(self.len > batch.bytes.len() as u64);
+        }
         if let Some(mark) = batch.bytes.rsplit(|b| *b == b'\n').find_map(mark) {
             self.compaction.hides = matches!(mark, Mark::Compacted);
             if let Mark::Reply(reply) = mark {
@@ -346,7 +349,7 @@ impl Transcript {
         for line in batch.bytes.split(|b| *b == b'\n') {
             let Some(entry) = claude_entry(line) else { continue };
             self.note_compaction(&entry);
-            self.scheduled.note(&entry, history, read_at);
+            self.scheduled.note(&entry, self.started, read_at);
             if entry["type"] == "user"
                 && entry["isSidechain"] != true
                 && std::str::from_utf8(line).is_ok_and(|line| line.contains(INTERRUPTED))

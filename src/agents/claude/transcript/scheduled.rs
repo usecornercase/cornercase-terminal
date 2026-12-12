@@ -16,18 +16,27 @@ const LATE: Duration = Duration::from_secs(60);
 pub(in crate::agents) struct Scheduled {
     wake_until: Option<SystemTime>,
     crons: u32,
+    unseen: bool,
 }
 
 impl Scheduled {
-    pub(in crate::agents) fn holds(&self, now: SystemTime) -> bool {
-        self.crons > 0 || self.wake_until.is_some_and(|until| until > now)
+    pub(super) fn unseen(head_unread: bool) -> Self {
+        Self { unseen: head_unread, ..Self::default() }
     }
 
-    pub(super) fn note(&mut self, entry: &Value, history: bool, read_at: SystemTime) {
+    pub(in crate::agents) fn holds(&self, now: SystemTime) -> bool {
+        self.unseen || self.crons > 0 || self.wake_until.is_some_and(|until| until > now)
+    }
+
+    pub(super) fn note(&mut self, entry: &Value, started: Option<SystemTime>, read_at: SystemTime) {
+        let at = counting::timestamp(entry).unwrap_or(read_at);
+        let history = started.is_some_and(|started| at < started);
+        if history {
+            self.unseen = false;
+        }
         if entry["type"] != "assistant" || entry["isSidechain"] == true {
             return;
         }
-        let at = counting::timestamp(entry).unwrap_or(read_at);
         let Some(content) = entry["message"]["content"].as_array() else { return };
         for call in content.iter().filter(|item| item["type"] == "tool_use") {
             self.call(call, at, history);
