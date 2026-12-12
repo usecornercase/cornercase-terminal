@@ -186,6 +186,7 @@ mod the_row_of_accounts {
     #[case::resuming(PaneBand::Resuming("resuming claude".into()), "resuming claude")]
     #[case::restarting(PaneBand::Restarts("restart in 3s".into()), "restart in 3s")]
     #[case::held(PaneBand::Held { text: "2 held".into(), queued: false }, "send")]
+    #[case::asleep(PaneBand::Asleep("claude".into()), "claude is asleep")]
     fn the_bands_and_the_scrollback_badge_sit_on_the_terminal_s_last_row(#[case] band: PaneBand, #[case] text: &str) {
         let mut shown = screen(b"$ ");
         shown.below = 7;

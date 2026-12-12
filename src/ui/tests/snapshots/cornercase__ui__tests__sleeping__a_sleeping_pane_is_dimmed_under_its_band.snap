@@ -1,0 +1,22 @@
+---
+source: src/ui/tests/sleeping.rs
+expression: render(&sleeping(asleep())).backend()
+---
+"  ⌕ search projects, workspaces, tabs                    │ $ claude                                 "
+"                                                         │ > fix the login form                     "
+" ▾ Projects                    │ ▾ Workspaces            │   done.                                  "
+"                               │                         │ >                                        "
+"▌ ~ (1)                        │                         │                                          "
+"                               │                         │                                          "
+"  + New                        │                         │                                          "
+"                               │                         │                                          "
+"                               │                         │                                          "
+"                               │                         │          claude is asleep   wake         "
+"                               │                         │                                          "
+"                               │                         │                                          "
+"                               │                         │                                          "
+"                               │                         │                                          "
+"                               │                         │                                          "
+" ───────────────────────────── │                         │                                          "
+"  Worktrees      Recap         │                         │                                          "
+"  More ▴                 Help  │                         │                                          "

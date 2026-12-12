@@ -162,3 +162,14 @@ fn a_machine_s_project_alone_has_its_bar() {
     let text = row_text(&t, bar());
     assert!(text.contains("claude") && text.contains("zsh"), "{text:?}");
 }
+
+#[test]
+fn a_sleeping_agents_tab_shows_the_moon_in_the_bar() {
+    let mut v = with_bar();
+    let shown = v.tab_bar.as_mut().expect("a bar");
+    shown.tabs[0].status = Some(Status::Idle);
+    shown.tabs[0].details.asleep = true;
+    let t = render(&v);
+
+    assert!(row_text(&t, bar()).contains("☾"), "{}", row_text(&t, bar()));
+}
