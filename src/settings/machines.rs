@@ -18,7 +18,7 @@ const ADD_NOTE: &str = "another computer you reach with ssh";
 const MEMORY_NOTE: &str = "what auto, the queue and flows here count on, unless a flow says";
 const HEAVY_MEMORY_NOTE: &str = "what cornercase heavy counts on, unless --memory says";
 const HEAVY_PRIORITY_NOTE: &str = "below the window, the agents and the shells";
-const HEAVY_FLOWS_NOTE: &str = "a flow's agents are told to put cornercase heavy before tests and builds";
+const HEAVY_FLOWS_NOTE: &str = "a flow's agents run tests and builds with cornercase heavy";
 
 pub(super) enum Picked {
     Machine { at: usize, machine: Machine, update: bool },

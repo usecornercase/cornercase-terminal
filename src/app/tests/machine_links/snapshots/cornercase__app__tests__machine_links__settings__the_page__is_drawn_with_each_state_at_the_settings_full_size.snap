@@ -1,6 +1,5 @@
 ---
 source: src/app/tests/machine_links/settings.rs
-assertion_line: 119
 expression: every_state().shown(WIDE)
 ---
 "  ⌕ search projects, workspaces, tabs                    │                                                                                      "
@@ -23,7 +22,7 @@ expression: every_state().shown(WIDE)
 "  │ Heavy commands                                                                                                                           │  "
 "  │   a command needs           3GB  what cornercase heavy counts on, unless --memory says                                                   │  "
 "  │   at low priority           [x] on  below the window, the agents and the shells                                                          │  "
-"  │   flows take turns          [x] on  a flow's agents are told to put cornercase heavy before tests and builds                             │  "
+"  │   flows take turns          [x] on  a flow's agents run tests and builds with cornercase heavy                                           │  "
 "  │                                                                                                                                          │  "
 "  │                                                                                                                                          │  "
 "  │                                                                                                                                          │  "

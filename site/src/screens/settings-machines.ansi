@@ -16,7 +16,7 @@
   [0m[38;5;8m│[39m [1m[38;5;8mHeavy commands[0m                                                                                         [38;5;8m│[2m[39m  
 [38;5;6m  [0m[38;5;8m│[39m [38;5;6m  [39ma command needs           3GB  [38;5;8mwhat cornercase heavy counts on, unless --memory says[39m                 [38;5;8m│[2m[39m  
 [38;5;6m[48;5;236m▌ [0m[38;5;8m│[39m [38;5;6m  [39mat low priority           [x] on  [38;5;8mbelow the window, the agents and the shells[39m                        [38;5;8m│[2m[39m  
-[38;5;6m  [0m[38;5;8m│[39m [38;5;6m  [39mflows take turns          [x] on  [38;5;8ma flow's agents are told to put cornercase heavy before tests and [39m [38;5;8m│[2m[39m  
+[38;5;6m  [0m[38;5;8m│[39m [38;5;6m  [39mflows take turns          [x] on  [38;5;8ma flow's agents run tests and builds with cornercase heavy[39m         [38;5;8m│[2m[39m  
   [0m[38;5;8m│[39m                                                                                                        [38;5;8m│[2m[39m  
   [0m[38;5;8m│[39m                                                                                                        [38;5;8m│[2m[39m  
 [38;5;6m  [0m[38;5;8m│[39m                                                                                                        [38;5;8m│[2m[39m  
