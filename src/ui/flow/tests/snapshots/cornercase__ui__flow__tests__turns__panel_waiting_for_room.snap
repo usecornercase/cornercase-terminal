@@ -12,7 +12,7 @@ expression: t.backend()
 "                                                "
 " Team · 5                                       "
 " ○ orchestrator  claude                  pane 4 "
-" ◐ coder         waiting for room        pane 5 "
+" ◐ coder         waiting for…  fix/coder pane 5 "
 " ◐ reviewer      gemini · gemini-2.5-pro pane 6 "
 " ◐ security      opencode                pane 7 "
 " · tester        closed                         "

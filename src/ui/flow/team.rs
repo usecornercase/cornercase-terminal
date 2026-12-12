@@ -63,11 +63,25 @@ fn fit(member: &Member, width: u16, longest: u16) -> Fit {
     let role = text::truncate_cells(&member.role, usize::from(role_w));
     let left = after_icon.saturating_sub(role_w.saturating_add(2));
     let said = member.state.words(&member.agent);
+    let branch = member.branch.as_deref().filter(|_| member.state != State::Closed);
+    let (agent, branch) =
+        if member.state.waits() { branch_first(said, branch, left) } else { words_first(said, branch, left) };
+    Fit { role, role_w, agent, branch, pane }
+}
+
+fn words_first(said: &str, branch: Option<&str>, left: u16) -> (Option<String>, Option<String>) {
     let agent = cut(said, left, MIN_TEXT);
     let left = left.saturating_sub(agent.as_deref().map_or(0, |a| cells(a).saturating_add(2)));
-    let branch = member.branch.as_deref().filter(|_| member.state != State::Closed);
     let branch = branch.filter(|b| cells(b).saturating_add(2) <= left).and_then(|b| cut(b, left - 2, MIN_BRANCH));
-    Fit { role, role_w, agent, branch, pane }
+    (agent, branch)
+}
+
+fn branch_first(said: &str, branch: Option<&str>, left: u16) -> (Option<String>, Option<String>) {
+    let kept = branch.map(|b| (b, cells(b).saturating_add(2))).filter(|&(_, w)| w.saturating_add(MIN_TEXT) <= left);
+    match kept {
+        Some((branch, used)) => (cut(said, left - used, MIN_TEXT), Some(branch.to_string())),
+        None => words_first(said, branch, left),
+    }
 }
 
 fn icon(member: &Member, look: Look, spin: Option<u8>, lit: bool) -> ratatui::text::Span<'static> {

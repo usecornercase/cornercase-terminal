@@ -34,6 +34,8 @@ fn a_member_whose_command_waits_for_a_turn_says_so_in_yellow() {
     let words = at(&view, WIDE, "waiting");
     assert_eq!(cell(&t, words.x, words.y).fg, Color::Yellow);
     assert_eq!(cell(&t, column(&t, (0, words.y), "pane 5"), words.y).fg, MUTED);
+    let branch = column(&t, (0, words.y), "fix/coder");
+    assert_eq!(cell(&t, branch, words.y).fg, MUTED);
 }
 
 #[test]
