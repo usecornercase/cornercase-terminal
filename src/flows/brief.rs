@@ -13,9 +13,11 @@ pub(super) const HEAVY_TOLD: &str = " Several teams may run on this computer at 
     runs as without the prefix, with its own output and exit status, but it may first wait for its turn and print \
     `cornercase: waiting for room` with the reason: that is not a failure, so never stop it, start it a second time \
     or run it without the prefix. Run it with your shell tool's longest time limit (600000 ms on Claude Code's \
-    Bash). If the tool stops waiting before the command has ended, check whether the command still runs: if it \
-    does, keep waiting for it and reading its output without ending your turn; if the tool ended it, run it again \
-    the same way.";
+    Bash). A command that may outlast that limit would be cut, so start it detached instead, with your shell tool's \
+    own way to run a command without holding the call or with its output and exit status written to files outside \
+    the worktree (the run's folder, if you have one), then keep checking until it has ended and read its exit \
+    status, without ending your turn. If the tool stops waiting before a command has ended, check whether it still \
+    runs: if it does, keep waiting for it the same way; if the tool ended it, start it again detached.";
 
 pub(crate) fn member(config: &Config, role: &Role, branch: Option<&str>, dir: Option<&Path>) -> String {
     let prompt = role.prompt.trim();

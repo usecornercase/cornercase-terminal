@@ -800,10 +800,13 @@ roles = ["reviewer"]
                 "not in front of the quick checks of what you just touched",
                 "`cornercase: waiting for room`",
                 "your shell tool's longest time limit",
+                "start it detached instead",
+                "its output and exit status written to files outside the worktree",
+                "read its exit status, without ending your turn",
             ],
         );
         assert_eq!(text.matches(WAIT_FIRST).count(), 1, "{text}");
-        assert!(text.ends_with(&format!("the same way. {WAIT_FIRST}")), "{text}");
+        assert!(text.ends_with(&format!("start it again detached. {WAIT_FIRST}")), "{text}");
     }
 
     #[test]

@@ -16,7 +16,7 @@ The command runs in your terminal, as without the prefix: its output, its input,
 
 ## Flows tell their agents
 
-You do not have to set anything up for a [flow](../flows/): cornercase tells every role of every run, and its orchestrator, to put `cornercase heavy --` in front of builds, full test suites and project-wide checks, and not in front of the quick checks of what it just touched. It also tells them that a command waiting for its turn is not a failure, so they never stop it, start it twice or run it without the prefix, and that they keep waiting for it with their shell tool's longest time limit. The text comes from cornercase, not from the flow file, so built-in flows, your own and flows saved by older versions all get it.
+You do not have to set anything up for a [flow](../flows/): cornercase tells every role of every run, and its orchestrator, to put `cornercase heavy --` in front of builds, full test suites and project-wide checks, and not in front of the quick checks of what it just touched. It also tells them that a command waiting for its turn is not a failure, so they never stop it, start it twice or run it without the prefix, and that they wait for it with their shell tool's longest time limit, or, for one that may outlast that limit, start it detached with its output and exit status written to files, then wait for it to end and read its exit status. The text comes from cornercase, not from the flow file, so built-in flows, your own and flows saved by older versions all get it.
 
 While a role's command waits, the Flow panel says `waiting for room` in yellow where its agent goes, in its team row and its box, and `cornercase flow runs` says `working, waiting for room`. A click on the role goes to its pane, where the command says why it waits; **More ▴ › processes** or `cornercase heavy start` starts it now.
 
@@ -32,7 +32,8 @@ in front of every build, full test suite and project-wide type check or lint you
 (`cornercase heavy -- COMMAND ARGS`), and not in front of the quick checks of what you just touched.
 The command may first wait for its turn and print `cornercase: waiting for room` with the reason:
 that is not a failure, so never stop it, start it a second time or run it without the prefix.
-Run it with your shell tool's longest time limit, and keep waiting for it while it runs.
+Run it with your shell tool's longest time limit. If it may outlast that limit, start it detached instead,
+with its output and exit status written to files, then keep checking until it has ended and read its exit status.
 ```
 
 ## When a command starts
