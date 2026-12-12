@@ -12,7 +12,7 @@ use crate::control::contract::Refusal;
 use crate::project::Hierarchy;
 
 impl App {
-    fn closed_target(&self, asker: Asker, workspace: Option<u64>) -> Result<u64, Refusal> {
+    pub(super) fn closed_target(&self, asker: Asker, workspace: Option<u64>) -> Result<u64, Refusal> {
         if let Some(id) = workspace {
             return Ok(id);
         }

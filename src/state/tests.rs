@@ -58,6 +58,7 @@ mod file {
             closed: None,
             exited_agent: None,
             bot: None,
+            asleep: false,
         }
     }
 
@@ -690,6 +691,7 @@ mod mapping {
             closed: None,
             exited_agent: None,
             bot: None,
+            asleep: false,
         };
         TabState { name: None, panes: vec![pane; panes], active, layout: None }
     }

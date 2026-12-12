@@ -283,6 +283,10 @@ impl Reader {
         self.live
     }
 
+    pub(in crate::agents) fn scheduled(&self, now: SystemTime) -> bool {
+        self.transcript.as_ref().is_some_and(|transcript| transcript.scheduled.holds(now))
+    }
+
     pub(in crate::agents) fn activity(&self, title: &str) -> Activity {
         let activity =
             self.session.as_ref().and_then(Session::activity).or_else(|| from_title(title)).unwrap_or(Activity::Idle);

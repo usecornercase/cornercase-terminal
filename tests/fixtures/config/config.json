@@ -48,6 +48,7 @@
   "accept_trust_prompts": true,
   "resume_agents": false,
   "keep_awake": true,
+  "sleep_idle_minutes": 30,
   "recap_agent": "codex",
   "recap_account": "work",
   "recap_model": "gpt-5",

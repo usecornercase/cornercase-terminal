@@ -362,6 +362,13 @@ impl Pane {
         self.reader.as_ref()?.folder()
     }
 
+    pub(crate) fn scheduled(&self, now: SystemTime) -> bool {
+        match &self.reader {
+            Some(Reader::Claude(reader)) => reader.scheduled(now),
+            _ => false,
+        }
+    }
+
     pub(crate) fn breakdown_target(&self, account: Option<PathBuf>) -> Option<Target> {
         let (pid, _) = self.agent?;
         match self.reader.as_ref()? {

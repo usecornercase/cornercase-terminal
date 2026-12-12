@@ -716,6 +716,7 @@ mod run_setup;
 mod searching;
 mod section_folds;
 mod setup;
+mod sleep;
 mod start_server;
 mod stats_cached;
 mod subagents;

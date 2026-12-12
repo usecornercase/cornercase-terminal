@@ -182,6 +182,20 @@ impl Pane {
             Self { marks: Marks { unseen, pending }, restored: unseen || pending, notified: true, ..Self::default() };
     }
 
+    pub(crate) fn asleep(agent: &str, unseen: bool, pending: bool) -> Self {
+        Self {
+            agent: Some(agent.to_string()),
+            activity: Some(Activity::Idle),
+            marks: Marks { unseen, pending },
+            notified: true,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn rest(&mut self, seen: bool, now: Instant) -> Option<Status> {
+        self.update(self.activity, seen, now)
+    }
+
     pub(crate) fn give_up(&mut self) {
         if self.restored && self.agent.is_none() {
             *self = Self::default();

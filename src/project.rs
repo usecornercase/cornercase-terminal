@@ -99,6 +99,11 @@ impl Tab {
             .max()
     }
 
+    pub(crate) fn asleep(&self) -> bool {
+        let agents = self.panes.iter().filter_map(|t| t.agent.status().map(|status| (status, t.asleep())));
+        agents.max_by_key(|(status, _)| *status).is_some_and(|(_, asleep)| asleep)
+    }
+
     pub(crate) fn bot(&self) -> Option<&str> {
         let tagged = |term: &&Term| term.bot.is_some();
         self.pane().filter(tagged).or_else(|| self.panes.iter().find(tagged)).and_then(|term| term.bot.as_deref())

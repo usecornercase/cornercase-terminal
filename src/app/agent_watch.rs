@@ -76,6 +76,7 @@ pub(super) struct AgentRuntime {
     pub(super) restarts: Restarts,
     pub(super) closed: ClosedAgents,
     pub(super) contexts: super::context_dialog::Contexts,
+    pub(super) sleeps: super::agent_sleep::Sleeps,
 }
 
 impl AgentRuntime {
@@ -91,6 +92,7 @@ impl AgentRuntime {
             restarts: Restarts::default(),
             closed: ClosedAgents::default(),
             contexts: super::context_dialog::Contexts::default(),
+            sleeps: super::agent_sleep::Sleeps::default(),
         }
     }
 
@@ -175,6 +177,7 @@ impl App {
         let Round { samples, notices, prompts, prompt_times, .. } = round;
         if read {
             self.after_read(clock, elapsed, (&prompt_times, &samples));
+            self.sleep_round(now);
         }
         self.count_star_prompts(prompts);
         self.send_notices(notices);
@@ -394,6 +397,11 @@ impl Round<'_> {
 
     fn tab(&mut self, panes: &mut [Term], seen: bool, measure: bool, at: (u64, u64)) {
         for term in panes {
+            if term.asleep() {
+                term.agent.rest(seen, self.now);
+                term.agent.stamp(self.clock);
+                continue;
+            }
             if self.read {
                 self.read_term(term, seen, at);
             } else if seen {

@@ -92,6 +92,7 @@ fn restoring_preserves_the_saved_state(#[case] changes: bool, #[case] todo: bool
                 closed: None,
                 exited_agent: None,
                 bot: None,
+                asleep: false,
             },
             PaneState {
                 cwd: Some(paths[3].clone()),
@@ -107,6 +108,7 @@ fn restoring_preserves_the_saved_state(#[case] changes: bool, #[case] todo: bool
                 closed: None,
                 exited_agent: None,
                 bot: None,
+                asleep: false,
             },
         ],
         active: 1,
@@ -155,6 +157,7 @@ fn restoring_preserves_the_saved_state(#[case] changes: bool, #[case] todo: bool
                                         closed: None,
                                         exited_agent: None,
                                         bot: None,
+                                        asleep: false,
                                     }],
                                     active: 0,
                                     layout: None,
@@ -284,6 +287,7 @@ fn with_a_locked_pane(dir: &Path, locked: &Locked) -> WorkspaceState {
         closed: None,
         exited_agent: None,
         bot: None,
+        asleep: false,
     });
     ws
 }

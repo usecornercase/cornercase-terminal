@@ -54,6 +54,14 @@ fn exited_text(pane: u64, role: &str, workspace: u64) -> String {
     )
 }
 
+fn asleep_keys(pane: u64, waking: bool) -> String {
+    let state = if waking { "is waking" } else { "is asleep" };
+    format!(
+        "pane {pane} {state}: wake it with `cornercase agents wake --pane {pane}`, or use `cornercase send`, which \
+         wakes it"
+    )
+}
+
 const TEAM_RESTART_THEN: &str = ": end your turn now; you will be told when the team is back, or that it did not restart, and can send it again then";
 
 fn turn_over(agent: &activity::Pane) -> Option<bool> {
@@ -68,6 +76,7 @@ impl App {
             self.refused_for_team(pane, asker.caller);
             return Err(refusal);
         }
+        self.wake_to_send(pane, now)?;
         let wait = send.wait.then(|| Condition::of(send.until)).transpose()?;
         if let Some(until) = &wait {
             self.can_wait(asker.caller, pane, until)?;
@@ -113,7 +122,7 @@ impl App {
         if let Some(why) = self.team_restart_holds(pane) {
             return Err(conflict(format!("{why}, so nothing was sent to pane {pane}{TEAM_RESTART_THEN}")));
         }
-        if !force && self.resume_holds(pane) {
+        if !force && self.resume_holds(pane) && !self.agents.sleeps.waking(pane) {
             return Err(format!(
                 "pane {pane} is restarting or resuming its agent, and what you send would reach its shell or its \
                  start-up instead; send again once `cornercase status` no longer shows it resuming, or with --force"
@@ -137,6 +146,13 @@ impl App {
             .into());
         }
         Ok(())
+    }
+
+    fn wake_to_send(&mut self, pane: u64, now: Instant) -> Result<(), Refusal> {
+        if !self.projects.pane_by(pane).is_some_and(term::Term::asleep) {
+            return Ok(());
+        }
+        self.wake_pane(pane, now).map_err(|why| format!("pane {pane} is asleep and could not be woken: {why}").into())
     }
 
     pub(super) fn refused_for_team(&mut self, pane: u64, caller: Option<u64>) {
@@ -216,6 +232,9 @@ impl App {
         if let Some(why) = self.team_restart_holds(pane).filter(|_| moving || !self.asks(pane)) {
             self.note_team_refusal(pane, asker.caller);
             return Err(conflict(format!("{why}, so no key was pressed in pane {pane}{TEAM_RESTART_THEN}")));
+        }
+        if self.dozing(pane) {
+            return Err(conflict(asleep_keys(pane, self.agents.sleeps.waking(pane))));
         }
         let term = self.projects.pane_by_mut(pane).ok_or_else(|| none("pane", pane))?;
         let enter = events.iter().any(|key| key.code == KeyCode::Enter);

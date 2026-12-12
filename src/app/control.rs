@@ -33,6 +33,7 @@ mod relay;
 mod route;
 mod search;
 mod setup;
+mod sleep;
 mod stats;
 mod status;
 mod talk;
@@ -107,7 +108,7 @@ pub(super) struct Clients {
     pub(super) pairings: pair::Pairings,
     pub(super) bots: boundary::BotClients,
     confirm_within: Duration,
-    typing_holds: Duration,
+    pub(super) typing_holds: Duration,
 }
 
 impl Default for Clients {
@@ -650,7 +651,7 @@ impl App {
     }
 
     fn watched_agent(&self, term: &Term) -> Result<(), Option<String>> {
-        if term.agent.status().is_some() {
+        if term.agent.status().is_some() || self.dozing(term.id) {
             return Ok(());
         }
         match agents::detect(&self.config, &term.foreground_args()) {

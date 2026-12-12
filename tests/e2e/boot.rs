@@ -722,6 +722,8 @@ mod acting {
             vec!["agents", "close", "--workspace", &workspace, "--check"],
             vec!["agents", "reopen", "--workspace", &workspace],
             vec!["agents", "forget", "--workspace", &workspace, "--yes"],
+            vec!["agents", "sleep", "--workspace", &workspace],
+            vec!["agents", "wake", "--workspace", &workspace],
             vec!["changes", "viewed", "a.txt", "--workspace", &workspace],
             vec!["changes", "stage", "a.txt", "--workspace", &workspace],
             vec!["changes", "unstage", "a.txt", "--workspace", &workspace],

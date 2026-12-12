@@ -36,6 +36,7 @@ fn details(model: &str, percent: Option<u16>) -> Details {
         account: None,
         compacted: false,
         by: None,
+        asleep: false,
     }
 }
 

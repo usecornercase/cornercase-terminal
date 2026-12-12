@@ -273,7 +273,11 @@ impl App {
         (resume, line)
     }
 
-    pub(super) fn pane_folder(&self, pane: u64, preferred: Option<PathBuf>) -> std::result::Result<PathBuf, String> {
+    pub(in crate::app) fn pane_folder(
+        &self,
+        pane: u64,
+        preferred: Option<PathBuf>,
+    ) -> std::result::Result<PathBuf, String> {
         let fallback = || self.projects.tab_with_pane(pane).map(|(path, _)| path.to_path_buf());
         preferred.filter(|dir| dir.is_dir()).or_else(fallback).ok_or_else(|| "the pane has no folder".to_string())
     }
@@ -388,12 +392,16 @@ impl App {
     }
 
     fn restore_resume(&mut self, plan: &Plan, now: Instant) {
-        if let Some(term) = self.projects.pane_by_mut(plan.pane)
-            && let Some(state) = plan.resume.clone()
-        {
+        if let Some(state) = plan.resume.clone() {
+            self.restore_resumed(plan.pane, state, plan.marks, now);
+        }
+    }
+
+    pub(in crate::app) fn restore_resumed(&mut self, pane: u64, state: AgentState, marks: (bool, bool), now: Instant) {
+        if let Some(term) = self.projects.pane_by_mut(pane) {
             term.resume = Some(state);
             term.resuming = Some(now + RESUME_GRACE);
-            term.agent.restore(plan.marks.0, plan.marks.1);
+            term.agent.restore(marks.0, marks.1);
         }
     }
 

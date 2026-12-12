@@ -12,6 +12,10 @@ use crate::agents::context::jsonl::{Batch, Tail};
 use crate::agents::context::{Compaction, Context, Look, fresh, percent};
 use crate::process;
 
+mod scheduled;
+
+use self::scheduled::Scheduled;
+
 const DIR_NAME_MAX: usize = 200;
 const STANDARD_WINDOW: u64 = 200_000;
 const LONG_WINDOW: u64 = 1_000_000;
@@ -227,6 +231,8 @@ pub(in crate::agents) struct Transcript {
     pub(in crate::agents) interrupted: Option<SystemTime>,
     pub(in crate::agents) compaction: Compaction,
     pub(in crate::agents) failed: bool,
+    pub(in crate::agents) scheduled: Scheduled,
+    read_once: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -303,26 +309,32 @@ impl Transcript {
             interrupted: None,
             compaction: Compaction::default(),
             failed: false,
+            scheduled: Scheduled::default(),
+            read_once: false,
         }
+    }
+
+    fn forget_turn(&mut self) {
+        self.reply = None;
+        self.interrupted = None;
+        self.compaction = Compaction::default();
+        self.failed = false;
+        self.scheduled = Scheduled::default();
     }
 
     pub(in crate::agents) fn update(&mut self) {
         let Ok(batch) = self.tail.read(&self.path) else {
-            self.reply = None;
-            self.interrupted = None;
-            self.compaction = Compaction::default();
-            self.failed = false;
+            self.forget_turn();
             self.len = 0;
             self.tail = Tail::default();
+            self.read_once = false;
             return;
         };
         if batch.reset {
-            self.reply = None;
+            self.forget_turn();
             self.prompted = None;
-            self.interrupted = None;
-            self.compaction = Compaction::default();
-            self.failed = false;
         }
+        let history = batch.reset || !std::mem::replace(&mut self.read_once, true);
         self.len = std::fs::metadata(&self.path).map_or(0, |m| m.len());
         if let Some(mark) = batch.bytes.rsplit(|b| *b == b'\n').find_map(mark) {
             self.compaction.hides = matches!(mark, Mark::Compacted);
@@ -334,6 +346,7 @@ impl Transcript {
         for line in batch.bytes.split(|b| *b == b'\n') {
             let Some(entry) = claude_entry(line) else { continue };
             self.note_compaction(&entry);
+            self.scheduled.note(&entry, history, read_at);
             if entry["type"] == "user"
                 && entry["isSidechain"] != true
                 && std::str::from_utf8(line).is_ok_and(|line| line.contains(INTERRUPTED))
@@ -396,6 +409,7 @@ fn relevant_claude(line: &str) -> bool {
         INTERRUPTED,
     ]
     .iter()
+    .chain(&scheduled::MARKERS)
     .any(|marker| line.contains(marker))
 }
 

@@ -10,7 +10,7 @@ machine, through ssh.";
 macro_rules! boot_commands {
     () => {
         "account add, account login, account restart, agents close, agents forget, agents reopen,
-changes base, changes discard, changes file, changes gap, changes list, changes merge-check,
+agents sleep, agents wake, changes base, changes discard, changes file, changes gap, changes list, changes merge-check,
 changes shared, changes stage, changes unstage, changes viewed, clone, close, collapse,
 config project, context, events, expand, files list, files read, files search, flow account, flow
 close-when-merged, flow default, flow delete, flow export, flow files, flow import, flow list,
@@ -946,10 +946,22 @@ saw one, else from its role's prompt, and the orchestrator last; that needs no w
 for good, asks first on a terminal and needs --yes in a script, and ends a kept flow run. Closed agents survive a \
 restart of the server and show as `closed_agents` in `status --json`; removing the workspace forgets them.
 
+`sleep` puts agents whose turn is over to sleep: their process and everything it started end, and the pane keeps its \
+place, its id and its last screen. It acts on every agent of the workspace, of the tab --tab names, or of each --pane, \
+and skips, saying why, an agent that works, waits for an answer, shows a dialog, is on screen, runs a command in the \
+background or subagents, started a program that listens on a port (or one listens in its worktree), has a task \
+scheduled, holds a draft, has a message on its way, or cannot resume its conversation (opencode never sleeps); one \
+--pane refused is an error. `wake` brings sleeping agents back, each in its own conversation, and answers once the \
+wake has started; `cornercase send` to a sleeping agent wakes it too and delivers the message once it is back. \
+Sleeping agents show as `asleep` in `status --json` and stay asleep across a restart of the server.
+
 Examples:
   cornercase agents close
   cornercase agents close --worktree fix/login --check
   cornercase agents close --workspace 7 --force --json
   cornercase agents reopen --workspace 7
   cornercase agents forget --workspace 7 --yes
+  cornercase agents sleep --tab 12
+  cornercase agents sleep --pane 31 --json
+  cornercase agents wake --workspace 7
 ";

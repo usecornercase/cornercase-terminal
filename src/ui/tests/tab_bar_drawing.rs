@@ -9,6 +9,7 @@ fn with_bar() -> View<'static> {
         account: None,
         compacted: false,
         by: None,
+        asleep: false,
     };
     let claude = TabEntry { status: Some(Status::Working), details: details.clone(), ..TabEntry::from("claude") };
     let tabs = vec![claude, TabEntry::from("zsh")];

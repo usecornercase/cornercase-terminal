@@ -1,0 +1,1 @@
+{"parentUuid":"b1","isSidechain":false,"message":{"model":"claude-opus-4-7","id":"msg_2","type":"message","role":"assistant","content":[{"type":"tool_use","id":"toolu_2","name":"ScheduleWakeup","input":{"stop":true}}],"stop_reason":"tool_use"},"requestId":"req_2","type":"assistant","uuid":"c1","timestamp":"2026-12-12T10:01:00.000Z","version":"2.1.341"}

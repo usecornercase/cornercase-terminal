@@ -169,7 +169,10 @@ pub(crate) use icons::{glyphs, lucide, tint};
 pub(crate) use layout::COMPACT_BUTTON_WIDTH;
 pub use layout::{Areas, Border, COMPACT_PITCH, COMPACT_WIDTH, changes_button, layout, layout_with};
 pub(crate) use layout::{BotsShape, Nav, Screen, full_layout};
-pub(crate) use pane::{PaneBand, TabView, held_notice, restart_notice, resume_notice, scrollback_badge, split_footer};
+pub(crate) use pane::{
+    PaneBand, TabView, asleep_notice, held_notice, not_resumed_notice, restart_notice, resume_notice, scrollback_badge,
+    split_footer,
+};
 pub(crate) use remote_access::{RemoteAccess, done as remote_done};
 pub(crate) use remote_card::{RemoteCard, RemoteNote, Retry, retrying};
 pub(crate) use remote_tab::{RemoteTab, remote_rect};

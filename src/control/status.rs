@@ -146,6 +146,7 @@ impl Report {
             memory: pane.memory,
             compacted: pane.compacted,
             since: pane.since.clone(),
+            asleep: pane.asleep,
         }
     }
 }
@@ -193,10 +194,11 @@ pub struct PaneRow {
     pub(crate) memory: Option<u64>,
     pub(crate) compacted: bool,
     pub(crate) since: Option<String>,
+    pub(crate) asleep: bool,
 }
 
 impl PaneRow {
-    pub const COLUMNS: [&str; 33] = [
+    pub const COLUMNS: [&str; 34] = [
         "pane",
         "tab",
         "workspace",
@@ -230,6 +232,7 @@ impl PaneRow {
         "memory",
         "compacted",
         "since",
+        "asleep",
     ];
 }
 
@@ -467,4 +470,6 @@ pub struct PaneInfo {
     pub(crate) bot: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) since: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) asleep: bool,
 }
