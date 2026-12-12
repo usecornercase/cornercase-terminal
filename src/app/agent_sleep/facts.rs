@@ -1,5 +1,6 @@
 use std::time::{Instant, SystemTime};
 
+use super::Scan;
 use crate::agents::sleep::{Facts, Listening};
 use crate::agents::{self, AgentState};
 use crate::app::App;
@@ -10,7 +11,7 @@ use crate::project::Hierarchy;
 use crate::term::Term;
 
 impl App {
-    pub(in crate::app) fn sleep_facts(&self, pane: u64, ports: Option<&[Port]>, now: Instant) -> Option<Facts> {
+    pub(in crate::app) fn sleep_facts(&self, pane: u64, scan: Option<&Scan>, now: Instant) -> Option<Facts> {
         let term = self.projects.pane_by(pane)?;
         let status = term.agent.status();
         let asleep = term.asleep();
@@ -24,7 +25,8 @@ impl App {
             on_screen: self.projects.tab_with_pane(pane).is_some_and(|(_, tab)| self.seen_tabs().contains(&tab.id)),
             background_shell: term.agent.background_shell(),
             subagents: term.agent.waits_on_subagents() || term.context.subagents() > 0,
-            listening: ports.and_then(|ports| self.listening(pane, ports)),
+            listening: scan.and_then(|scan| self.listening(pane, &scan.ports)),
+            others: scan.and_then(|scan| scan.others(pane)),
             scheduled: term.context.scheduled(SystemTime::now()),
             draft: term.draft(now) || term.typing.recent(now, self.clients.typing_holds),
             sending: self.held_sends(pane) > 0 || self.sending(pane) || self.sends_to(pane),

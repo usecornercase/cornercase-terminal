@@ -1,6 +1,7 @@
 use std::time::Instant;
 
 pub(in crate::app) use self::restore::Dormant;
+use crate::agents::sleep::Others;
 use crate::ports::Port;
 
 mod ask;
@@ -47,15 +48,27 @@ pub(in crate::app) enum Origin {
 
 #[derive(Debug)]
 pub(in crate::app) struct Check {
-    panes: Vec<(u64, u32)>,
-    origin: Origin,
-    skipped: Vec<(u64, String)>,
+    pub(in crate::app) panes: Vec<(u64, u32)>,
+    pub(in crate::app) origin: Origin,
+    pub(in crate::app) skipped: Vec<(u64, String)>,
 }
 
 #[derive(Debug)]
 pub(crate) struct Checked {
-    check: Check,
+    pub(in crate::app) check: Check,
+    pub(in crate::app) scan: Option<Scan>,
+}
+
+#[derive(Debug, Default)]
+pub(in crate::app) struct Scan {
     ports: Vec<Port>,
+    others: Vec<(u64, Option<Others>)>,
+}
+
+impl Scan {
+    fn others(&self, pane: u64) -> Option<Others> {
+        self.others.iter().find(|(of, _)| *of == pane).map_or(Some(Others::Unread), |(_, others)| *others)
+    }
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]

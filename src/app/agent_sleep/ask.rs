@@ -1,16 +1,17 @@
 use std::path::Path;
 use std::time::Instant;
 
-use super::{CANNOT_RESUME, Check, Checked, Origin, Slept};
+use super::{CANNOT_RESUME, Check, Checked, Origin, Scan, Slept};
 use crate::agents::activity::Status;
-use crate::agents::sleep::{self, Asked, Stop};
+use crate::agents::sleep::{self, Asked, Stop, Watch};
 use crate::app::App;
 use crate::app::event::AppEvent;
 use crate::app::toast::Toast;
 use crate::log::{self, Job, Level};
-use crate::ports;
+use crate::ports::{self, Places};
 use crate::processes::stop;
 use crate::project::Hierarchy;
+use crate::term::Term;
 use crate::{text, ui};
 
 impl App {
@@ -18,29 +19,32 @@ impl App {
         let asked = if origin == Origin::Idle { Asked::Idle } else { Asked::Hand };
         let mut check = Check { panes: Vec::new(), origin, skipped: Vec::new() };
         for pane in panes {
-            let Some(facts) = self.sleep_facts(pane, None, now) else { continue };
+            let Some(facts) = self.sleep_facts(pane, None, now) else {
+                check.skipped.push((pane, Stop::Gone.why("")));
+                continue;
+            };
             match sleep::decide(&facts, asked) {
                 Ok(()) => check.panes.extend(self.projects.pane_by(pane).map(|term| (pane, term.generation()))),
                 Err(stop) => check.skipped.push((pane, self.stop_words(pane, stop))),
             }
         }
         if check.panes.is_empty() {
-            self.sleep_checked(Checked { check, ports: Vec::new() }, now);
+            self.sleep_checked(Checked { check, scan: Some(Scan::default()) }, now);
             return;
         }
         if origin == Origin::Idle {
             self.agents.sleeps.idle_checking = true;
         }
-        let places = self.port_places();
+        let (places, watches) = (self.port_places(), self.sleep_watches(&check));
         let job = Job::new(Level::Debug, "app", "sleep check").with("panes", check.panes.len());
         self.spawn_job(
             job,
-            move || Ok(ports::scan(&places, None)),
-            move |found, _| Some(AppEvent::SleepChecked(Box::new(Checked { check, ports: found.unwrap_or_default() }))),
+            move || Ok(scan(&places, &watches)),
+            move |found, _| Some(AppEvent::SleepChecked(Box::new(Checked { check, scan: found.ok() }))),
         );
     }
 
-    pub(in crate::app) fn sleep_checked(&mut self, Checked { check, ports }: Checked, now: Instant) {
+    pub(in crate::app) fn sleep_checked(&mut self, Checked { check, scan }: Checked, now: Instant) {
         let Check { panes, origin, mut skipped } = check;
         if origin == Origin::Idle {
             self.agents.sleeps.idle_checking = false;
@@ -48,12 +52,7 @@ impl App {
         let asked = if origin == Origin::Idle { Asked::Idle } else { Asked::Hand };
         let (mut asleep, mut freed) = (Vec::new(), None);
         for (pane, generation) in panes {
-            let same = self.projects.pane_by(pane).is_some_and(|term| term.generation() == generation);
-            let decided = match self.sleep_facts(pane, Some(&ports), now).filter(|_| same) {
-                Some(facts) => sleep::decide(&facts, asked).and_then(|()| self.fall_asleep(pane)),
-                None => continue,
-            };
-            match decided {
+            match self.sleep_one((pane, generation), scan.as_ref(), asked, now) {
                 Ok(bytes) => {
                     asleep.push(pane);
                     freed = [freed, bytes].into_iter().flatten().reduce(u64::saturating_add);
@@ -62,6 +61,32 @@ impl App {
             }
         }
         self.sleep_answered(origin, Slept { asleep, freed, skipped });
+    }
+
+    fn sleep_one(
+        &mut self,
+        (pane, generation): (u64, u32),
+        scan: Option<&Scan>,
+        asked: Asked,
+        now: Instant,
+    ) -> Result<Option<u64>, Stop> {
+        let term = self.projects.pane_by(pane).ok_or(Stop::Gone)?;
+        if term.generation() != generation {
+            return Err(Stop::Changed);
+        }
+        let facts = self.sleep_facts(pane, Some(scan.ok_or(Stop::Unchecked)?), now).ok_or(Stop::Gone)?;
+        sleep::decide(&facts, asked)?;
+        self.fall_asleep(pane)
+    }
+
+    fn sleep_watches(&self, check: &Check) -> Vec<Watch> {
+        let watch = |term: &Term| Watch {
+            pane: term.id,
+            shell: term.shell_pid(),
+            agent: term.agent_pid.or_else(|| term.foreground_pid().filter(|&pid| Some(pid) != term.shell_pid())),
+            late: !term.agent.agent().is_some_and(sleep::sees_background),
+        };
+        check.panes.iter().filter_map(|&(pane, _)| self.projects.pane_by(pane).map(watch)).collect()
     }
 
     fn sleep_answered(&mut self, origin: Origin, slept: Slept) {
@@ -122,4 +147,9 @@ impl App {
         let freed = freed.map(|bytes| format!(" · freed {}", text::size(bytes))).unwrap_or_default();
         format!("{} is asleep{freed}", self.sleeper_name(pane))
     }
+}
+
+fn scan(places: &Places, watches: &[Watch]) -> Scan {
+    let others = watches.iter().map(|watch| (watch.pane, sleep::read_others(watch))).collect();
+    Scan { ports: ports::scan(places, None), others }
 }

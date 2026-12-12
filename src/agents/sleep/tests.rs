@@ -48,6 +48,12 @@ mod decide {
         Facts { listening: Some(Listening::Worktree(5173)), ..resting() },
         Stop::Listening(Listening::Worktree(5173))
     )]
+    #[case::something_beside_the_agent(
+        Facts { others: Some(Others::Beside), ..resting() },
+        Stop::Others(Others::Beside)
+    )]
+    #[case::a_late_program(Facts { others: Some(Others::Late), ..resting() }, Stop::Others(Others::Late))]
+    #[case::unread_processes(Facts { others: Some(Others::Unread), ..resting() }, Stop::Others(Others::Unread))]
     #[case::scheduled(Facts { scheduled: true, ..resting() }, Stop::Scheduled)]
     #[case::draft(Facts { draft: true, ..resting() }, Stop::Draft)]
     #[case::sending(Facts { sending: true, ..resting() }, Stop::Sending)]
@@ -132,6 +138,12 @@ mod why {
     #[case::subagents(Stop::Subagents, "has subagents at work")]
     #[case::pane_port(Stop::Listening(Listening::Pane(3000)), "a program it started listens on port 3000")]
     #[case::worktree_port(Stop::Listening(Listening::Worktree(80)), "a program in its worktree listens on port 80")]
+    #[case::beside(Stop::Others(Others::Beside), "its shell runs something besides the agent")]
+    #[case::late(Stop::Others(Others::Late), "runs a program it started after it began")]
+    #[case::processes_unread(Stop::Others(Others::Unread), "cornercase cannot read its processes")]
+    #[case::unchecked(Stop::Unchecked, "cornercase could not check its ports and processes")]
+    #[case::gone(Stop::Gone, "is gone")]
+    #[case::changed(Stop::Changed, "changed while it was checked")]
     #[case::scheduled(Stop::Scheduled, "has a scheduled task that would not run")]
     #[case::draft(Stop::Draft, "holds a draft")]
     #[case::sending(Stop::Sending, "a message is on its way to it")]

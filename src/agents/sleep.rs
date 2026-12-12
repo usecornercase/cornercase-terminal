@@ -3,6 +3,10 @@ use std::time::Duration;
 use super::activity::Status;
 use super::opencode;
 
+mod others;
+
+pub(crate) use self::others::{Others, Watch, read as read_others};
+
 pub(crate) const GAP: Duration = Duration::from_secs(15);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,6 +34,7 @@ pub(crate) struct Facts {
     pub(crate) background_shell: bool,
     pub(crate) subagents: bool,
     pub(crate) listening: Option<Listening>,
+    pub(crate) others: Option<Others>,
     pub(crate) scheduled: bool,
     pub(crate) draft: bool,
     pub(crate) sending: bool,
@@ -51,6 +56,10 @@ pub(crate) enum Stop {
     BackgroundShell,
     Subagents,
     Listening(Listening),
+    Others(Others),
+    Unchecked,
+    Gone,
+    Changed,
     Scheduled,
     Draft,
     Sending,
@@ -74,6 +83,12 @@ impl Stop {
             Self::Subagents => "has subagents at work".into(),
             Self::Listening(Listening::Pane(port)) => format!("a program it started listens on port {port}"),
             Self::Listening(Listening::Worktree(port)) => format!("a program in its worktree listens on port {port}"),
+            Self::Others(Others::Beside) => "its shell runs something besides the agent".into(),
+            Self::Others(Others::Late) => "runs a program it started after it began".into(),
+            Self::Others(Others::Unread) => "cornercase cannot read its processes".into(),
+            Self::Unchecked => "cornercase could not check its ports and processes".into(),
+            Self::Gone => "is gone".into(),
+            Self::Changed => "changed while it was checked".into(),
             Self::Scheduled => "has a scheduled task that would not run".into(),
             Self::Draft => "holds a draft".into(),
             Self::Sending => "a message is on its way to it".into(),
@@ -86,7 +101,7 @@ impl Stop {
 
 type Check = fn(&Facts, Asked) -> Option<Stop>;
 
-const CHECKS: [Check; 17] = [
+const CHECKS: [Check; 18] = [
     |f, _| f.asleep.then_some(Stop::Asleep),
     |f, _| (f.status.is_none() && !f.unread && !f.starting).then_some(Stop::NoAgent),
     |f, _| f.unread.then_some(Stop::Unread),
@@ -102,12 +117,17 @@ const CHECKS: [Check; 17] = [
     |f, _| f.background_shell.then_some(Stop::BackgroundShell),
     |f, _| f.subagents.then_some(Stop::Subagents),
     |f, _| f.listening.map(Stop::Listening),
+    |f, _| f.others.map(Stop::Others),
     |f, _| f.scheduled.then_some(Stop::Scheduled),
     |f, _| f.draft.then_some(Stop::Draft),
     |f, _| f.sending.then_some(Stop::Sending),
     |f, _| (!f.resumes).then_some(Stop::CannotResume),
     |f, asked| (asked == Asked::Idle && f.orchestrator).then_some(Stop::Orchestrator),
 ];
+
+pub(crate) fn sees_background(agent: &str) -> bool {
+    agent == super::claude::NAME || agent == super::copilot::NAME
+}
 
 pub(crate) fn decide(facts: &Facts, asked: Asked) -> Result<(), Stop> {
     CHECKS.iter().find_map(|check| check(facts, asked)).map_or(Ok(()), Err)
