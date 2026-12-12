@@ -220,7 +220,7 @@ The text holds five sections, each of which the other person can leave out:
 
 | Section | What it carries |
 | --- | --- |
-| `agents` | [`agent`](#agent), [`agent_args`](#agent_args), [`agent_modes`](#agent_modes), [`agent_commands`](#agent_commands), [`prompt`](#prompt), [`submit`](#submit), [`accept_trust_prompts`](#accept_trust_prompts), [`resume_agents`](#resume_agents), [`trust_prompt_pattern`](#trust_prompt_pattern), [`recap_agent`](#recap_agent), [`recap_model`](#recap_model), [`recap_effort`](#recap_effort), [`recap_language`](#recap_language), [`recap_instructions`](#recap_instructions) |
+| `agents` | [`agent`](#agent), [`agent_args`](#agent_args), [`agent_modes`](#agent_modes), [`agent_commands`](#agent_commands), [`prompt`](#prompt), [`submit`](#submit), [`accept_trust_prompts`](#accept_trust_prompts), [`resume_agents`](#resume_agents), [`sleep_idle_minutes`](#sleep_idle_minutes), [`trust_prompt_pattern`](#trust_prompt_pattern), [`recap_agent`](#recap_agent), [`recap_model`](#recap_model), [`recap_effort`](#recap_effort), [`recap_language`](#recap_language), [`recap_instructions`](#recap_instructions) |
 | `issues` | [`issue_branch`](#issue_branch), [`issue_tabs`](#issue_tabs), [`gitlab_url`](#gitlab_url), [`jira_site`](#jira_site), [`jira_jql`](#jira_jql), [`plane_url`](#plane_url), [`plane_workspace`](#plane_workspace), [`plane_filter`](#plane_filter), [`asana_workspace`](#asana_workspace), [`asana_projects`](#asana_projects) |
 | `worktrees` | [`worktrees_dir`](#worktrees_dir), [`fresh_branches`](#fresh_branches), [`fetch_minutes`](#fetch_minutes), [`pull_requests`](#pull_requests), [`merged_pull_requests`](#merged_pull_requests), [`shared_files`](#shared_files), [`gh`](#gh), [`glab`](#glab) |
 | `interface` | Every switch of the UI tab, from [`sidebar`](#sidebar) to [`tour`](#tour), with the sounds and the [prefix key](#prefix_key) |
@@ -280,6 +280,7 @@ Every key is optional: a missing key takes its default. Here is a complete file,
   "accept_trust_prompts": false,
   "resume_agents": true,
   "keep_awake": false,
+  "sleep_idle_minutes": 0,
   "hidden_flows": [],
   "default_flow": "",
   "flow_order": [],
@@ -353,6 +354,7 @@ Every key is optional: a missing key takes its default. Here is a complete file,
 | [`accept_trust_prompts`](#accept_trust_prompts) | boolean | `false` |
 | [`resume_agents`](#resume_agents) | boolean | `true` |
 | [`keep_awake`](#keep_awake) | boolean | `false` |
+| [`sleep_idle_minutes`](#sleep_idle_minutes) | number | `0` |
 | [`recap_agent`](#recap_agent) | string | `""` |
 | [`recap_account`](#recap_account) | string | `""` |
 | [`recap_model`](#recap_model) | string | `""` |
@@ -513,6 +515,10 @@ Whether a pane that ran Claude Code, Codex, Gemini CLI, Grok Build, Cursor CLI, 
 #### `keep_awake`
 
 Whether the computer stays awake while an agent is working. Off by default. See [Keep the computer awake](../agents/#keep-the-computer-awake).
+
+#### `sleep_idle_minutes`
+
+How many minutes an agent whose turn is over waits, off screen and with nothing typed into it, before it sleeps on its own and frees its memory; it wakes when you type or send to it. A whole number from `1` to `1440`; `0`, the default, turns it off (agents then sleep only when you ask). `30` is a good start. Time the computer spends asleep does not count. Settings → Agents → **sleep idle agents**. See [Sleeping agents](../agents/#sleeping-agents).
 
 #### `recap_agent`
 

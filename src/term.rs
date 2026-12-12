@@ -24,6 +24,7 @@ use crate::accounts::{self, Accounts};
 use crate::agents::activity;
 use crate::agents::context;
 use crate::agents::parent::{By, Parent, Running};
+use crate::agents::sleep;
 use crate::agents::{self, AgentState, Known};
 use crate::config::Config;
 use crate::error::{Error, Result};
@@ -79,14 +80,25 @@ pub(crate) struct Term {
     pub(crate) agent_pid: Option<i32>,
     pub(crate) fold: Option<By>,
     pub(crate) bot: Option<String>,
+    pub(crate) rested: sleep::Rest,
     generation: u32,
     accounts: Accounts,
     account: accounts::Seen,
+    shell: Option<Shell>,
+    asleep: Option<Asleep>,
+    size: (u16, u16),
+    interactive: bool,
+}
+
+struct Shell {
     master: imp::Master,
     writer: Writer,
     child: Box<dyn Child + Send + Sync>,
-    size: (u16, u16),
-    interactive: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Asleep {
+    cwd: Option<PathBuf>,
 }
 
 #[derive(Debug)]
@@ -117,16 +129,14 @@ struct Wired {
     id: u64,
     generation: u32,
     emulator: Emulator,
-    master: imp::Master,
-    writer: Writer,
-    child: Box<dyn Child + Send + Sync>,
+    shell: Option<Shell>,
     size: (u16, u16),
     interactive: bool,
 }
 
 impl From<Wired> for Term {
     fn from(wired: Wired) -> Self {
-        let Wired { id, generation, emulator, master, writer, child, size, interactive } = wired;
+        let Wired { id, generation, emulator, shell, size, interactive } = wired;
         Self {
             id,
             emulator,
@@ -148,12 +158,12 @@ impl From<Wired> for Term {
             agent_pid: None,
             fold: None,
             bot: None,
+            rested: sleep::Rest::default(),
             generation,
             accounts: Accounts::default(),
             account: accounts::Seen::default(),
-            master,
-            writer,
-            child,
+            shell,
+            asleep: None,
             size,
             interactive,
         }
@@ -219,8 +229,36 @@ impl Term {
                 .map_err(|e| Error::Emulator(e.into()))?;
         reader::spawn(id, generation, reader, tx);
 
-        Ok(Wired { id, generation, emulator, master, writer, child, size: (rows, cols), interactive: args.is_empty() }
-            .into())
+        let shell = Some(Shell { master, writer, child });
+        Ok(Wired { id, generation, emulator, shell, size: (rows, cols), interactive: args.is_empty() }.into())
+    }
+
+    pub(crate) fn asleep_at(id: u64, size: (u16, u16), cwd: Option<PathBuf>, theme: &HostTheme) -> Result<Self> {
+        let (rows, cols) = size;
+        let emulator = Emulator::new(rows, cols, SCROLLBACK_BYTES, theme, Box::new(|_| {}))
+            .map_err(|e| Error::Emulator(e.into()))?;
+        let mut term: Self = Wired { id, generation: 0, emulator, shell: None, size, interactive: true }.into();
+        term.asleep = Some(Asleep { cwd });
+        Ok(term)
+    }
+
+    pub(crate) fn sleep(&mut self, cwd: Option<PathBuf>) {
+        self.generation += 1;
+        self.kill();
+        self.shell = None;
+        self.emulator.hush();
+        self.asleep = Some(Asleep { cwd });
+        self.agent_pid = None;
+        self.status_agent = None;
+        self.input_seen = None;
+        self.job = None;
+        self.submitted = None;
+        self.typing = Typing::default();
+        self.memory = memory::Pane::default();
+    }
+
+    pub(crate) fn asleep(&self) -> bool {
+        self.asleep.is_some()
     }
 
     pub(crate) fn generation(&self) -> u32 {
@@ -269,8 +307,9 @@ impl Term {
     }
 
     pub(crate) fn write(&mut self, bytes: &[u8]) -> bool {
+        let Some(shell) = &self.shell else { return false };
         self.input_at = Some(Instant::now());
-        write_to(&self.writer, bytes)
+        write_to(&shell.writer, bytes)
     }
 
     pub(crate) fn paste(&mut self, text: &str) -> bool {
@@ -283,7 +322,7 @@ impl Term {
     }
 
     pub(crate) fn queue_full(&self) -> bool {
-        self.writer.queued.load(Ordering::Relaxed) >= MAX_QUEUED
+        self.shell.as_ref().is_some_and(|shell| shell.writer.queued.load(Ordering::Relaxed) >= MAX_QUEUED)
     }
 
     pub(crate) fn set_theme(&mut self, theme: &HostTheme) {
@@ -297,12 +336,14 @@ impl Term {
             return;
         }
         self.size = (rows, cols);
-        self.master.resize(pty_size(rows, cols));
+        if let Some(shell) = &self.shell {
+            shell.master.resize(pty_size(rows, cols));
+        }
         let _ = self.emulator.resize(rows, cols);
     }
 
     pub(crate) fn foreground_pid(&self) -> Option<i32> {
-        imp::group_leader(&self.master, self.shell_pid())
+        imp::group_leader(&self.shell.as_ref()?.master, self.shell_pid())
             .filter(|pid| process::alive(*pid))
             .or_else(|| self.shell_pid())
     }
@@ -357,10 +398,13 @@ impl Term {
     }
 
     pub(crate) fn shell_pid(&self) -> Option<i32> {
-        self.child.process_id().and_then(|pid| i32::try_from(pid).ok())
+        self.shell.as_ref()?.child.process_id().and_then(|pid| i32::try_from(pid).ok())
     }
 
     pub(crate) fn cwd(&self) -> Option<PathBuf> {
+        if let Some(asleep) = &self.asleep {
+            return asleep.cwd.clone();
+        }
         let pid = self.foreground_pid()?;
         imp::reported_folder(pid, || self.emulator.pwd()).or_else(|| process::cwd(pid))
     }
@@ -487,14 +531,16 @@ impl Term {
     }
 
     pub(crate) fn exit_status(&mut self) -> Option<String> {
-        let status = self.child.try_wait().ok()??;
+        let status = self.shell.as_mut()?.child.try_wait().ok()??;
         Some(status.signal().map_or_else(|| status.exit_code().to_string(), str::to_owned))
     }
 
     pub(crate) fn kill(&mut self) {
         if !self.exited() {
             let pid = self.shell_pid();
-            imp::end(self.child.as_mut(), pid);
+            if let Some(shell) = &mut self.shell {
+                imp::end(shell.child.as_mut(), pid);
+            }
         }
     }
 }

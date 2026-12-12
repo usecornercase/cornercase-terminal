@@ -25,6 +25,7 @@ export interface Pane {
   parent?: number | null;
   collapsed?: boolean;
   account?: string;
+  asleep?: boolean;
 }
 
 export interface TreeSpot {
@@ -178,6 +179,8 @@ export type MenuAction =
   | { kind: 'agentFold'; pane: number; collapsed: boolean }
   | { kind: 'viewContext'; pane: number; named: boolean }
   | { kind: 'closeAgent'; pane: number }
+  | { kind: 'sleep'; panes: number[] }
+  | { kind: 'wake'; panes: number[] }
   | { kind: 'closeAgents'; workspace: number }
   | { kind: 'reopenAgents'; workspace: number }
   | { kind: 'forgetAgents'; workspace: number }
@@ -298,6 +301,7 @@ export interface Config {
   trust: boolean;
   resume: boolean;
   awake: boolean;
+  sleepMinutes: number;
   sidebar: string;
   tabs: string;
   agentsSection: boolean;
@@ -343,6 +347,7 @@ export const defaultConfig = (): Config => ({
   trust: false,
   resume: true,
   awake: false,
+  sleepMinutes: 0,
   sidebar: 'projects_on_top',
   tabs: 'sidebar',
   agentsSection: false,
@@ -453,6 +458,10 @@ export function markPane(pane: Pane, pending: boolean): void {
   pane.notified = true;
 }
 export const tabStatus = (t: Tab): Status | null => mostUrgent(t.panes.map(paneStatus));
+export const tabAsleep = (t: Tab): boolean => {
+  const status = tabStatus(t);
+  return !!status && t.panes.filter((pane) => paneStatus(pane) === status).every((pane) => pane.asleep);
+};
 export const tabRunning = (t: Tab): boolean => t.panes.some((p) => p.shell.busy);
 export const tabContext = (t: Tab): Context | null => activePane(t)?.context ?? t.panes.find((p) => p.context)?.context ?? null;
 export const tabMemory = (t: Tab): number | null =>

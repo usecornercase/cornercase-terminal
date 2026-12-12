@@ -121,6 +121,7 @@ impl App {
             details: ui::Details {
                 compacted: self.shows_compaction(term.context.compaction().hides),
                 by: self.started_by(term),
+                asleep: term.asleep(),
                 ..self.details(term.context.context(), None, term.context.subagents(), self.pane_account(term))
             },
             collapsed: term.collapsed(),
@@ -207,7 +208,9 @@ impl App {
         self.mark_action(Marked::Pane(pane))
             .into_iter()
             .chain(fold.map(|collapsed| MenuAction::AgentFold(pane, !collapsed)))
-            .chain([MenuAction::ViewContext { pane, named: false }, MenuAction::CloseAgent(pane)])
+            .chain([MenuAction::ViewContext { pane, named: false }])
+            .chain(self.sleep_entry(pane))
+            .chain([MenuAction::CloseAgent(pane)])
             .collect()
     }
 

@@ -78,6 +78,7 @@ impl Settings {
                 |c| &mut c.keep_awake,
                 ["the computer stays awake while an agent works", "the computer sleeps as usual"],
             ),
+            Row::SleepIdle => self.start_edit(row, self.config.sleep_idle_minutes.to_string()),
             Row::Kind(kind) => self.pick_mode(kind),
             Row::Recap(recap) => self.activate_recap(row, recap),
             Row::AddAgent => self.pick_new_agent(row),

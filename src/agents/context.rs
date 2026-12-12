@@ -144,7 +144,7 @@ pub(crate) struct Look<'a> {
 
 #[derive(Debug)]
 enum Reader {
-    Claude(claude::Reader),
+    Claude(Box<claude::Reader>),
     Codex(codex::Reader),
     Gemini(gemini::Reader),
     Opencode(opencode::Reader),
@@ -157,7 +157,7 @@ enum Reader {
 impl Reader {
     fn new(kind: Known) -> Self {
         match kind {
-            Known::Claude => Self::Claude(claude::Reader::default()),
+            Known::Claude => Self::Claude(Box::default()),
             Known::Codex => Self::Codex(codex::Reader::default()),
             Known::Gemini => Self::Gemini(gemini::Reader::default()),
             Known::Opencode => Self::Opencode(opencode::Reader::default()),
@@ -360,6 +360,13 @@ impl Pane {
 
     pub(crate) fn folder(&self) -> Option<&Path> {
         self.reader.as_ref()?.folder()
+    }
+
+    pub(crate) fn scheduled(&self, now: SystemTime) -> bool {
+        match &self.reader {
+            Some(Reader::Claude(reader)) => reader.scheduled(now),
+            _ => false,
+        }
     }
 
     pub(crate) fn breakdown_target(&self, account: Option<PathBuf>) -> Option<Target> {

@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use ratatui::layout::{Position, Rect};
 
 use super::App;
+use super::agent_sleep::Dormant;
 use super::toast::Toast;
 use crate::accounts::Accounts;
 use crate::agents::activity::Status;
@@ -156,7 +157,8 @@ impl App {
             let apart = role.is_some_and(Role::own_worktree) && pane.cwd.as_ref().is_none_or(|cwd| !cwd.is_dir());
             let run = role.and(run);
             let (accounts, gone) = self.saved_accounts(pane);
-            let mut term = self.spawn_in(area, cwd, run, accounts)?;
+            let dormant = Dormant { pane, role, run, gone: &gone, apart };
+            let mut term = self.restored_term(area, cwd, &dormant, accounts)?;
             term.bot = pane.bot.clone().filter(|id| self.panels.bots.by_id(id).is_some());
             term.fold =
                 pane.agent.as_ref().filter(|_| pane.collapsed).map(|agent| By::Conversation(Conversation::of(agent)));
@@ -166,7 +168,7 @@ impl App {
                 let name = role.map(|role| role.name.as_str()).unwrap_or_default();
                 let message = format!("the worktree of {name} is gone: it works in the run's worktree now");
                 self.messages.toast = Some(Toast::new(message, ui::ToastIcon::Bug));
-            } else if !lost && self.resume(&mut term, pane.agent.as_ref(), role, (run, reopen)) {
+            } else if !lost && !term.asleep() && self.resume(&mut term, pane.agent.as_ref(), role, (run, reopen)) {
                 term.agent.restore(pane.done, pane.pending);
             }
             if !apart {
@@ -281,6 +283,7 @@ impl App {
                 bands.entry(pane).or_insert(ui::PaneBand::Restarts(text));
             }
         }
+        self.sleep_bands(&mut bands);
         bands
     }
 

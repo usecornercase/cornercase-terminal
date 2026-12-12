@@ -9,6 +9,7 @@ fn opus(percent: u16) -> Details {
         account: None,
         compacted: false,
         by: None,
+        asleep: false,
     }
 }
 
@@ -57,6 +58,7 @@ fn agent(name: &str, model: &str, percent: Option<u16>) -> View<'static> {
         account: None,
         compacted: false,
         by: None,
+        asleep: false,
     });
     let tab = &mut view.workspaces[0].tabs[0];
     tab.name = name.into();

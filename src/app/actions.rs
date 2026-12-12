@@ -76,14 +76,19 @@ impl App {
         let ws = self.projects.workspace(at);
         let found = ws.tab().into_iter().chain(&ws.tabs).find_map(|tab| {
             let mut panes = tab.pane().into_iter().chain(&tab.panes);
-            panes.find(|term| agents::detect(&self.config, &term.foreground_args()).is_some()).map(|term| term.id)
+            let fronts =
+                |term: &&Term| term.asleep() || agents::detect(&self.config, &term.foreground_args()).is_some();
+            panes.find(fronts).map(|term| term.id)
         });
         let Some(id) = found else {
             self.outbox.copy(text.trim_end());
             self.messages.toast = Some(Toast::new(NO_AGENT, ui::ToastIcon::Check));
             return;
         };
-        if self.resume_holds(id) || self.sending(id) {
+        if self.projects.pane_by(id).is_some_and(Term::asleep) {
+            self.wake_or_toast(id, std::time::Instant::now());
+        }
+        if self.resume_holds(id) || self.sending(id) || self.dozing(id) {
             self.outbox.copy(text.trim_end());
             self.jump_to_pane(id);
             let why = if self.sending(id) { BUSY } else { RESUMING };

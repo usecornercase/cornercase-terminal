@@ -491,6 +491,73 @@ mod kill {
     }
 }
 
+mod sleeping {
+    use super::*;
+
+    fn asleep() -> Term {
+        Term::asleep_at(1, (24, 80), Some(PathBuf::from("kept")), &HostTheme::default()).expect("a sleeping pane")
+    }
+
+    #[test]
+    fn a_sleeping_pane_has_no_shell_and_does_not_end() {
+        let mut term = asleep();
+
+        assert!(term.asleep());
+        assert_eq!((term.shell_pid(), term.foreground_pid()), (None, None));
+        assert!(!term.exited());
+        assert!(!term.shell_in_foreground());
+        assert_eq!(term.cwd(), Some(PathBuf::from("kept")));
+    }
+
+    #[test]
+    fn nothing_is_written_to_a_sleeping_pane() {
+        let mut term = asleep();
+
+        assert!(!term.write(b"x"));
+        assert!(!term.paste("x"));
+        assert_eq!(term.input_at, None);
+        assert!(!term.queue_full());
+    }
+
+    #[test]
+    fn a_sleeping_pane_takes_a_resize() {
+        let mut term = asleep();
+
+        term.resize(10, 50);
+
+        assert_eq!(term.emulator.size().expect("size"), (10, 50));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sleep_ends_the_shell_and_keeps_the_screen() {
+        let (mut term, rx) = spawn_sh();
+        term.write(b"echo kept-\"\"screen\r");
+        wait_until("the text is on screen", || contents(&mut term, &rx).contains("kept-screen"));
+        let pid = term.shell_pid().expect("pid");
+
+        term.sleep(Some(PathBuf::from("folder")));
+
+        assert!(!crate::os::process::alive(pid), "the shell is still there");
+        assert!(term.asleep() && term.shell_pid().is_none() && !term.exited());
+        assert!(term.emulator.snapshot().expect("snapshot").contents().contains("kept-screen"));
+        assert_eq!(term.cwd(), Some(PathBuf::from("folder")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_old_shell_events_carry_the_old_generation() {
+        let (mut term, rx) = spawn_sh();
+
+        term.sleep(None);
+
+        assert_eq!(term.generation(), 1);
+        let exited =
+            std::iter::from_fn(|| rx.recv_timeout(RECV_TIMEOUT).ok()).any(|ev| matches!(ev, Event::Exited(1, 0)));
+        assert!(exited, "no Exited(1, 0) event received");
+    }
+}
+
 #[cfg(unix)]
 mod ends_within_grace {
     use std::cell::Cell;

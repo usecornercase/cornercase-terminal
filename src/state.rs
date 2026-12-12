@@ -310,6 +310,8 @@ pub(crate) struct PaneState {
     pub(crate) exited_agent: Option<AgentState>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) bot: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) asleep: bool,
 }
 
 impl WorkspaceState {
@@ -353,6 +355,7 @@ impl PaneState {
             closed: None,
             exited_agent: None,
             bot: None,
+            asleep: false,
         }
     }
 }
@@ -459,6 +462,7 @@ impl TabState {
                         closed: None,
                         exited_agent: term.exited_agent.clone(),
                         bot: term.bot.clone(),
+                        asleep: term.asleep() && term.resume.is_some(),
                     }
                 })
                 .collect(),

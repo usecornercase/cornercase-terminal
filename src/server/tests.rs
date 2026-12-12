@@ -84,6 +84,7 @@ pub(super) mod a_bug {
                 closed: None,
                 exited_agent: None,
                 bot: None,
+                asleep: false,
             }],
             active: 0,
             layout: None,

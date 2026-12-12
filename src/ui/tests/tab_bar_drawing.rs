@@ -9,6 +9,7 @@ fn with_bar() -> View<'static> {
         account: None,
         compacted: false,
         by: None,
+        asleep: false,
     };
     let claude = TabEntry { status: Some(Status::Working), details: details.clone(), ..TabEntry::from("claude") };
     let tabs = vec![claude, TabEntry::from("zsh")];
@@ -160,4 +161,15 @@ fn a_machine_s_project_alone_has_its_bar() {
     let t = render(&v);
     let text = row_text(&t, bar());
     assert!(text.contains("claude") && text.contains("zsh"), "{text:?}");
+}
+
+#[test]
+fn a_sleeping_agents_tab_shows_the_moon_in_the_bar() {
+    let mut v = with_bar();
+    let shown = v.tab_bar.as_mut().expect("a bar");
+    shown.tabs[0].status = Some(Status::Idle);
+    shown.tabs[0].details.asleep = true;
+    let t = render(&v);
+
+    assert!(row_text(&t, bar()).contains("☾"), "{}", row_text(&t, bar()));
 }

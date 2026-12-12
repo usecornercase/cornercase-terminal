@@ -5,6 +5,8 @@ pub(super) const NO_SETTINGS: &str = "a bot cannot change cornercase's settings"
 pub(super) const NO_FLOWS: &str = "a bot cannot change cornercase's flows";
 pub(in crate::app) const NO_KEYS: &str = "a bot cannot press keys or type as a window does: write a prompt to an agent with `cornercase send --pane ID --enter`";
 
+const NO_SLEEP: &str = "a bot cannot put agents to sleep or wake them: `cornercase send` wakes the one it writes to";
+
 pub(super) const FLOW_RUN: &str =
     "a bot cannot run a flow: a flow's agents never ask before they act; start one agent with `cornercase start`";
 
@@ -27,6 +29,7 @@ pub(super) const CLOSED: &[(&[&str], &str)] = &[
     (&["plugin-run", "plugin-popup-close"], NO_PLUGINS),
     (&["stop-process", "stop-port"], "a bot cannot stop a process"),
     (&["changes-discard"], "a bot cannot discard changes"),
+    (&["agents-sleep", "agents-wake"], NO_SLEEP),
     (&["worktrees-remove", "free-builds", "free-merged-builds"], "a bot cannot remove a worktree or its builds"),
     (&["agents-forget", "group-delete"], OWN_ONLY),
     (
