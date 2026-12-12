@@ -161,6 +161,10 @@ impl App {
         self.heavy_rows_changed();
     }
 
+    pub(super) fn pane_turn(&self, pane: u64) -> Option<&Turn> {
+        self.machines.heavy.turns.of_pane(pane)
+    }
+
     pub(super) fn running_line(&self, turn: u64) -> TurnLine {
         TurnLine { turn, state: RUNNING.into(), lower: self.config.heavy_low_priority, ..TurnLine::default() }
     }

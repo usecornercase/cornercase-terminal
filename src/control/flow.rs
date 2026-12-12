@@ -701,10 +701,25 @@ pub(crate) struct RoleState {
     pub(crate) exited: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) awaited: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) turn: Option<RoleTurn>,
     pub(crate) worktree: Option<PathBuf>,
     pub(crate) branch: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) account: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct RoleTurn {
+    pub(crate) turn: u64,
+    pub(crate) state: String,
+}
+
+impl RoleTurn {
+    pub(crate) fn waits(&self) -> bool {
+        self.state == super::heavy::WAITING
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

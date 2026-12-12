@@ -234,6 +234,11 @@ mod describing {
     }
 
     #[test]
+    fn a_role_s_turn_in_flow_runs_is_a_feature() {
+        assert!(FEATURES.contains(&"flow-turn"));
+    }
+
+    #[test]
     fn reverse_tunnels_are_a_feature() {
         assert!(FEATURES.contains(&"tunnel-reverse"));
     }

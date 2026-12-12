@@ -21,6 +21,7 @@ pub(crate) const QUICK_FOR: Duration = Duration::from_secs(4);
 pub(crate) const REMIND: Duration = Duration::from_secs(30);
 pub(crate) const NICE: i32 = 10;
 pub(crate) const ENV: &str = "CORNERCASE_HEAVY";
+pub(crate) const WAITING_FOR_ROOM: &str = "waiting for room";
 
 const HERE: &str = "on this computer";
 
@@ -228,6 +229,15 @@ impl Turns {
 
     pub(crate) fn of_client(&self, client: u64) -> Option<&Turn> {
         self.line.iter().find(|found| found.asked.client == client)
+    }
+
+    pub(crate) fn of_pane(&self, pane: u64) -> Option<&Turn> {
+        let mut own = self.line.iter().filter(|found| found.asked.pane == Some(pane));
+        let first = own.next()?;
+        if first.running() {
+            return Some(first);
+        }
+        own.find(|found| found.running()).or(Some(first))
     }
 
     pub(crate) fn running(&self) -> impl Iterator<Item = &Turn> {

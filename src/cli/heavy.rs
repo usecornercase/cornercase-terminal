@@ -12,7 +12,7 @@ use crate::control::heavy::{
     HeavyEnd, HeavyForget, HeavyForgotten, HeavyRequest, HeavyTake, HeavyTurn, RUNNING, TurnInfo, TurnLine, TurnList,
 };
 use crate::error::{Error, Result};
-use crate::heavy::{self, lasted, learned};
+use crate::heavy::{self, WAITING_FOR_ROOM, lasted, learned};
 use crate::os::process::{Ended, end_as, run_through};
 use crate::process::{command_line, program};
 use crate::text;
@@ -195,7 +195,7 @@ fn take(command: &[OsString], memory: Option<u64>) -> std::result::Result<Turn, 
             return Ok(true);
         }
         if let Some(why) = &line.waiting {
-            say(&format!("waiting for room: {why}"));
+            say(&format!("{WAITING_FOR_ROOM}: {why}"));
             waited = true;
         }
         Ok(false)

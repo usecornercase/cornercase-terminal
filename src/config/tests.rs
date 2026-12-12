@@ -48,6 +48,7 @@ mod file {
             default_memory: "6GB".into(),
             heavy_memory: "2GB".into(),
             heavy_low_priority: false,
+            heavy_flows: false,
             ..recap_keys()
         }
     }
@@ -264,6 +265,15 @@ mod file {
         std::fs::write(&path, r#"{"sound_subagents": true}"#).expect("write");
 
         assert!(load(&path).notify_subagents);
+    }
+
+    #[test]
+    fn a_config_from_before_the_setting_tells_flows_to_take_turns() {
+        let tmp = TempDir::new();
+        let path = tmp.path().join("config.json");
+        std::fs::write(&path, r#"{"heavy_low_priority": false}"#).expect("write");
+
+        assert!(load(&path).heavy_flows);
     }
 
     #[test]

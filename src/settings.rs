@@ -111,6 +111,7 @@ pub(crate) enum Row {
     DefaultMemory,
     HeavyMemory,
     HeavyPriority,
+    HeavyFlows,
 }
 
 impl Row {
@@ -137,7 +138,7 @@ impl Row {
             Self::Kind(_) | Self::AddAgent => "How each agent starts",
             Self::Recap(_) => "Recap",
             Self::DefaultMemory => "Free memory",
-            Self::HeavyMemory | Self::HeavyPriority => "Heavy commands",
+            Self::HeavyMemory | Self::HeavyPriority | Self::HeavyFlows => "Heavy commands",
             _ => "",
         }
     }
@@ -167,6 +168,7 @@ impl Row {
                 | Self::DefaultMemory
                 | Self::HeavyMemory
                 | Self::HeavyPriority
+                | Self::HeavyFlows
         )
     }
 

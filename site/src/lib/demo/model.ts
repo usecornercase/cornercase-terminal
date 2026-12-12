@@ -291,6 +291,7 @@ export interface Config {
   defaultMemory: string;
   heavyMemory: string;
   heavyLowPriority: boolean;
+  heavyFlows: boolean;
   computerName: string;
   agent: string;
   submit: boolean;
@@ -335,6 +336,7 @@ export const defaultConfig = (): Config => ({
   defaultMemory: '4GB',
   heavyMemory: '3GB',
   heavyLowPriority: true,
+  heavyFlows: true,
   computerName: '',
   agent: 'claude',
   submit: false,

@@ -142,6 +142,7 @@ pub(crate) const FEATURES: &[&str] = &[
     HEAVY,
     HEAVY_LEARNED,
     "auto-pressure",
+    "flow-turn",
 ];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use super::{
-    Closed, Exited, Team, WAIT_FIRST, back, brief, exited, exited_stands, failed, finished, member, reopened, restored,
-    where_it_stands, woken,
+    Closed, Exited, HEAVY_RULE, HEAVY_TOLD, Team, WAIT_FIRST, back, brief, exited, exited_stands, failed, finished,
+    member, reopened, restored, where_it_stands, woken,
 };
 use crate::agents::Known;
 use crate::config::Config;
@@ -12,6 +12,10 @@ use crate::flows::{Back, End, Flow, ORCHESTRATOR, Role, builtin, role_branch};
 fn plain(members: &[Member]) -> Team<'_> {
     static CONFIG: std::sync::LazyLock<Config> = std::sync::LazyLock::new(Config::default);
     Team { members, trees: &[], config: &CONFIG }
+}
+
+fn quiet() -> Config {
+    Config { heavy_flows: false, ..Config::default() }
 }
 
 fn members() -> Vec<Member> {
@@ -62,7 +66,7 @@ fn the_brief_holds_the_task_the_team_the_plan_and_the_end() {
             "These rules hold after the plan too",
         ],
     );
-    assert_eq!(text.matches("--timeout 540`").count(), 3, "one time limit for every wait and the compact: {text}");
+    assert_eq!(text.matches("--timeout 540`").count(), 4, "one time limit for every wait and the compact: {text}");
     assert!(!text.contains("--timeout 300"), "{text}");
     assert!(text.contains("Never wait in the background"), "{text}");
     assert!(!text.contains("--pane 12 --until"), "{text}");
@@ -193,13 +197,13 @@ fn three_roles_in_parallel_are_any_of_them() {
 fn a_member_is_told_whether_it_may_edit() {
     let coder = Role { name: "coder".into(), edits: true, prompt: "Write code.".into(), ..Role::default() };
     assert_eq!(
-        member(&Config::default(), &coder, None, None),
+        member(&quiet(), &coder, None, None),
         "Write code.\n\nYou are `coder` in this team, and you may edit files and commit in this worktree. Wait for \
          the orchestrator's first message before doing anything."
     );
     let empty = Role { name: "reviewer".into(), ..Role::default() };
     assert_eq!(
-        member(&Config::default(), &empty, None, None),
+        member(&quiet(), &empty, None, None),
         "You are `reviewer` in this team: do not edit the worktree's files and do not commit. Wait for the orchestrator's first \
          message before doing anything."
     );
@@ -287,7 +291,7 @@ fn a_member_with_its_own_worktree_is_told_its_branch() {
 #[test]
 fn a_built_in_member_is_told_to_wait_once_and_last() {
     let flow = builtin::flows(&Known::ALL, Some(Known::Claude)).remove(0);
-    let text = member(&Config::default(), &flow.roles[1], None, None);
+    let text = member(&quiet(), &flow.roles[1], None, None);
 
     assert_eq!(text.matches("Wait for the orchestrator's first message").count(), 1, "{text}");
     assert!(
@@ -329,7 +333,7 @@ fn the_brief_names_the_run_folder_and_says_where_it_writes() {
     assert!(text.contains("Never edit the worktree's files, commit"), "{text}");
     assert!(text.contains("The run's folder is the only place you write."), "{text}");
     assert!(text.find("## Files").expect("files") < text.find("## How to drive").expect("rules"));
-    assert_eq!(text.matches("--timeout 540`").count(), 3, "{text}");
+    assert_eq!(text.matches("--timeout 540`").count(), 4, "{text}");
 }
 
 #[test]
@@ -347,7 +351,7 @@ fn without_a_folder_the_brief_has_no_files_section() {
 #[test]
 fn a_member_with_a_folder_writes_a_file_per_answer_and_still_waits_last() {
     let coder = Role { name: "coder".into(), edits: true, prompt: "Write code.".into(), ..Role::default() };
-    let text = member(&Config::default(), &coder, None, Some(folder()));
+    let text = member(&quiet(), &coder, None, Some(folder()));
     let task = folder().join("task.md").display().to_string();
     assert_eq!(
         text,
@@ -363,7 +367,7 @@ fn a_member_with_a_folder_writes_a_file_per_answer_and_still_waits_last() {
         )
     );
     let reviewer = Role { name: "second reviewer".into(), ..Role::default() };
-    let text = member(&Config::default(), &reviewer, None, Some(folder()));
+    let text = member(&quiet(), &reviewer, None, Some(folder()));
     assert!(text.contains("do not edit the worktree's files and do not commit. The run's folder is"), "{text}");
     assert!(text.contains("`second-reviewer-1.md`, then `second-reviewer-2.md`"), "{text}");
     assert_eq!(text.matches("Wait for the orchestrator's first message").count(), 1, "{text}");
@@ -616,7 +620,7 @@ mod with_a_persona {
 
     #[test]
     fn a_member_reads_it_from_the_run_folder_before_its_first_work_and_still_waits_last() {
-        let text = member(&Config::default(), &reviewer(), None, Some(folder()));
+        let text = member(&quiet(), &reviewer(), None, Some(folder()));
 
         insta::assert_snapshot!(shown(&text));
         assert_eq!(text.matches("Wait for the orchestrator's first message").count(), 1, "{text}");
@@ -742,5 +746,115 @@ mod account_changed {
             text.contains("coder is pane 14") && text.contains("coder was cut in the middle of its turn."),
             "{text}"
         );
+    }
+}
+
+mod heavy_commands {
+    use super::*;
+    use crate::flows::store;
+
+    const OLD_FLOW: &str = r#"
+name = "Old"
+
+[orchestrator]
+agent = "claude"
+
+[[role]]
+name = "coder"
+agent = "codex"
+edits = true
+prompt = "Implement it."
+
+[[role]]
+name = "reviewer"
+agent = "claude"
+prompt = "Review it."
+
+[[stage]]
+roles = ["coder"]
+
+[[stage]]
+roles = ["reviewer"]
+"#;
+
+    fn small() -> Flow {
+        store::parse(OLD_FLOW).expect("parse")
+    }
+
+    fn small_members() -> Vec<Member> {
+        [(ORCHESTRATOR, 3), ("coder", 4), ("reviewer", 5)]
+            .into_iter()
+            .map(|(role, pane)| Member { role: role.into(), pane })
+            .collect()
+    }
+
+    #[test]
+    fn a_member_is_told_to_take_turns_by_default() {
+        let coder = Role { name: "coder".into(), edits: true, prompt: "Write code.".into(), ..Role::default() };
+        let text = member(&Config::default(), &coder, None, None);
+
+        assert_holds(
+            &text,
+            &[
+                "put `cornercase heavy --` in front of every build, full test suite",
+                "not in front of the quick checks of what you just touched",
+                "`cornercase: waiting for room`",
+                "your shell tool's longest time limit",
+                "start it detached instead",
+                "its output and exit status written to files outside the worktree",
+                "read its exit status, without ending your turn",
+            ],
+        );
+        assert_eq!(text.matches(WAIT_FIRST).count(), 1, "{text}");
+        assert!(text.ends_with(&format!("start it again detached. {WAIT_FIRST}")), "{text}");
+    }
+
+    #[test]
+    fn the_turns_come_before_the_run_s_folder() {
+        let coder = Role { name: "coder".into(), edits: true, ..Role::default() };
+        let text = member(&Config::default(), &coder, None, Some(folder()));
+        let turns = text.find("cornercase heavy --").expect("told");
+        let dir = text.find("The run's folder").expect("folder");
+        assert!(turns < dir, "{text}");
+    }
+
+    #[test]
+    fn with_the_setting_off_nothing_mentions_heavy_commands() {
+        let flow = small();
+        let members = small_members();
+        let off = quiet();
+        let team = Team { members: &members, trees: &[], config: &off };
+        let on = Config::default();
+        let told = Team { members: &members, trees: &[], config: &on };
+
+        for role in &flow.roles {
+            let text = member(&off, role, None, Some(folder()));
+            assert!(!text.contains("cornercase heavy"), "{text}");
+            assert_eq!(member(&on, role, None, Some(folder())).replacen(HEAVY_TOLD, "", 1), text);
+        }
+        let quiet_brief = brief(&flow, "x", "fix", team, Some(folder()));
+        assert!(!quiet_brief.contains("cornercase heavy"), "{quiet_brief}");
+        assert_eq!(brief(&flow, "x", "fix", told, Some(folder())).replacen(HEAVY_RULE, "", 1), quiet_brief);
+    }
+
+    #[test]
+    fn the_orchestrator_is_told_the_roles_take_turns() {
+        let text = brief(&small(), "x", "fix", plain(&small_members()), None);
+        assert_eq!(text.matches(HEAVY_RULE).count(), 1, "{text}");
+        assert_holds(&text, &["that is not a stuck agent", "If a wait prints `shell`"]);
+        let failed = text.find("An agent whose turn ended `failed`").expect("failed rule");
+        assert!(failed < text.find(HEAVY_RULE).expect("rule"), "{text}");
+    }
+
+    #[test]
+    fn every_role_of_every_built_in_and_old_flow_is_told_once() {
+        let mut flows = builtin::flows(&Known::ALL, Some(Known::Claude));
+        flows.push(small());
+        for flow in flows {
+            for role in &flow.roles {
+                let text = member(&Config::default(), role, None, Some(folder()));
+                assert_eq!(text.matches(HEAVY_TOLD).count(), 1, "{}: {text}", role.name);
+            }
+        }
     }
 }

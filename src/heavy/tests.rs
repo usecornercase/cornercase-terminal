@@ -395,3 +395,36 @@ mod texts {
         assert_eq!(lasted(Duration::from_secs(seconds)), expected);
     }
 }
+
+mod of_pane {
+    use super::*;
+
+    fn in_pane(turns: &mut Turns, client: u64, pane: Option<u64>) -> u64 {
+        turns.ask(Asked { pane, ..asked(client, GB) }, Instant::now())
+    }
+
+    #[test]
+    fn a_pane_s_waiting_turn_is_found() {
+        let mut turns = Turns::default();
+        in_pane(&mut turns, 1, Some(7));
+        let waiting = in_pane(&mut turns, 2, Some(12));
+        assert_eq!(turns.of_pane(12).map(Turn::id), Some(waiting));
+    }
+
+    #[test]
+    fn a_pane_s_running_turn_comes_before_its_waiting_one() {
+        let mut turns = Turns::default();
+        in_pane(&mut turns, 1, Some(12));
+        let running = in_pane(&mut turns, 2, Some(12));
+        turns.start_now(running, Instant::now()).expect("starts");
+        assert_eq!(turns.of_pane(12).map(Turn::id), Some(running));
+    }
+
+    #[test]
+    fn another_pane_or_a_turn_with_no_pane_gives_nothing() {
+        let mut turns = Turns::default();
+        in_pane(&mut turns, 1, None);
+        in_pane(&mut turns, 2, Some(7));
+        assert!(turns.of_pane(12).is_none());
+    }
+}

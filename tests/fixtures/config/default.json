@@ -4,6 +4,7 @@
   "default_memory": "4GB",
   "heavy_memory": "3GB",
   "heavy_low_priority": true,
+  "heavy_flows": true,
   "computer_name": "",
   "pull_requests": true,
   "merged_pull_requests": true,

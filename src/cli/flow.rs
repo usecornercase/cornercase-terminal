@@ -12,7 +12,8 @@ use crate::client::{self, answer, ask, confirm};
 use crate::control::persona::PersonasSent;
 use crate::control::{
     self, CloseWhenMergedSet, Exported, FlowBacklog, FlowDefaultSet, FlowInfo, FlowMessage, FlowOrdered, FlowRemoved,
-    FlowRuns, FlowSaved, FlowSpec, Flows, Imported, RoleInfo, RunEdge, RunFiles, RunInfo, RunState, contract,
+    FlowRuns, FlowSaved, FlowSpec, Flows, Imported, RoleInfo, RoleState, RoleTurn, RunEdge, RunFiles, RunInfo,
+    RunState, contract,
 };
 use crate::error::{Error, Result};
 use crate::flows::progress::stages_in_words;
@@ -655,18 +656,27 @@ fn run_block(run: &RunState, now: SystemTime) -> String {
     let _ = writeln!(out, "  task: {}", share::visible(&crate::text::truncate_right(task, 100)));
     let width = run.roles.iter().map(|role| role.role.chars().count()).max().unwrap_or_default();
     for role in &run.roles {
-        let pane = role.pane.map_or_else(|| "-".to_string(), |pane| format!("pane {pane}"));
-        let status = match (&role.status, role.closed, role.exited) {
-            (_, true, _) => "closed",
-            (_, false, true) => "exited",
-            (Some(status), false, false) => status.as_str(),
-            (None, false, false) => "-",
-        };
-        let on = role.account.as_deref().map(|account| format!(" on {}", share::visible(account))).unwrap_or_default();
-        let _ = writeln!(out, "  {:<width$}  {pane:<9}  {status}{on}", share::visible(&role.role));
+        out.push_str(&role_line(role, width));
     }
     out.push_str(&run_notes(run, now));
     out
+}
+
+fn role_line(role: &RoleState, width: usize) -> String {
+    let pane = role.pane.map_or_else(|| "-".to_string(), |pane| format!("pane {pane}"));
+    let status = match (&role.status, role.closed, role.exited) {
+        (_, true, _) => "closed",
+        (_, false, true) => "exited",
+        (Some(status), false, false) => status.as_str(),
+        (None, false, false) => "-",
+    };
+    let on = role.account.as_deref().map(|account| format!(" on {}", share::visible(account))).unwrap_or_default();
+    let waits = if role.turn.as_ref().is_some_and(RoleTurn::waits) {
+        format!(", {}", crate::heavy::WAITING_FOR_ROOM)
+    } else {
+        String::new()
+    };
+    format!("  {:<width$}  {pane:<9}  {status}{on}{waits}\n", share::visible(&role.role))
 }
 
 fn run_notes(run: &RunState, now: SystemTime) -> String {

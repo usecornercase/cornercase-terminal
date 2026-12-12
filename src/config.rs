@@ -315,6 +315,7 @@ pub(crate) struct Config {
     pub(crate) default_memory: String,
     pub(crate) heavy_memory: String,
     pub(crate) heavy_low_priority: bool,
+    pub(crate) heavy_flows: bool,
     pub(crate) computer_name: String,
     pub(crate) pull_requests: bool,
     pub(crate) merged_pull_requests: bool,
@@ -405,6 +406,7 @@ impl Config {
         default_memory: String::new(),
         heavy_memory: String::new(),
         heavy_low_priority: false,
+        heavy_flows: false,
         computer_name: String::new(),
         pull_requests: false,
         merged_pull_requests: false,
@@ -628,6 +630,7 @@ impl Config {
             default_memory: DEFAULT_MEMORY.into(),
             heavy_memory: crate::heavy::DEFAULT_MEMORY.into(),
             heavy_low_priority: true,
+            heavy_flows: true,
             ..Self::BLANK
         }
     }

@@ -239,6 +239,9 @@ role not started yet says `-`, and the run adds the line exited: coder; `cornerc
 it back. A run whose orchestrator's agent exited has stopped moving too: `stopped moving 5 min ago: the
 orchestrator's agent exited`.
 
+A role whose `cornercase heavy` command waits for its turn adds `, waiting for room` after its status (turn, with
+its id and state, with --json, also for a running one; `cornercase heavy` says why, and `cornercase heavy start TURN` starts it now).
+
 Examples:
   cornercase flow runs
   cornercase flow runs --follow";

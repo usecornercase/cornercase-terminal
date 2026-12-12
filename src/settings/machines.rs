@@ -18,6 +18,7 @@ const ADD_NOTE: &str = "another computer you reach with ssh";
 const MEMORY_NOTE: &str = "what auto, the queue and flows here count on, unless a flow says";
 const HEAVY_MEMORY_NOTE: &str = "what cornercase heavy counts on, unless --memory says";
 const HEAVY_PRIORITY_NOTE: &str = "below the window, the agents and the shells";
+const HEAVY_FLOWS_NOTE: &str = "a flow's agents run tests and builds with cornercase heavy";
 
 pub(super) enum Picked {
     Machine { at: usize, machine: Machine, update: bool },
@@ -33,7 +34,7 @@ impl Settings {
                 rows.push(Row::UpdateMachine(at));
             }
         }
-        rows.extend([Row::AddMachine, Row::DefaultMemory, Row::HeavyMemory, Row::HeavyPriority]);
+        rows.extend([Row::AddMachine, Row::DefaultMemory, Row::HeavyMemory, Row::HeavyPriority, Row::HeavyFlows]);
         rows
     }
 
@@ -122,6 +123,10 @@ impl Settings {
                 let value = if self.config.heavy_low_priority { "[x] on" } else { "[ ] off" };
                 ("at low priority".into(), value.into(), HEAVY_PRIORITY_NOTE.into(), false)
             }
+            Row::HeavyFlows => {
+                let value = if self.config.heavy_flows { "[x] on" } else { "[ ] off" };
+                ("flows take turns".into(), value.into(), HEAVY_FLOWS_NOTE.into(), false)
+            }
             _ => ("+ add machine".into(), String::new(), ADD_NOTE.into(), false),
         }
     }
@@ -194,6 +199,13 @@ impl Settings {
                 [
                     "commands run with cornercase heavy get a lower CPU priority",
                     "commands run with cornercase heavy keep the normal CPU priority",
+                ],
+            ),
+            Row::HeavyFlows => self.flip(
+                |c| &mut c.heavy_flows,
+                [
+                    "flows tell their agents to take turns for tests and builds",
+                    "flows no longer tell their agents about cornercase heavy",
                 ],
             ),
             Row::Machine(at) => Action::EditMachine(*at),

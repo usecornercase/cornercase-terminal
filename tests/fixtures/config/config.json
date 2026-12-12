@@ -4,6 +4,7 @@
   "default_memory": "6GB",
   "heavy_memory": "2GB",
   "heavy_low_priority": false,
+  "heavy_flows": false,
   "computer_name": "mac",
   "pull_requests": false,
   "merged_pull_requests": false,
