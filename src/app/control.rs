@@ -647,7 +647,9 @@ impl App {
     }
 
     fn runs_agent(&self, term: &Term) -> bool {
-        term.agent.status().is_some() || agents::detect(&self.config, &term.foreground_args()).is_some()
+        term.agent.status().is_some()
+            || self.dozing(term.id)
+            || agents::detect(&self.config, &term.foreground_args()).is_some()
     }
 
     fn watched_agent(&self, term: &Term) -> Result<(), Option<String>> {

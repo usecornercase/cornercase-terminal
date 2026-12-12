@@ -118,6 +118,23 @@ fn a_send_held_for_a_wake_that_fails_is_answered_with_why() {
     assert!(refused.message.contains("did not resume"), "{}", refused.message);
 }
 
+#[test]
+fn a_send_to_the_tab_of_a_waking_agent_goes_to_the_agent_and_not_the_shell_beside_it() {
+    let (mut app, rx, _dirs, pane) = off_screen();
+    put_to_sleep(&mut app, &rx, pane);
+    let shell = done(Response::Ok(ok(&mut app, "split", &json!({"pane": pane})))).ids.pane.expect("the new pane");
+    let tab = &mut app.projects[0].workspaces[0].tabs[0];
+    tab.active = tab.index_of(shell).expect("the shell's place");
+    let tab = tab.id;
+    ok(&mut app, "agents-wake", &json!({"panes": [pane]}));
+
+    let send = wire::SendText { tab: Some(tab), text: Some("fix the tests".into()), enter: true, ..Default::default() };
+    ask(&mut app, None, Command::Send(send));
+
+    assert_eq!(app.projects[0].workspaces[0].tabs[0].pane().map(|term| term.id), Some(shell));
+    assert_eq!((app.held_sends(pane), app.held_sends(shell)), (1, 0));
+}
+
 fn pastes(agent: &Agent) -> usize {
     std::fs::read_to_string(agent.fake.dir().join("pastes")).map_or(0, |text| text.lines().count())
 }
