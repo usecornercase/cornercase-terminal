@@ -2,6 +2,16 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.29
+
+- **`auto` prefers a calm computer.** `--machine auto` and the `run on` row's **auto** now read how each computer is doing: among the ones with room for the start, a machine whose memory struggles comes last, then one whose CPU does, then the most free memory wins. A calm machine with 6 GB free is chosen over one with 11 GB and `cpu high`.
+- **A computer whose memory or CPU is critical is never picked**, this one included. When that leaves no room, the refusal names it: `no machine has 6 GB free (best: mac, 4.1 GB) · vps cpu critical`.
+- **The choice says how the machine is doing**: `auto → vps (11 GB free, cpu normal)`, or `memory high, cpu high` while it struggles. A machine on a cornercase that doesn't report these levels yet is compared by its free memory alone, as before.
+- **Entries that wait for room don't start on a critical computer.** Their row says why (`waits 3m · needs 4 GB · this computer cpu critical`), and they start once the level has fallen. **start now** and `cornercase queue run` still start one at once, whatever the pressure.
+- **`flow run --machine NAME` still starts on a critical machine** when the flow fits, with a warning: `vps's cpu is critical; the flow starts there anyway`.
+- **Settings › Machines shows this computer's levels too** while it struggles: `0.14.29 · 6 GB free of 16 GB · cpu high`.
+- **For programs**: a waiting entry's `waiting.pressure` in `queue list` and `status --app` lists the computers left out for their pressure, and the feature `auto-pressure` in `cornercase contract`.
+
 ## 0.14.28
 
 - **`cornercase heavy` learns what each command uses.** When a command ends well, cornercase keeps the most memory it used and how long it took. After 3 runs, its turn counts what it measured (plus 20 %) instead of the 3 GB default, says about how long it takes, and no longer makes the next command wait for its memory to settle. One unusual run leaves the estimate after 8 more; a failed run or one you stopped with Ctrl+C never lowers it.

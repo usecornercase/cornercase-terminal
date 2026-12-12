@@ -13,6 +13,7 @@ fn there(name: &str, available: u64, age: u64) -> Candidate {
         age: Some(Duration::from_secs(age)),
         left: None,
         taken: Taken::default(),
+        pressure: PressureInfo::default(),
     }
 }
 
@@ -20,8 +21,20 @@ fn here(available: u64) -> Candidate {
     Candidate::here(Some(Memory { total: 32 * GB, available }), Taken::default())
 }
 
+fn best(name: Option<&str>, free: u64) -> Best {
+    Best { name: name.map(String::from), free, pressure: PressureInfo::default() }
+}
+
 fn fits(name: Option<&str>, free: u64) -> Picked {
-    Picked::Fits(Best { name: name.map(String::from), free })
+    Picked::Fits(best(name, free))
+}
+
+fn pressed(candidate: Candidate, memory: Level, cpu: Level) -> Candidate {
+    candidate.under(PressureInfo { memory, cpu })
+}
+
+fn calm(name: Option<&str>, free: u64, memory: Level, cpu: Level) -> Picked {
+    Picked::Fits(Best { pressure: PressureInfo { memory, cpu }, ..best(name, free) })
 }
 
 mod picking {
@@ -52,7 +65,7 @@ mod picking {
 
         assert_eq!(
             pick(5 * GB, &[promised]),
-            Picked::Nowhere { needs: 5 * GB, best: Some(Best { name: Some("torre".into()), free: GB }), left: vec![] }
+            Picked::Nowhere { needs: 5 * GB, best: Some(best(Some("torre"), GB)), left: vec![] }
         );
     }
 
@@ -62,11 +75,7 @@ mod picking {
 
         assert_eq!(
             pick(6 * GB, &candidates),
-            Picked::Nowhere {
-                needs: 6 * GB,
-                best: Some(Best { name: None, free: GB }),
-                left: vec![("torre".into(), Left::Stale)],
-            }
+            Picked::Nowhere { needs: 6 * GB, best: Some(best(None, GB)), left: vec![("torre".into(), Left::Stale)] }
         );
     }
 
@@ -79,11 +88,7 @@ mod picking {
 
         assert_eq!(
             pick(2 * GB, &candidates),
-            Picked::Nowhere {
-                needs: 2 * GB,
-                best: Some(Best { name: None, free: GB }),
-                left: vec![("torre".into(), why)]
-            }
+            Picked::Nowhere { needs: 2 * GB, best: Some(best(None, GB)), left: vec![("torre".into(), why)] }
         );
     }
 
@@ -98,6 +103,93 @@ mod picking {
     }
 }
 
+mod picking_by_pressure {
+    use super::*;
+
+    use Level::{Critical, High, Normal, Unknown};
+
+    #[test]
+    fn a_calm_machine_with_less_room_wins_over_a_busy_one() {
+        let candidates = [pressed(here(6 * GB), Normal, Normal), pressed(there("vps", 11 * GB, 5), Normal, High)];
+
+        assert_eq!(pick(4 * GB, &candidates), calm(None, 6 * GB, Normal, Normal));
+    }
+
+    #[rstest]
+    #[case::cpu_high_before_memory_high((Normal, High), (High, Normal), "a")]
+    #[case::the_same_pressure_by_room((Normal, High), (Normal, High), "b")]
+    #[case::unknown_and_normal_by_room((Unknown, Unknown), (Normal, Normal), "b")]
+    #[case::unknown_before_high((Unknown, Unknown), (Normal, High), "a")]
+    fn orders_by_memory_then_cpu_then_room(#[case] a: (Level, Level), #[case] b: (Level, Level), #[case] winner: &str) {
+        let candidates = [pressed(there("a", 6 * GB, 5), a.0, a.1), pressed(there("b", 9 * GB, 5), b.0, b.1)];
+
+        let Picked::Fits(best) = pick(4 * GB, &candidates) else { panic!("nothing fits") };
+        assert_eq!(best.label(), winner);
+    }
+
+    #[test]
+    fn a_busy_machine_that_fits_wins_over_a_calm_one_that_does_not() {
+        let candidates = [pressed(here(2 * GB), Normal, Normal), pressed(there("vps", 11 * GB, 5), High, High)];
+
+        assert_eq!(pick(4 * GB, &candidates), calm(Some("vps"), 11 * GB, High, High));
+    }
+
+    #[rstest]
+    #[case::cpu((Normal, Critical), Resource::Cpu)]
+    #[case::memory((Critical, Normal), Resource::Memory)]
+    #[case::both((Critical, Critical), Resource::Memory)]
+    #[case::memory_high_and_cpu_critical((High, Critical), Resource::Cpu)]
+    fn a_critical_computer_is_left_out(#[case] levels: (Level, Level), #[case] resource: Resource) {
+        let candidates = [here(6 * GB), pressed(there("vps", 11 * GB, 5), levels.0, levels.1)];
+
+        assert_eq!(pick(4 * GB, &candidates), fits(None, 6 * GB));
+        assert_eq!(
+            pick(8 * GB, &candidates),
+            Picked::Nowhere {
+                needs: 8 * GB,
+                best: Some(best(None, 6 * GB)),
+                left: vec![("vps".into(), Left::Critical(resource))]
+            }
+        );
+    }
+
+    #[test]
+    fn a_critical_computer_alone_leaves_no_best() {
+        let picked = pick(4 * GB, &[pressed(here(16 * GB), Normal, Critical)]);
+
+        assert_eq!(
+            picked,
+            Picked::Nowhere { needs: 4 * GB, best: None, left: vec![(HERE.into(), Left::Critical(Resource::Cpu))] }
+        );
+        assert!(!picked.unread());
+        assert_eq!(picked.pressed(), vec![(HERE.to_string(), Resource::Cpu)]);
+    }
+
+    #[rstest]
+    #[case::unreachable(Candidate { left: Some(Left::Unreachable), ..there("vps", 11 * GB, 5) }, Left::Unreachable)]
+    #[case::stale(there("vps", 11 * GB, 61), Left::Stale)]
+    #[case::unknown_memory(Candidate { memory: None, ..there("vps", 0, 5) }, Left::Critical(Resource::Cpu))]
+    fn a_reason_to_leave_it_out_comes_before_its_pressure(#[case] candidate: Candidate, #[case] why: Left) {
+        let picked = pick(4 * GB, &[pressed(candidate, Normal, Critical)]);
+
+        assert_eq!(picked, Picked::Nowhere { needs: 4 * GB, best: None, left: vec![("vps".into(), why)] });
+    }
+
+    #[rstest]
+    #[case::unread(vec![("vps".into(), Left::Unknown)], true)]
+    #[case::critical(vec![("vps".into(), Left::Critical(Resource::Cpu))], false)]
+    #[case::nothing(vec![], false)]
+    fn knows_when_nothing_could_be_read(#[case] left: Vec<(String, Left)>, #[case] unread: bool) {
+        assert_eq!(Picked::Nowhere { needs: GB, best: None, left }.unread(), unread);
+    }
+
+    #[test]
+    fn a_fit_is_never_unread_nor_pressed() {
+        assert!(!fits(None, GB).unread());
+        assert_eq!(fits(None, GB).pressed(), []);
+    }
+}
+
 mod saying_why {
     use super::*;
 
@@ -108,21 +200,68 @@ mod saying_why {
 
     #[test]
     fn a_choice_in_a_dialog_also_says_what_it_needed() {
-        let best = Best { name: None, free: GB * 113 / 10 };
+        let chosen = best(None, GB * 113 / 10);
 
-        assert_eq!(best.chose(6 * GB), "auto → this computer (11.3 GB free, needs 6 GB)");
+        assert_eq!(chosen.chose(6 * GB), "auto → this computer (11.3 GB free, needs 6 GB)");
     }
 
     #[test]
     fn a_wait_names_the_best_and_what_is_left_out() {
         let picked = Picked::Nowhere {
             needs: 6 * GB,
-            best: Some(Best { name: Some("torre".into()), free: GB * 41 / 10 }),
+            best: Some(best(Some("torre"), GB * 41 / 10)),
             left: vec![("mac".into(), Left::Unreachable), ("pi".into(), Left::NoProject)],
         };
 
         assert_eq!(picked.why("web-shop"), "needs 6 GB · best: torre 4.1 GB · mac unreachable · pi has no web-shop");
         assert_eq!(picked.refusal("web-shop"), "no machine has 6 GB free (best: torre, 4.1 GB)");
+    }
+
+    #[rstest]
+    #[case::cpu_known(Level::Normal, Level::Normal, "auto → vps (11 GB free, cpu normal)")]
+    #[case::both_raised(Level::High, Level::High, "auto → vps (11 GB free, memory high, cpu high)")]
+    #[case::cpu_unknown(Level::Normal, Level::Unknown, "auto → vps (11 GB free)")]
+    #[case::an_older_machine(Level::Unknown, Level::Unknown, "auto → vps (11 GB free)")]
+    fn a_fit_names_its_raised_memory_and_its_cpu(#[case] memory: Level, #[case] cpu: Level, #[case] said: &str) {
+        assert_eq!(calm(Some("vps"), 11 * GB, memory, cpu).why("web-shop"), said);
+    }
+
+    #[test]
+    fn a_choice_in_a_dialog_says_the_levels_last() {
+        let chosen =
+            Best { pressure: PressureInfo { memory: Level::Normal, cpu: Level::Normal }, ..best(Some("vps"), 11 * GB) };
+
+        assert_eq!(chosen.chose(4 * GB), "auto → vps (11 GB free, needs 4 GB, cpu normal)");
+    }
+
+    #[test]
+    fn a_wait_names_the_computers_left_out_for_pressure() {
+        let picked = Picked::Nowhere {
+            needs: 6 * GB,
+            best: Some(best(Some("mac"), GB * 41 / 10)),
+            left: vec![
+                ("vps".into(), Left::Critical(Resource::Cpu)),
+                ("pi".into(), Left::Unreachable),
+                (HERE.into(), Left::Critical(Resource::Memory)),
+            ],
+        };
+
+        assert_eq!(
+            picked.why("web-shop"),
+            "needs 6 GB · best: mac 4.1 GB · vps cpu critical · pi unreachable · this computer memory critical"
+        );
+        assert_eq!(
+            picked.refusal("web-shop"),
+            "no machine has 6 GB free (best: mac, 4.1 GB) · vps cpu critical · this computer memory critical"
+        );
+    }
+
+    #[test]
+    fn a_refusal_with_no_candidate_names_the_pressure() {
+        let picked =
+            Picked::Nowhere { needs: 6 * GB, best: None, left: vec![("vps".into(), Left::Critical(Resource::Cpu))] };
+
+        assert_eq!(picked.refusal("web-shop"), "no machine has 6 GB free: needs 6 GB · vps cpu critical");
     }
 
     #[test]
@@ -284,6 +423,29 @@ mod refusing {
         assert_eq!(named(20 * GB, Taken::default()).verdict(5 * GB), Verdict::Fits);
     }
 
+    #[test]
+    fn a_critical_machine_is_still_checked_for_room() {
+        let critical = |available| pressed(named(available, Taken::default()), Level::Critical, Level::Critical);
+
+        assert_eq!(critical(20 * GB).verdict(5 * GB), Verdict::Fits);
+        assert!(matches!(critical(2 * GB).verdict(5 * GB), Verdict::Short(_)));
+    }
+
+    #[rstest]
+    #[case::cpu_critical(Level::Normal, Level::Critical, Some("vps's cpu is critical; the flow starts there anyway"))]
+    #[case::memory_critical(
+        Level::Critical,
+        Level::High,
+        Some("vps's memory is critical; the flow starts there anyway")
+    )]
+    #[case::high(Level::High, Level::High, None)]
+    #[case::unknown(Level::Unknown, Level::Unknown, None)]
+    fn warns_only_of_a_critical_machine(#[case] memory: Level, #[case] cpu: Level, #[case] warning: Option<&str>) {
+        let candidate = pressed(named(20 * GB, Taken::default()), memory, cpu);
+
+        assert_eq!(candidate.warning().as_deref(), warning);
+    }
+
     #[rstest]
     #[case::unknown(Candidate { memory: None, ..named(0, Taken::default()) })]
     #[case::stale(there("vps", 20 * GB, 61))]
@@ -339,6 +501,13 @@ mod running_short {
     #[case::with_an_old_reading(there("torre", GB, 61))]
     fn is_never_said_of_a_computer(#[case] candidate: Candidate) {
         assert_eq!(candidate.short(6 * GB), None);
+    }
+
+    #[test]
+    fn is_said_of_a_critical_computer() {
+        let critical = holding(2 * GB, 0).under(PressureInfo { memory: Level::Critical, cpu: Level::Critical });
+
+        assert_eq!(critical.short(6 * GB).map(|short| short.free), Some(2 * GB));
     }
 
     #[rstest]

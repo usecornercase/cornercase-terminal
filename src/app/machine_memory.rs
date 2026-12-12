@@ -55,7 +55,7 @@ impl App {
     }
 
     pub(super) fn here_candidate(&self, now: Instant) -> Candidate {
-        Candidate::here((self.machines.memory.read)().ok(), self.own_taken(now))
+        Candidate::here((self.machines.memory.read)().ok(), self.own_taken(now)).under(self.here_pressure())
     }
 
     pub(super) fn short_here(&self, flow: &Flow, now: Instant) -> Option<Short> {
@@ -150,6 +150,7 @@ impl App {
             age: read.map(|(_, at)| age(*at)),
             left,
             taken,
+            pressure: read.and_then(|(info, _)| info.pressure).unwrap_or_default(),
         }
     }
 

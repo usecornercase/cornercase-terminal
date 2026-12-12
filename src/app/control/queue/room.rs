@@ -11,15 +11,34 @@ use crate::log;
 use crate::machines::HERE;
 use crate::machines::memory::{self, Candidate, Left, Picked, Taken, is_auto, is_here};
 use crate::machines::send::Send;
+use crate::pressure::{Level, PressureInfo};
 use crate::project::Hierarchy;
 use crate::queue::outcome::closing;
-use crate::queue::{self, Entry, Waiting};
+use crate::queue::{self, Entry, Pressed, Waiting};
 use crate::text::ordinal;
 use crate::ui;
 
 enum Turn {
     Started,
-    Waits(String, u64),
+    Waits(Wait),
+}
+
+struct Wait {
+    why: String,
+    needs: Option<u64>,
+    pressure: Vec<Pressed>,
+}
+
+impl Wait {
+    fn behind(head: u64) -> Self {
+        Self { why: format!("behind queued agent {head}"), needs: None, pressure: Vec::new() }
+    }
+
+    fn of(picked: &Picked, project: &str, needs: u64) -> Self {
+        let pressed = picked.pressed().into_iter();
+        let pressure = pressed.map(|(machine, resource)| Pressed { machine, resource, level: Level::Critical });
+        Self { why: picked.why(project), needs: Some(needs), pressure: pressure.collect() }
+    }
 }
 
 fn sent(entry: &Entry, project: u64) -> Send {
@@ -62,13 +81,13 @@ impl App {
         let mut head = None;
         for (at, id) in waiting.into_iter().enumerate() {
             if let Some(head) = head {
-                self.note_wait(id, at + 1, format!("behind queued agent {head}"), None);
+                self.note_wait(id, at + 1, Wait::behind(head));
                 continue;
             }
             match self.free_turn(id, now) {
                 Ok(Turn::Started) => {}
-                Ok(Turn::Waits(why, needs)) => {
-                    self.note_wait(id, at + 1, why, Some(needs));
+                Ok(Turn::Waits(wait)) => {
+                    self.note_wait(id, at + 1, wait);
                     head = Some(id);
                 }
                 Err(reason) => self.fail_queued(id, &reason),
@@ -81,9 +100,11 @@ impl App {
         let (p, _) = self.queue_place(&entry.task.place)?;
         let project = self.projects[p].id;
         let needs = self.entry_memory(&entry, p).unwrap_or_else(|_| self.config.default_memory());
-        let there = match memory::pick(0, &self.free_candidates(&entry, project, now)) {
-            Picked::Fits(best) => best.name,
-            Picked::Nowhere { .. } => None,
+        let candidates = self.free_candidates(&entry, project, now);
+        let calm: Vec<Candidate> = candidates.iter().cloned().map(|c| c.under(PressureInfo::default())).collect();
+        let there = match (memory::pick(0, &candidates), memory::pick(0, &calm)) {
+            (Picked::Fits(best), _) | (_, Picked::Fits(best)) => best.name,
+            _ => None,
         };
         self.start_waiting(&entry, (there.as_deref(), project), (now, needs))
     }
@@ -98,11 +119,13 @@ impl App {
                 self.start_waiting(&entry, (best.name.as_deref(), project), (now, needs))?;
                 Ok(Turn::Started)
             }
-            Picked::Nowhere { best: None, .. } if entry.task.machine.as_deref().is_some_and(is_here) => {
+            nowhere @ Picked::Nowhere { .. }
+                if nowhere.unread() && entry.task.machine.as_deref().is_some_and(is_here) =>
+            {
                 self.start_waiting(&entry, (None, project), (now, needs))?;
                 Ok(Turn::Started)
             }
-            nowhere @ Picked::Nowhere { .. } => Ok(Turn::Waits(nowhere.why(&self.project_name(project)), needs)),
+            nowhere @ Picked::Nowhere { .. } => Ok(Turn::Waits(Wait::of(&nowhere, &self.project_name(project), needs))),
         }
     }
 
@@ -171,10 +194,11 @@ impl App {
         self.launch_start(entry.id, now, start)
     }
 
-    fn note_wait(&mut self, id: u64, position: usize, why: String, needs: Option<u64>) {
+    fn note_wait(&mut self, id: u64, position: usize, wait: Wait) {
         let since = crate::time::now();
         let known = self.panels.queued.waits.get(&id).map(|waiting| waiting.since);
-        let waiting = Waiting { position, why, since: known.unwrap_or(since), needs };
+        let Wait { why, needs, pressure } = wait;
+        let waiting = Waiting { position, why, since: known.unwrap_or(since), needs, pressure };
         let first = known.is_none();
         self.panels.queued.waits.insert(id, waiting.clone());
         if first {

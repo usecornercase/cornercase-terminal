@@ -229,6 +229,11 @@ mod describing {
     }
 
     #[test]
+    fn picking_by_pressure_is_a_feature() {
+        assert!(FEATURES.contains(&"auto-pressure"));
+    }
+
+    #[test]
     fn reverse_tunnels_are_a_feature() {
         assert!(FEATURES.contains(&"tunnel-reverse"));
     }

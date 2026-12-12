@@ -430,6 +430,7 @@ mod heavy_commands {
 mod this_computer {
     use super::*;
     use crate::machines::memory::MemoryInfo;
+    use crate::pressure::{Level, PressureInfo};
     use crate::text::GB;
 
     #[test]
@@ -440,6 +441,31 @@ mod this_computer {
         let (_, _, note, _) = text(&s, &Row::Here);
 
         assert_eq!(note, format!("{} · 5 GB free of 16 GB", version::CURRENT));
+    }
+
+    #[rstest]
+    #[case::raised(Level::Normal, Level::High, " · cpu high")]
+    #[case::both_raised(Level::Critical, Level::High, " · memory critical · cpu high")]
+    #[case::calm(Level::Normal, Level::Normal, "")]
+    #[case::unknown(Level::Unknown, Level::Unknown, "")]
+    fn adds_a_raised_level(#[case] memory: Level, #[case] cpu: Level, #[case] said: &str) {
+        let mut s = with(&[]);
+        s.here_memory = Some(MemoryInfo { total: 16 * GB, available: 5 * GB, ..Default::default() });
+        s.here_pressure = PressureInfo { memory, cpu };
+
+        let (_, _, note, _) = text(&s, &Row::Here);
+
+        assert_eq!(note, format!("{} · 5 GB free of 16 GB{said}", version::CURRENT));
+    }
+
+    #[test]
+    fn adds_a_raised_level_while_its_memory_is_unknown() {
+        let mut s = with(&[]);
+        s.here_pressure = PressureInfo { memory: Level::Unknown, cpu: Level::Critical };
+
+        let (_, _, note, _) = text(&s, &Row::Here);
+
+        assert_eq!(note, format!("{} · cpu critical", version::CURRENT));
     }
 
     #[test]

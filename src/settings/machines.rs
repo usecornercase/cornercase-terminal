@@ -127,10 +127,11 @@ impl Settings {
     }
 
     fn here_note(&self) -> String {
-        match self.here_memory.as_ref().and_then(MemoryInfo::memory) {
-            Some(memory) => format!("{} · {}", version::CURRENT, free_of(memory.available, memory.total)),
-            None => version::CURRENT.into(),
-        }
+        let memory = self.here_memory.as_ref().and_then(MemoryInfo::memory);
+        let free = memory.map(|memory| free_of(memory.available, memory.total));
+        let parts: Vec<String> =
+            std::iter::once(version::CURRENT.to_string()).chain(free).chain(self.here_pressure.note()).collect();
+        parts.join(" · ")
     }
 
     fn machine_text(&self, at: usize) -> (String, String, String, bool) {

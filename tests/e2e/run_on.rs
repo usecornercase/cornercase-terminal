@@ -23,6 +23,10 @@ fn on_vps_accepting_trust(accepts: bool) -> OnVps {
 }
 
 fn on_vps_with(accepts: bool, memory: Option<(&str, &str)>) -> OnVps {
+    on_vps_under(accepts, memory, CALM)
+}
+
+fn on_vps_under(accepts: bool, memory: Option<(&str, &str)>, pressure: &str) -> OnVps {
     let machine = Session::new();
     let home = machine.dir.join("home");
     std::fs::create_dir_all(&home).expect("create the machine's home");
@@ -44,7 +48,7 @@ fn on_vps_with(accepts: bool, memory: Option<(&str, &str)>) -> OnVps {
         "agent_commands": agent_commands(&[("fake", &trusting)]),
     });
     let there = memory.map(|(_, there)| format!(" {MEMORY_ENV}={there}")).unwrap_or_default();
-    let reached = format!("{} HOME={}{there}", reach(&machine), home.display());
+    let reached = format!("{} HOME={}{there} {PRESSURE_ENV}={pressure}", reach(&machine), home.display());
     let env: Vec<(&str, &str)> = memory.iter().map(|(here, _)| (MEMORY_ENV, *here)).collect();
     start_listing_with(&here, &[(VPS, VPS)], &[(VPS, &reached)], config, &env);
     wait_for_machine(&here, VPS, "the machine is linked", in_state("linked"));
@@ -458,7 +462,11 @@ fn auto_starts_on_the_machine_with_more_free_memory_and_says_why() {
 
     assert!(out.status.success(), "{out:?}");
     let started = answer(&String::from_utf8_lossy(&out.stdout));
-    assert_eq!((&started["machine"], &started["auto"]), (&json!(VPS), &json!("auto → vps (9 GB free)")), "{started}");
+    assert_eq!(
+        (&started["machine"], &started["auto"]),
+        (&json!(VPS), &json!("auto → vps (9 GB free, cpu normal)")),
+        "{started}"
+    );
     let listed = answer(&vps.here.says(&["machines", "--json"]));
     assert_eq!(listed["here"]["memory"]["available"], json!(1u64 << 30), "{listed}");
     assert_eq!(listed["machines"][0]["memory"]["available"], json!(9u64 << 30), "{listed}");
@@ -474,6 +482,20 @@ fn auto_exits_8_when_no_machine_has_room() {
     assert_eq!(out.status.code(), Some(8), "{out:?}");
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(said.contains("no machine has 4 GB free (best: vps, 2 GB)"), "{said}");
+}
+
+#[test]
+fn auto_leaves_out_a_machine_whose_cpu_is_critical() {
+    let vps = on_vps_under(true, Some(("16GB,1GB", "32GB,9GB")), "memory=normal,cpu=critical");
+    let project = shop_on_both(&vps);
+
+    let out = vps.here.cli(&["start", "--machine", "auto", "--project", &project, "--prompt", "hello"]);
+
+    assert_eq!(out.status.code(), Some(8), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(said.contains("no machine has 4 GB free (best: this computer, 1 GB) · vps cpu critical"), "{said}");
+    let listed = answer(&vps.here.says(&["machines", "--json"]));
+    assert_eq!(listed["machines"][0]["pressure"]["cpu"], json!("critical"), "{listed}");
 }
 
 #[test]
