@@ -68,6 +68,7 @@ impl Command {
             Self::AgentsClose(close) => close.fields(fields),
             Self::AgentsReopen(reopen) => reopen.fields(fields),
             Self::AgentsForget(forget) => forget.fields(fields),
+            Self::AgentsSleep(sleep) | Self::AgentsWake(sleep) => sleep.fields(fields),
             Self::Rename(rename) => {
                 fields.maybe("item", rename.item).add("name", &rename.name);
             }

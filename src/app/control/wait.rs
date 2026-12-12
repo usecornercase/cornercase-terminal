@@ -183,6 +183,22 @@ impl App {
         matches!(pending.stage, Stage::Worktree(_)).then(|| Pending { client: None, timeout: None, ..pending })
     }
 
+    pub(in crate::app) fn sends_to(&self, pane: u64) -> bool {
+        self.clients
+            .requests
+            .pending
+            .iter()
+            .any(|p| matches!(p.stage, Stage::Launch { .. } | Stage::Confirm(_)) && p.done.ids.pane == Some(pane))
+    }
+
+    pub(in crate::app) fn compacting(&self, pane: u64) -> bool {
+        self.clients.requests.pending.iter().filter(|p| p.done.ids.pane == Some(pane)).any(|p| match &p.stage {
+            Stage::Launch { compacts, .. } => *compacts,
+            Stage::Confirm(confirm) => confirm.compacts,
+            _ => false,
+        })
+    }
+
     pub(in crate::app) fn fail_pane_requests(&mut self, pane: u64, message: &str) {
         let (failed, kept) =
             std::mem::take(&mut self.clients.requests.pending).into_iter().partition(|p| touches(p, pane));

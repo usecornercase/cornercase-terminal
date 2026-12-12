@@ -99,6 +99,13 @@ impl Tab {
             .max()
     }
 
+    pub(crate) fn asleep(&self) -> bool {
+        let Some(top) = self.status() else { return false };
+        let shown =
+            |t: &&Term| t.agent.status().or_else(|| t.setup.as_ref().and_then(setup::Pane::status)) == Some(top);
+        self.panes.iter().filter(shown).all(|t| t.agent.status().is_some() && t.asleep())
+    }
+
     pub(crate) fn bot(&self) -> Option<&str> {
         let tagged = |term: &&Term| term.bot.is_some();
         self.pane().filter(tagged).or_else(|| self.panes.iter().find(tagged)).and_then(|term| term.bot.as_deref())

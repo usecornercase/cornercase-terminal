@@ -103,7 +103,7 @@ impl App {
     ) -> std::result::Result<(), String> {
         let plan = Plan { request, ..self.plan_restart(pane, kind, to)? };
         let home = self.restart_home(kind, to)?;
-        let files = plan.resume.as_ref().and_then(|_| self.projects.pane_by(pane)?.context.conversation_files());
+        let files = plan.resume.as_ref().and_then(|_| self.projects.pane_by(pane)?.conversation_files());
         let Some(files) = files else {
             let plan = Plan { resume: None, ..plan };
             self.restarted(Restarted { plan, moved: Ok(None), job: None });
@@ -242,7 +242,7 @@ impl App {
         let from = name.unwrap_or_default().to_string();
         let resume = term.resume.clone().filter(|state| state.kind == kind.name());
         let resume = resume
-            .filter(|_| term.context.conversation_files().is_some())
+            .filter(|_| term.conversation_files().is_some())
             .map(|state| AgentState { account: (!to.is_empty()).then(|| to.to_string()), ..state });
         let (resume, line) = self.restart_line(term, kind, resume, line);
         let cwd = self.pane_folder(pane, term.context.folder().map(Path::to_path_buf).or_else(|| term.cwd()))?;
@@ -273,7 +273,11 @@ impl App {
         (resume, line)
     }
 
-    pub(super) fn pane_folder(&self, pane: u64, preferred: Option<PathBuf>) -> std::result::Result<PathBuf, String> {
+    pub(in crate::app) fn pane_folder(
+        &self,
+        pane: u64,
+        preferred: Option<PathBuf>,
+    ) -> std::result::Result<PathBuf, String> {
         let fallback = || self.projects.tab_with_pane(pane).map(|(path, _)| path.to_path_buf());
         preferred.filter(|dir| dir.is_dir()).or_else(fallback).ok_or_else(|| "the pane has no folder".to_string())
     }
@@ -388,12 +392,16 @@ impl App {
     }
 
     fn restore_resume(&mut self, plan: &Plan, now: Instant) {
-        if let Some(term) = self.projects.pane_by_mut(plan.pane)
-            && let Some(state) = plan.resume.clone()
-        {
+        if let Some(state) = plan.resume.clone() {
+            self.restore_resumed(plan.pane, state, plan.marks, now);
+        }
+    }
+
+    pub(in crate::app) fn restore_resumed(&mut self, pane: u64, state: AgentState, marks: (bool, bool), now: Instant) {
+        if let Some(term) = self.projects.pane_by_mut(pane) {
             term.resume = Some(state);
             term.resuming = Some(now + RESUME_GRACE);
-            term.agent.restore(plan.marks.0, plan.marks.1);
+            term.agent.restore(marks.0, marks.1);
         }
     }
 

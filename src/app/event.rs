@@ -59,6 +59,7 @@ pub(crate) enum AppEvent {
     Cloned { request: u64, result: std::result::Result<Vec<Unwritten>, Failure> },
     Recap(Box<super::RecapEvent>),
     Bot(Box<super::bots::BotEvent>),
+    SleepChecked(Box<super::agent_sleep::Checked>),
 }
 
 impl AppEvent {
@@ -123,6 +124,7 @@ impl AppEvent {
             Self::Cloned { .. } => "cloned",
             Self::Recap(event) => event.name(),
             Self::Bot(event) => event.name(),
+            Self::SleepChecked(_) => "sleep checked",
         }
     }
 }

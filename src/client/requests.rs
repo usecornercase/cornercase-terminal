@@ -380,6 +380,10 @@ pub(crate) fn use_account_restart() -> Result<()> {
     require("account-restart", "cannot restart agents on another account")
 }
 
+pub(crate) fn use_agent_sleep() -> Result<()> {
+    require(control::contract::AGENT_SLEEP, "cannot put agents to sleep or wake them")
+}
+
 pub(crate) fn use_machine_usage() -> Result<()> {
     require("machine-usage", "cannot read the stats and usage of other machines")
 }

@@ -8,6 +8,10 @@ use super::{NO_PLUGINS, Page, PairedApp, Row, RowText, Settings, Status};
 
 const RESUME_NOTE: &str = "Claude, Codex, Gemini, Vibe, Grok, Cursor, Copilot, in their tabs";
 
+const SLEEP_NOTE: &str = "off screen, its memory freed; it wakes when typed or sent to";
+
+const SLEEP_FIELD: &str = "sleep idle agents after (minutes, 0 turns it off)";
+
 const SOUND_FILE_NOTE: &str = "an absolute or ~/ path on the window's computer; empty: built-in";
 
 const FORUM_NOTE: &str = "a post per workspace in a forum channel of your server";
@@ -137,6 +141,11 @@ impl Settings {
                 ("resume conversations".into(), value.into(), RESUME_NOTE.into(), false)
             }
             Row::KeepAwake => self.keep_awake_row(),
+            Row::SleepIdle => {
+                let minutes = config.sleep_idle_minutes;
+                let value = if minutes == 0 { "off".into() } else { format!("{minutes} min") };
+                ("sleep idle agents".into(), value, SLEEP_NOTE.into(), false)
+            }
             Row::Kind(kind) => kind_row(config, kind),
             Row::Recap(row) => self.recap_row(*row),
             _ => ("+ another agent…".into(), String::new(), String::new(), false),
@@ -325,6 +334,7 @@ impl Settings {
             }
             Row::Here => "name of this computer (empty is its host name)".to_string(),
             Row::Fetch => "fetch branches every (minutes, 0 turns it off)".to_string(),
+            Row::SleepIdle => SLEEP_FIELD.to_string(),
             Row::DefaultMemory => DEFAULT_MEMORY_FIELD.to_string(),
             Row::HeavyMemory => HEAVY_MEMORY_FIELD.to_string(),
             Row::Token(source) => format!("{} {}", source.name(), source.token_name()),

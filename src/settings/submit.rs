@@ -201,6 +201,7 @@ impl Settings {
             Row::HeavyMemory => self.submit_heavy_memory(),
             Row::Here => self.submit_computer_name(),
             Row::Fetch => self.submit_fetch(),
+            Row::SleepIdle => self.submit_sleep_idle(),
             Row::Token(source) => self.submit_token(source),
             Row::Bot(via) => self.submit_bot(via),
             Row::Kind(kind) => self.submit_kind(&kind),
@@ -236,6 +237,25 @@ impl Settings {
                 self.edit = None;
                 let notice = format!("new worktrees go in {worktrees_dir}/<repo>/<branch>");
                 self.save(Config { worktrees_dir, ..self.config.clone() }, notice)
+            }
+            Err(message) => {
+                edit.error = Some(message.into());
+                Action::None
+            }
+        }
+    }
+
+    fn submit_sleep_idle(&mut self) -> Action {
+        let Some(edit) = &mut self.edit else { return Action::None };
+        match config::check_sleep_minutes(&edit.input) {
+            Ok(sleep_idle_minutes) => {
+                self.edit = None;
+                let notice = if sleep_idle_minutes == 0 {
+                    "idle agents never sleep on their own".into()
+                } else {
+                    format!("idle agents sleep after {sleep_idle_minutes} min")
+                };
+                self.save(Config { sleep_idle_minutes, ..self.config.clone() }, notice)
             }
             Err(message) => {
                 edit.error = Some(message.into());

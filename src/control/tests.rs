@@ -257,6 +257,8 @@ fn reading_commands() -> Vec<Command> {
         Command::ReadMessages(messages::ReadMessages::default()),
         Command::FlowAccount(FlowAccount::default()),
         Command::Heavy(heavy::HeavyRequest::List),
+        Command::AgentsSleep(SleepTargets::default()),
+        Command::AgentsWake(SleepTargets::default()),
     ]
 }
 
@@ -550,8 +552,8 @@ fn new_columns_of_a_pane_row_go_after_the_released_ones() {
 }
 
 #[test]
-fn a_pane_row_ends_with_its_pid_memory_compacted_and_since() {
-    assert_eq!(PaneRow::COLUMNS[PaneRow::COLUMNS.len() - 4..], ["pid", "memory", "compacted", "since"]);
+fn a_pane_row_ends_with_its_pid_memory_compacted_since_and_asleep() {
+    assert_eq!(PaneRow::COLUMNS[PaneRow::COLUMNS.len() - 5..], ["pid", "memory", "compacted", "since", "asleep"]);
 }
 
 #[test]

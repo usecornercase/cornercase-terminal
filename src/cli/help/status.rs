@@ -36,8 +36,9 @@ held_sends (how many messages `cornercase send` holds until the person in the pa
 typing), draft (true while it has text a person typed and has not sent), account_restart
 (waiting while it waits for its turn to end to restart on another account), pid (its
 shell's process id), memory (the bytes its shell and the programs under it use, while that setting is
-on), compacted (true while the context is empty because the conversation was just compacted) and
-since (when the agent took its status, as the server saw it, in UTC); new ones only ever go at the
+on), compacted (true while the context is empty because the conversation was just compacted),
+since (when the agent took its status, as the server saw it, in UTC) and asleep (true while the
+agent sleeps: its processes ended, its pane kept until it wakes); new ones only ever go at the
 end. Values are as in the
 JSON (true or false, context as a number, full paths), with - where there is none and a space for a tab or line break in a name.
 With --json, it prints {\"panes\": [...]}, one object per pane with the columns as keys and null

@@ -53,6 +53,8 @@ pub(crate) enum PaneBand {
     Resuming(String),
     Restarts(String),
     Held { text: String, queued: bool },
+    Asleep(String),
+    NotResumed(String),
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -201,6 +203,8 @@ pub(crate) fn scrollback_badge(pane: Rect, below: usize) -> Option<Rect> {
 }
 
 const RESUME_CANCEL: &str = " cancel ";
+const WAKE: &str = " wake ";
+const NOT_RESUMED_OK: &str = " ok ";
 const HELD_SEND: &str = " send now ";
 const HELD_WAIT: &str = " wait turn ";
 const HELD_TEXT_MIN: u16 = 6;
@@ -210,20 +214,36 @@ fn resume_label(text: &str) -> String {
 }
 
 pub(crate) fn resume_notice(pane: Rect, agent: &str) -> Option<(Rect, Rect)> {
-    notice(pane, &resume_label(agent))
+    notice(pane, &resume_label(agent), RESUME_CANCEL)
 }
 
 pub(crate) fn restart_notice(pane: Rect, text: &str) -> Option<(Rect, Rect)> {
-    notice(pane, &restart_label(text))
+    notice(pane, &restart_label(text), RESUME_CANCEL)
+}
+
+fn asleep_label(agent: &str) -> String {
+    format!(" {agent} is asleep ")
+}
+
+fn not_resumed_label(agent: &str) -> String {
+    format!(" {agent} did not resume its conversation ")
+}
+
+pub(crate) fn asleep_notice(pane: Rect, agent: &str) -> Option<(Rect, Rect)> {
+    notice(pane, &asleep_label(agent), WAKE)
+}
+
+pub(crate) fn not_resumed_notice(pane: Rect, agent: &str) -> Option<(Rect, Rect)> {
+    notice(pane, &not_resumed_label(agent), NOT_RESUMED_OK)
 }
 
 fn restart_label(text: &str) -> String {
     format!(" {text} ")
 }
 
-fn notice(pane: Rect, label: &str) -> Option<(Rect, Rect)> {
+fn notice(pane: Rect, label: &str, button: &str) -> Option<(Rect, Rect)> {
     let label = width_of(label);
-    let button = width_of(RESUME_CANCEL);
+    let button = width_of(button);
     let width = label.saturating_add(button).saturating_add(1);
     if pane.height == 0 || width > pane.width {
         return None;
@@ -260,14 +280,14 @@ pub(crate) fn held_notice(pane: Rect, below: usize, queued: bool) -> Option<Held
     Some(HeldBar { text, send: Rect::new(send_x, y, send_w, 1), wait })
 }
 
-fn draw_notice(f: &mut Frame, view: &View, pane: Rect, text: String) {
-    let Some((label, button)) = notice(pane, &text) else { return };
+fn draw_notice(f: &mut Frame, view: &View, pane: Rect, (text, word): (String, &str)) {
+    let Some((label, button)) = notice(pane, &text, word) else { return };
     let band = Rect { y: label.y, height: 1, ..pane };
     f.buffer_mut().set_style(band, Style::default().bg(view.surface()));
     let bold = Style::default().bg(view.surface()).add_modifier(Modifier::BOLD);
     f.render_widget(Paragraph::new(Span::styled(text, bold)), label);
     let style = dialog_button_style(view, button, false);
-    f.render_widget(Paragraph::new(Span::styled(RESUME_CANCEL, style)), button);
+    f.render_widget(Paragraph::new(Span::styled(word, style)), button);
 }
 
 fn draw_held_notice(f: &mut Frame, view: &View, pane: (Rect, usize), label: &str, queued: bool) {
@@ -309,8 +329,9 @@ pub(super) fn draw_tab(f: &mut Frame, view: &View, tab: &TabView, area: Rect) {
         let Some(screen) = tab.screens.get(i) else { continue };
         let (pane, row) = split_footer(leaf, tab.footer);
         let active = i == tab.active;
-        let dim = split && !active && tab.dim_inactive;
-        draw_screen(f, screen, pane, active && view.overlay.is_none(), dim);
+        let asleep = matches!(tab.bands.get(i), Some(Some(PaneBand::Asleep(_))));
+        let dim = asleep || (split && !active && tab.dim_inactive);
+        draw_screen(f, screen, pane, active && !asleep && view.overlay.is_none(), dim);
         if let (Some(row), Some(shown)) = (row, tab.accounts.get(i)) {
             draw_row(f, view, row, shown, dim);
         }
@@ -320,8 +341,12 @@ pub(super) fn draw_tab(f: &mut Frame, view: &View, tab: &TabView, area: Rect) {
         }
         draw_scrollback_badge(f, view, pane, screen.below);
         match tab.bands.get(i) {
-            Some(Some(PaneBand::Resuming(agent))) => draw_notice(f, view, pane, resume_label(agent)),
-            Some(Some(PaneBand::Restarts(text))) => draw_notice(f, view, pane, restart_label(text)),
+            Some(Some(PaneBand::Resuming(agent))) => draw_notice(f, view, pane, (resume_label(agent), RESUME_CANCEL)),
+            Some(Some(PaneBand::Restarts(text))) => draw_notice(f, view, pane, (restart_label(text), RESUME_CANCEL)),
+            Some(Some(PaneBand::Asleep(agent))) => draw_notice(f, view, pane, (asleep_label(agent), WAKE)),
+            Some(Some(PaneBand::NotResumed(agent))) => {
+                draw_notice(f, view, pane, (not_resumed_label(agent), NOT_RESUMED_OK));
+            }
             Some(Some(PaneBand::Held { text, queued })) => {
                 draw_held_notice(f, view, (pane, screen.below), text, *queued);
             }

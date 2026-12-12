@@ -200,6 +200,7 @@ const SOUND_FILE_ON_A_DRIVE: &str = r"use a file on a drive, such as C:\sounds\d
 pub(crate) const DEFAULT_ISSUE_TABS: [&str; 8] =
     ["all", "github", "gitlab", "shortcut", "linear", "jira", "plane", "asana"];
 pub(crate) const DEFAULT_FETCH_MINUTES: u64 = 5;
+const MAX_SLEEP_MINUTES: u64 = 1440;
 pub(crate) const DEFAULT_MEMORY: &str = "4GB";
 pub(crate) const SYSTEM_ACCOUNT: &str = "System";
 
@@ -341,6 +342,7 @@ pub(crate) struct Config {
     pub(crate) accept_trust_prompts: bool,
     pub(crate) resume_agents: bool,
     pub(crate) keep_awake: bool,
+    pub(crate) sleep_idle_minutes: u64,
     pub(crate) recap_agent: String,
     pub(crate) recap_account: String,
     pub(crate) recap_model: String,
@@ -432,6 +434,7 @@ impl Config {
         accept_trust_prompts: false,
         resume_agents: false,
         keep_awake: false,
+        sleep_idle_minutes: 0,
         recap_agent: String::new(),
         recap_account: String::new(),
         recap_model: String::new(),
@@ -641,6 +644,10 @@ impl Config {
             .unwrap_or(crate::text::GB)
     }
 
+    pub(crate) fn sleep_after(&self) -> Option<Duration> {
+        (self.sleep_idle_minutes > 0).then(|| Duration::from_secs(self.sleep_idle_minutes.saturating_mul(60)))
+    }
+
     pub(crate) fn fetch_every(&self) -> Option<Duration> {
         (self.fetch_minutes > 0).then(|| Duration::from_secs(self.fetch_minutes.saturating_mul(60)))
     }
@@ -781,6 +788,13 @@ pub(crate) fn check_worktrees_dir(input: &str, home: Option<&Path>) -> Result<St
 
 pub(crate) fn check_fetch_minutes(input: &str) -> Result<u64, &'static str> {
     input.trim().parse().map_err(|_| "use a whole number of minutes, 0 turns it off")
+}
+
+pub(crate) fn check_sleep_minutes(input: &str) -> Result<u64, &'static str> {
+    match input.trim().parse() {
+        Ok(minutes) if minutes <= MAX_SLEEP_MINUTES => Ok(minutes),
+        _ => Err("use a whole number of minutes up to 1440, 0 turns it off"),
+    }
 }
 
 pub(crate) fn check_sound_file(input: &str) -> Result<String, &'static str> {

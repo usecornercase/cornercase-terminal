@@ -11,7 +11,7 @@ pub(crate) mod dialog;
 pub(crate) mod listen;
 pub(crate) mod stop;
 
-use listen::Listener;
+use listen::{Listener, Read};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Pane {
@@ -75,9 +75,34 @@ impl Port {
 }
 
 pub(crate) fn scan(places: &Places, only: Option<u64>) -> Vec<Port> {
-    let pids: Vec<i32> = process::all().into_iter().filter(|pid| *pid != places.server).collect();
+    let listeners = listen::listeners(&pids(places));
+    found(&Attribution::new(places), only, listeners)
+}
+
+pub(crate) fn checked(places: &Places, workspaces: &[u64]) -> Result<Vec<Port>, String> {
+    checked_with(places, workspaces, listen::read)
+}
+
+fn checked_with(
+    places: &Places,
+    workspaces: &[u64],
+    read: impl FnOnce(&[i32]) -> Result<Read, String>,
+) -> Result<Vec<Port>, String> {
+    let read = read(&pids(places))?;
     let attribution = Attribution::new(places);
-    let mut ports = merge(listen::listeners(&pids))
+    let theirs = |pid: &&i32| attribution.place(**pid).workspace.is_some_and(|at| workspaces.contains(&at));
+    if let Some(pid) = read.unread.iter().find(theirs) {
+        return Err(format!("cannot read the sockets of process {pid}"));
+    }
+    Ok(found(&attribution, None, read.listeners))
+}
+
+fn pids(places: &Places) -> Vec<i32> {
+    process::all().into_iter().filter(|pid| *pid != places.server).collect()
+}
+
+fn found(attribution: &Attribution<'_>, only: Option<u64>, listeners: Vec<Listener>) -> Vec<Port> {
+    let mut ports = merge(listeners)
         .into_iter()
         .map(|((pid, number), addresses)| Port {
             number,

@@ -41,7 +41,7 @@ fn the_agent_row_menu_puts_it_before_close_agent() {
     let pane = agent(&mut app, 0, 0);
     let actions = app.agent_row_actions(pane, None);
     let at = actions.iter().position(|a| matches!(a, MenuAction::ViewContext { .. })).expect("view context");
-    assert!(matches!(actions[at + 1], MenuAction::CloseAgent(_)), "{actions:?}");
+    assert!(matches!(actions[at + 1..], [MenuAction::SleepAgent(_), MenuAction::CloseAgent(_), ..]), "{actions:?}");
 }
 
 #[test]

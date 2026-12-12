@@ -24,6 +24,7 @@ pub(in crate::app) struct Held {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Why {
+    Asleep,
     Draft,
     Typing,
     Earlier,
@@ -32,6 +33,7 @@ pub(super) enum Why {
 impl Why {
     fn name(self) -> &'static str {
         match self {
+            Self::Asleep => "asleep",
             Self::Draft => "draft",
             Self::Typing => "typing",
             Self::Earlier => "earlier",
@@ -41,6 +43,7 @@ impl Why {
 
 pub(super) fn waiting(pane: u64, why: Option<Why>) -> String {
     match why {
+        Some(Why::Asleep) => format!("the agent in pane {pane} is waking, so nothing was sent yet"),
         Some(Why::Draft) => format!(
             "the person in pane {pane} has a draft in its input they have not sent yet, so nothing was sent; it goes \
              out once they send or clear it"
@@ -173,6 +176,9 @@ impl App {
     }
 
     pub(super) fn stopped(&self, pane: u64, held: &Held, now: Instant) -> Option<Why> {
+        if self.dozing(pane) {
+            return Some(Why::Asleep);
+        }
         if self.ahead(pane, held, now) { self.sending(pane).then_some(Why::Earlier) } else { self.blocked(pane, now) }
     }
 

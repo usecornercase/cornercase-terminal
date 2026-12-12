@@ -85,6 +85,7 @@ pub(crate) enum Row {
     Trust,
     Resume,
     KeepAwake,
+    SleepIdle,
     Remote,
     Browsers,
     PhoneApp,
@@ -134,7 +135,9 @@ impl Row {
             Self::Token(Source::Gitlab) | Self::GitlabUrl => "GitLab",
             Self::Token(_) => "Accounts",
             Self::Tab(_) => "Sources shown",
-            Self::DefaultAgent | Self::Submit | Self::Trust | Self::Resume | Self::KeepAwake => "Agent",
+            Self::DefaultAgent | Self::Submit | Self::Trust | Self::Resume | Self::KeepAwake | Self::SleepIdle => {
+                "Agent"
+            }
             Self::Kind(_) | Self::AddAgent => "How each agent starts",
             Self::Recap(_) => "Recap",
             Self::DefaultMemory => "Free memory",
@@ -186,6 +189,7 @@ impl Row {
             | Self::Trust
             | Self::Resume
             | Self::KeepAwake
+            | Self::SleepIdle
             | Self::Kind(_)
             | Self::Recap(_)
             | Self::AddAgent => Page::Agents,
@@ -600,7 +604,7 @@ impl Settings {
         ];
         rows.extend(self.token_rows());
         rows.extend(shown.iter().copied().chain(hidden).map(Row::Tab));
-        rows.extend([Row::DefaultAgent, Row::Submit, Row::Trust, Row::Resume, Row::KeepAwake]);
+        rows.extend([Row::DefaultAgent, Row::Submit, Row::Trust, Row::Resume, Row::KeepAwake, Row::SleepIdle]);
         rows.extend(self.listed_kinds().into_iter().map(Row::Kind));
         rows.extend(self.account_rows());
         rows.extend(LOOK_ROWS);

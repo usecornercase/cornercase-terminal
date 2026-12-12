@@ -2,10 +2,10 @@ use std::net::{IpAddr, TcpListener};
 
 use rstest::rstest;
 
-use super::listen::Listener;
+use super::listen::{Listener, Read};
 #[cfg(unix)]
 use super::{Attribution, Place, Via};
-use super::{Pane, Places, host, merge, scan};
+use super::{Pane, Places, checked_with, host, merge, scan};
 #[cfg(unix)]
 use crate::test_util::{Family, Running, TempDir, wait_until};
 
@@ -128,5 +128,46 @@ mod scanning {
         let port = socket.local_addr().expect("its address").port();
         let places = Places { server: me(), ..Places::default() };
         assert!(scan(&places, None).iter().all(|p| p.number != port));
+    }
+}
+
+mod checking {
+    use std::net::Ipv4Addr;
+
+    use super::*;
+
+    const NO_PROCESS: i32 = i32::MAX - 1;
+
+    fn places() -> Places {
+        Places { panes: vec![pane(1, me(), 6)], ..Places::default() }
+    }
+
+    fn reading(listeners: Vec<Listener>, unread: Vec<i32>) -> impl FnOnce(&[i32]) -> Result<Read, String> {
+        move |_| Ok(Read { listeners, unread })
+    }
+
+    #[test]
+    fn a_listener_table_it_cannot_read_is_an_error() {
+        let failed = checked_with(&places(), &[6], |_| Err("no table".into()));
+
+        assert_eq!(failed, Err("no table".to_string()));
+    }
+
+    #[test]
+    fn a_process_of_a_workspace_asked_whose_sockets_cannot_be_read_is_an_error() {
+        let failed = checked_with(&places(), &[6], reading(Vec::new(), vec![me()]));
+
+        assert_eq!(failed, Err(format!("cannot read the sockets of process {}", me())));
+    }
+
+    #[rstest]
+    #[case::of_another_workspace(me(), 7)]
+    #[case::of_no_workspace(NO_PROCESS, 6)]
+    fn a_process_it_cannot_read_elsewhere_is_left_out(#[case] unread: i32, #[case] asked: u64) {
+        let listener = Listener { pid: me(), port: 4000, address: IpAddr::V4(Ipv4Addr::LOCALHOST) };
+
+        let found = checked_with(&places(), &[asked], reading(vec![listener], vec![unread])).expect("read");
+
+        assert_eq!(found.iter().map(|port| (port.number, port.place.pane)).collect::<Vec<_>>(), [(4000, Some(1))]);
     }
 }

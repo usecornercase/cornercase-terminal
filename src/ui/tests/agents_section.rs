@@ -36,6 +36,7 @@ fn details(model: &str, percent: Option<u16>) -> Details {
         account: None,
         compacted: false,
         by: None,
+        asleep: false,
     }
 }
 
@@ -825,4 +826,14 @@ fn an_agent_started_by_a_bot_says_by_its_name(#[case] width: u16, #[case] expect
     );
     t.draw(|f| draw_agent(f, &v, r, 1, &entry)).expect("draw");
     assert_eq!(row_text(&t, Rect { y: 1, height: 1, ..r }).trim(), expected);
+}
+
+#[test]
+fn a_sleeping_agents_row_shows_the_moon() {
+    let asleep = Details { asleep: true, ..details("Opus 5.5", Some(23)) };
+    let v = shown(Sidebar::ProjectsOnTop, vec![agent(Status::Idle, "claude", "cornercase", None, asleep)]);
+    let t = render_sized(&v, W, TALL.height);
+    let text: String = t.backend().buffer().content().iter().map(ratatui::buffer::Cell::symbol).collect();
+
+    assert!(text.contains("☾"));
 }

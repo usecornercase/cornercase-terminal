@@ -9,11 +9,15 @@ use crate::control::closed_agents::{AgentsClosed, AgentsForgot, AgentsReopened, 
 use crate::control::{AgentsClose, AgentsForget, AgentsReopen, Command};
 use crate::error::{Error, Result};
 
+mod sleep;
+
 pub(super) fn run(args: AgentsArgs) -> Result<()> {
     match args.action {
         AgentsAction::Close { place, check, force, print, .. } => close(&place, (check, force), print.json),
         AgentsAction::Reopen { place, print, .. } => reopen(&place, print.json),
         AgentsAction::Forget { place, yes, print, .. } => forget(&place, yes, print.json),
+        AgentsAction::Sleep(sleepers) => sleep::sleep(&sleepers),
+        AgentsAction::Wake(sleepers) => sleep::wake(&sleepers),
     }
 }
 

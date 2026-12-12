@@ -239,6 +239,11 @@ mod describing {
     }
 
     #[test]
+    fn agent_sleep_is_a_feature() {
+        assert!(FEATURES.contains(&"agent-sleep"));
+    }
+
+    #[test]
     fn reverse_tunnels_are_a_feature() {
         assert!(FEATURES.contains(&"tunnel-reverse"));
     }

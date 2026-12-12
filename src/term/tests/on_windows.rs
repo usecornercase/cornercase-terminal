@@ -460,3 +460,23 @@ mod exit {
         assert!(closed, "no Exited event");
     }
 }
+
+mod sleeping {
+    use super::*;
+
+    #[test]
+    fn sleep_ends_cmd_and_keeps_its_screen_and_folder() {
+        let (mut term, rx) = spawn_cmd(None);
+        term.write(b"echo kept-^screen\r");
+        wait_until("the text is on screen", || contents(&mut term, &rx).contains("kept-screen"));
+        let pid = term.shell_pid().expect("pid");
+
+        term.sleep(Some(PathBuf::from("folder")));
+
+        wait_until("cmd ends", || !process::running(pid, None));
+        assert!(term.asleep() && term.shell_pid().is_none() && !term.exited());
+        assert!(term.emulator.snapshot().expect("snapshot").contents().contains("kept-screen"));
+        assert_eq!(term.cwd(), Some(PathBuf::from("folder")));
+        assert!(!term.write(b"x"));
+    }
+}

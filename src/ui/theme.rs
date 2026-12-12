@@ -101,6 +101,13 @@ pub(super) fn status_icon(muted: Color, status: Status, frame: Option<u8>) -> Sp
     Span::styled(glyph, style)
 }
 
+pub(crate) const SLEEP_ICON: &str = "☾";
+
+pub(super) fn agent_icon(muted: Color, status: Status, frame: Option<u8>, asleep: bool) -> Span<'static> {
+    let icon = status_icon(muted, status, frame);
+    if asleep { Span::styled(SLEEP_ICON, icon.style) } else { icon }
+}
+
 pub(crate) fn outcome_icon(muted: Color, outcome: Outcome) -> Span<'static> {
     let (glyph, colour) = match outcome {
         Outcome::Failed => ("✗", Color::Red),

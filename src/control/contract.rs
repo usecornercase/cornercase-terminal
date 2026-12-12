@@ -7,6 +7,7 @@ pub(crate) const CONTRACT: u32 = 1;
 pub(crate) const FLOW_SYNC: &str = "flow-sync";
 pub(crate) const HEAVY: &str = "heavy";
 pub(crate) const HEAVY_LEARNED: &str = "heavy-learned";
+pub(crate) const AGENT_SLEEP: &str = "agent-sleep";
 pub(crate) const FLOW_PERSONAS: &str = "flow-personas";
 pub(crate) const EVENTS_VERSION: u32 = 1;
 pub(crate) const WATCH_VERSION: u32 = 1;
@@ -143,6 +144,7 @@ pub(crate) const FEATURES: &[&str] = &[
     HEAVY_LEARNED,
     "auto-pressure",
     "flow-turn",
+    AGENT_SLEEP,
 ];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

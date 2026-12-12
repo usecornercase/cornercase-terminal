@@ -179,6 +179,8 @@ fn every_request_is_decided_once() {
 #[case::pair("config-pair", "a bot cannot pair a device")]
 #[case::forum("forum-server", "a bot cannot change cornercase's settings")]
 #[case::tunnels("tunnel-hold", "a bot cannot open or close a tunnel")]
+#[case::sleep("agents-sleep", "a bot cannot put agents to sleep or wake them")]
+#[case::wake("agents-wake", "a bot cannot put agents to sleep or wake them")]
 fn a_closed_request_says_why(#[case] name: &str, #[case] starts: &str) {
     let why = closed(name).expect("closed");
     assert!(why.starts_with(starts), "{why}");

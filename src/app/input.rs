@@ -87,7 +87,7 @@ impl App {
     }
 
     pub(super) fn forward_key(&mut self, key: KeyEvent) {
-        if self.machine_key(key) || self.holds_input() || self.bots_page() {
+        if self.machine_key(key) || self.holds_input() || self.bots_page() || self.wake_typed_here() {
             return;
         }
         let Some(term) = self.term_mut() else { return };
@@ -497,7 +497,12 @@ impl App {
             self.overlay_paste(text, area);
             return;
         }
-        if self.typing_paste(text, area) || self.machine_paste(text) || self.holds_input() || self.bots_page() {
+        if self.typing_paste(text, area)
+            || self.machine_paste(text)
+            || self.holds_input()
+            || self.bots_page()
+            || self.wake_typed_here()
+        {
             return;
         }
         if let Some(term) = self.term_mut() {

@@ -97,6 +97,7 @@ mod account_menu;
 mod account_restart;
 mod accounts_page;
 mod actions;
+mod agent_sleep;
 mod agent_watch;
 mod bots;
 mod changes_panel;
@@ -703,6 +704,7 @@ impl App {
             AppEvent::Restarted(_) | AppEvent::TeamRestarted(_) => self.restart_event(ev),
             AppEvent::Machine(event) => self.machine_event(event),
             AppEvent::Cloned { request, result } => self.clone_answered(request, result, area),
+            AppEvent::SleepChecked(checked) => self.sleep_checked(*checked, Instant::now()),
         }
         Ok(())
     }

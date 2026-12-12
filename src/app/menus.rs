@@ -117,6 +117,10 @@ pub(super) enum MenuAction {
     Mark(Marked, bool),
     AgentFold(u64, bool),
     CloseAgent(u64),
+    SleepTab(u64),
+    WakeTab(u64),
+    SleepAgent(u64),
+    WakeAgent(u64),
     CloseAgents(u64),
     ReopenAgents(u64),
     ForgetAgents(u64),
@@ -203,6 +207,7 @@ impl App {
             .or_else(|| self.remote_menu_label(action))
             .or_else(|| self.context_menu_label(action))
             .or_else(|| Self::bot_menu_label(action))
+            .or_else(|| Self::sleep_menu_label(action))
     }
 
     fn menu_label(&self, action: MenuAction, blocker: Option<&str>) -> String {
@@ -290,7 +295,8 @@ impl App {
     fn more_entries(&self, target: Target) -> Vec<MenuAction> {
         match target {
             Target::Tab(_, _, tab) => {
-                self.mark_action(Marked::Tab(tab)).into_iter().chain(self.context_entries(tab)).collect()
+                let marks = self.mark_action(Marked::Tab(tab)).into_iter().chain(self.context_entries(tab));
+                marks.chain(self.sleep_entries(tab)).collect()
             }
             Target::Workspace(_, workspace) => {
                 let pull = self.pull_request(workspace).map(|_| MenuAction::PullRequest(workspace));
@@ -311,6 +317,7 @@ impl App {
         let Some(action) = self.group_action(action, at) else { return Ok(()) };
         let Some(action) = self.project_action(action, at, area) else { return Ok(()) };
         let Some(action) = self.agent_action(action) else { return Ok(()) };
+        let Some(action) = self.sleep_action(action) else { return Ok(()) };
         let Some(action) = self.remote_action(action) else { return Ok(()) };
         let Some(action) = self.bot_action(action, at) else { return Ok(()) };
         match action {

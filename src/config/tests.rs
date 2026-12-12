@@ -124,6 +124,7 @@ mod file {
             accept_trust_prompts: true,
             resume_agents: false,
             keep_awake: true,
+            sleep_idle_minutes: 30,
             hidden_flows: vec!["Arena".into()],
             default_flow: "Quick".into(),
             flow_order: vec!["Quick".into(), "Arena".into()],

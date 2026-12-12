@@ -1,0 +1,22 @@
+---
+source: src/ui/tests/sleeping.rs
+expression: "render_sized(&View { tab: Some(tab), ..view(&[\"~\"]) }, WIDE, H).backend()"
+---
+"  ⌕ search projects, workspaces, tabs                    │ $ left                                            │ $ top                                            "
+"                                                         │                                                   │                                                  "
+" ▾ Projects                    │ ▾ Workspaces            │                                                   │                                                  "
+"                               │                         │                                                   │                                                  "
+"▌ ~ (1)                        │                         │                                                   │              claude is asleep   wake             "
+"                               │                         │                                                   │                                                  "
+"  + New                        │                         │                                                   │                                                  "
+"                               │                         │                                                   │                                                  "
+"                               │                         │                                                   │                                                  "
+"                               │                         │                                                   ├──────────────────────────────────────────────────"
+"                               │                         │                                                   │ $ bottom                                         "
+"                               │                         │                                                   │                                                  "
+"                               │                         │                                                   │                                                  "
+"                               │                         │                                                   │                                                  "
+"                               │                         │                                                   │                                                  "
+" ───────────────────────────── │                         │                                                   │                                                  "
+"  Worktrees      Recap         │                         │                                                   │                                                  "
+"  More ▴                 Help  │                         │                                                   │                                                  "

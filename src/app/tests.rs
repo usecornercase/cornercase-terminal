@@ -713,6 +713,7 @@ mod account_restart;
 mod accounts;
 mod accounts_page;
 mod against_base;
+mod agent_sleep;
 mod agent_status;
 mod bots;
 mod click_outside;

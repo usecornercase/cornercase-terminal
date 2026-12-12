@@ -200,6 +200,10 @@ impl App {
             return self.popup_input(input);
         }
         let pane = explicit(input.pane, "input")?;
+        let typed = input.events.iter().any(|event| !matches!(event, InputEvent::Mouse(_)));
+        if self.dozing(pane) {
+            return Err(self.wake_typed(pane, typed));
+        }
         let sending = self.sending(pane);
         let term = self.pane_mut(pane)?;
         type_into(term, pane, input, sending)
@@ -253,6 +257,10 @@ impl App {
     }
 
     fn paste_stored(&mut self, pane: u64, paste: u64, stored: Stored) -> Result<serde_json::Value, Refusal> {
+        if self.dozing(pane) {
+            self.drop_pasted(vec![stored.dir]);
+            return Err(self.wake_typed(pane, true));
+        }
         let path = stored.path.to_string_lossy().into_owned();
         let input = Input { pane: Some(pane), events: vec![InputEvent::Paste(pasted_text(&path))], ..Input::default() };
         let sending = self.sending(pane);
@@ -264,6 +272,17 @@ impl App {
         }
         self.clients.pasted.keep(Kept { pane, paste, path: path.clone(), dir: stored.dir });
         Ok(json(&Pasted { pane, path, bytes: stored.bytes, paste }))
+    }
+
+    fn wake_typed(&mut self, pane: u64, typed: bool) -> Refusal {
+        if typed && let Err(why) = self.wake_pane(pane, Instant::now()) {
+            return Refusal::new(Code::Busy, format!("pane {pane} is asleep and could not be woken: {why}"));
+        }
+        let state = if self.dozing(pane) && self.agents.sleeps.waking(pane) { "is waking" } else { "is asleep" };
+        Refusal::new(
+            Code::Busy,
+            format!("pane {pane} {state}, so nothing was typed: type again once its agent is back"),
+        )
     }
 
     fn undo_paste(&mut self, pane: u64, path: &str) -> Handled {

@@ -44,7 +44,7 @@ pub(crate) const LEFT_OUT: [&str; 24] = [
     "shell",
 ];
 
-const AGENTS: [&str; 14] = [
+const AGENTS: [&str; 15] = [
     "agent",
     "agent_args",
     "agent_modes",
@@ -53,6 +53,7 @@ const AGENTS: [&str; 14] = [
     "submit",
     "accept_trust_prompts",
     "resume_agents",
+    "sleep_idle_minutes",
     "trust_prompt_pattern",
     "recap_agent",
     "recap_model",

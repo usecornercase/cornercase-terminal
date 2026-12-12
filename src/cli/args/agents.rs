@@ -9,6 +9,20 @@ pub(crate) struct AgentsArgs {
     pub(crate) action: AgentsAction,
 }
 
+#[derive(Debug, Args)]
+pub(crate) struct Sleepers {
+    #[command(flatten)]
+    pub(crate) place: Where,
+    #[arg(long, value_name = "ID", help = "Only the agents of this tab")]
+    pub(crate) tab: Option<u64>,
+    #[arg(long = "pane", value_name = "ID", help = "Only this pane; give it again for more")]
+    pub(crate) panes: Vec<u64>,
+    #[command(flatten)]
+    pub(crate) print: Print,
+    #[command(flatten)]
+    pub(crate) boot: BootArg,
+}
+
 #[derive(Debug, Subcommand)]
 pub(crate) enum AgentsAction {
     #[command(about = "Close the tabs of a workspace that run agents, to reopen them later")]
@@ -46,12 +60,19 @@ pub(crate) enum AgentsAction {
         #[command(flatten)]
         boot: BootArg,
     },
+    #[command(
+        about = "Put idle agents to sleep: their processes end and they come back in their own conversation when woken"
+    )]
+    Sleep(Sleepers),
+    #[command(about = "Wake sleeping agents, each in its own conversation")]
+    Wake(Sleepers),
 }
 
 impl AgentsAction {
     pub(crate) fn boot(&self) -> &BootArg {
         match self {
             Self::Close { boot, .. } | Self::Reopen { boot, .. } | Self::Forget { boot, .. } => boot,
+            Self::Sleep(sleepers) | Self::Wake(sleepers) => &sleepers.boot,
         }
     }
 }

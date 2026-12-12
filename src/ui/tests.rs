@@ -165,6 +165,7 @@ mod settings;
 mod share_settings;
 mod sidebar_hit;
 mod sidebar_scroll;
+mod sleeping;
 mod splits;
 mod stacked;
 mod star;

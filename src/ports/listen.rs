@@ -7,13 +7,23 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 #[cfg(any(windows, test))]
 use crate::process;
 
-pub(crate) use imp::listeners;
+pub(crate) use imp::read;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Listener {
     pub(crate) pid: i32,
     pub(crate) port: u16,
     pub(crate) address: IpAddr,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Read {
+    pub(crate) listeners: Vec<Listener>,
+    pub(crate) unread: Vec<i32>,
+}
+
+pub(crate) fn listeners(pids: &[i32]) -> Vec<Listener> {
+    read(pids).map(|read| read.listeners).unwrap_or_default()
 }
 
 #[cfg(any(target_os = "linux", test))]
@@ -147,30 +157,49 @@ fn still_owned(stamped: Vec<Stamped>, pids: &[i32], started: impl Fn(i32) -> Opt
 #[cfg(target_os = "linux")]
 mod imp {
     use std::collections::HashMap;
+    use std::io::ErrorKind;
     use std::net::IpAddr;
+    use std::path::Path;
 
-    use super::{Listener, listening_sockets};
+    use super::{Listener, Read, listening_sockets};
 
-    pub(crate) fn listeners(pids: &[i32]) -> Vec<Listener> {
-        let sockets: HashMap<u64, (IpAddr, u16)> = ["/proc/net/tcp", "/proc/net/tcp6"]
-            .into_iter()
-            .filter_map(|table| std::fs::read_to_string(table).ok())
-            .flat_map(|table| listening_sockets(&table))
-            .map(|(inode, address, port)| (inode, (address, port)))
-            .collect();
-        if sockets.is_empty() {
-            return Vec::new();
-        }
-        pids.iter().flat_map(|&pid| of(pid, &sockets)).collect()
+    type Sockets = HashMap<u64, (IpAddr, u16)>;
+
+    pub(crate) fn read(pids: &[i32]) -> Result<Read, String> {
+        read_in(Path::new("/proc"), pids)
     }
 
-    fn of(pid: i32, sockets: &HashMap<u64, (IpAddr, u16)>) -> Vec<Listener> {
-        crate::process::open_files(pid)
-            .iter()
+    pub(super) fn read_in(proc: &Path, pids: &[i32]) -> Result<Read, String> {
+        let mut sockets = Sockets::new();
+        for (table, needed) in [("net/tcp", true), ("net/tcp6", false)] {
+            match std::fs::read_to_string(proc.join(table)) {
+                Ok(text) => sockets.extend(listening_sockets(&text).into_iter().map(|(inode, a, p)| (inode, (a, p)))),
+                Err(error) if !needed && error.kind() == ErrorKind::NotFound => {}
+                Err(error) => return Err(format!("cannot read {}: {error}", proc.join(table).display())),
+            }
+        }
+        let mut read = Read::default();
+        if sockets.is_empty() {
+            return Ok(read);
+        }
+        for &pid in pids {
+            match of(proc, pid, &sockets) {
+                Ok(found) => read.listeners.extend(found),
+                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(_) => read.unread.push(pid),
+            }
+        }
+        Ok(read)
+    }
+
+    fn of(proc: &Path, pid: i32, sockets: &Sockets) -> std::io::Result<Vec<Listener>> {
+        let found = std::fs::read_dir(proc.join(pid.to_string()).join("fd"))?
+            .filter_map(|entry| std::fs::read_link(entry.ok()?.path()).ok())
             .filter_map(|link| link.to_str()?.strip_prefix("socket:[")?.strip_suffix(']')?.parse().ok())
             .filter_map(|inode: u64| sockets.get(&inode))
             .map(|&(address, port)| Listener { pid, port, address })
-            .collect()
+            .collect();
+        Ok(found)
     }
 }
 
@@ -179,41 +208,68 @@ mod imp {
     use std::ffi::c_int;
     use std::ptr::null_mut;
 
-    use super::{Listener, socket_fdinfo, tcp_listener};
+    use super::{Listener, Read, socket_fdinfo, tcp_listener};
 
     const PROC_PIDFDSOCKETINFO: c_int = 3;
 
-    pub(crate) fn listeners(pids: &[i32]) -> Vec<Listener> {
-        pids.iter().flat_map(|&pid| of(pid)).collect()
+    enum Failed {
+        Gone,
+        Unread,
     }
 
-    fn of(pid: i32) -> Vec<Listener> {
-        descriptors(pid)
-            .iter()
-            .filter(|fd| u32::try_from(libc::PROX_FDTYPE_SOCKET).is_ok_and(|socket| fd.proc_fdtype == socket))
-            .filter_map(|fd| socket(pid, fd.proc_fd))
-            .map(|(address, port)| Listener { pid, port, address })
-            .collect()
+    #[expect(clippy::unnecessary_wraps, reason = "every system reads the same way; macOS has no table to miss")]
+    pub(crate) fn read(pids: &[i32]) -> Result<Read, String> {
+        let mut read = Read::default();
+        for &pid in pids {
+            match of(pid) {
+                Ok(found) => read.listeners.extend(found),
+                Err(Failed::Gone) => {}
+                Err(Failed::Unread) => read.unread.push(pid),
+            }
+        }
+        Ok(read)
     }
 
-    fn descriptors(pid: i32) -> Vec<libc::proc_fdinfo> {
+    fn of(pid: i32) -> Result<Vec<Listener>, Failed> {
+        let mut found = Vec::new();
+        let sockets = u32::try_from(libc::PROX_FDTYPE_SOCKET).map_err(|_| Failed::Unread)?;
+        for fd in descriptors(pid)?.iter().filter(|fd| fd.proc_fdtype == sockets) {
+            if let Some((address, port)) = socket(pid, fd.proc_fd)? {
+                found.push(Listener { pid, port, address });
+            }
+        }
+        Ok(found)
+    }
+
+    fn failed(gone: c_int) -> Failed {
+        let error = std::io::Error::last_os_error().raw_os_error();
+        if error == Some(libc::ESRCH) || error == Some(gone) { Failed::Gone } else { Failed::Unread }
+    }
+
+    fn descriptors(pid: i32) -> Result<Vec<libc::proc_fdinfo>, Failed> {
         let size = size_of::<libc::proc_fdinfo>();
         let needed = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDLISTFDS, 0, null_mut(), 0) };
-        let Some(count) = usize::try_from(needed).ok().filter(|n| *n > 0).map(|n| n / size + 16) else {
-            return Vec::new();
-        };
+        let count = usize::try_from(needed).ok().filter(|n| *n > 0).ok_or_else(|| failed(libc::ESRCH))? / size + 16;
         let mut fds: Vec<libc::proc_fdinfo> = vec![unsafe { std::mem::zeroed() }; count];
-        let bytes = c_int::try_from(count * size).unwrap_or(0);
+        let bytes = c_int::try_from(count * size).map_err(|_| Failed::Unread)?;
         let read = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDLISTFDS, 0, fds.as_mut_ptr().cast(), bytes) };
-        fds.truncate(usize::try_from(read).unwrap_or(0) / size);
-        fds
+        let read = usize::try_from(read).ok().filter(|n| *n > 0).ok_or_else(|| failed(libc::ESRCH))?;
+        fds.truncate(read / size);
+        Ok(fds)
     }
 
-    fn socket(pid: i32, fd: i32) -> Option<(std::net::IpAddr, u16)> {
+    fn socket(pid: i32, fd: i32) -> Result<Option<(std::net::IpAddr, u16)>, Failed> {
         let mut info = [0_u8; socket_fdinfo::SIZE];
-        let size = c_int::try_from(info.len()).ok()?;
+        let size = c_int::try_from(info.len()).map_err(|_| Failed::Unread)?;
         let read = unsafe { libc::proc_pidfdinfo(pid, fd, PROC_PIDFDSOCKETINFO, info.as_mut_ptr().cast(), size) };
-        (read == size).then(|| tcp_listener(&info))?
+        match read {
+            ..=0 => match failed(libc::EBADF) {
+                Failed::Gone => Ok(None),
+                Failed::Unread => Err(Failed::Unread),
+            },
+            read if read == size => Ok(tcp_listener(&info)),
+            _ => Ok(None),
+        }
     }
 }
 
@@ -230,7 +286,7 @@ mod imp {
     use windows_sys::Win32::Networking::WinSock::{ADDRESS_FAMILY, AF_INET, AF_INET6};
 
     use super::owner_module_table::{IPV4, IPV6, LISTEN, ROWS};
-    use super::{Listener, Stamped, owned_listeners, still_owned};
+    use super::{Read, Stamped, owned_listeners, still_owned};
     use crate::process;
 
     const ATTEMPTS: usize = 4;
@@ -259,16 +315,18 @@ mod imp {
             && offset_of!(MIB_TCP6ROW_OWNER_MODULE, liCreateTimestamp) == IPV6.created
     );
 
-    pub(crate) fn listeners(pids: &[i32]) -> Vec<Listener> {
-        still_owned(stamped(), pids, process::start_stamp)
+    pub(crate) fn read(pids: &[i32]) -> Result<Read, String> {
+        let listeners = still_owned(stamped()?, pids, process::start_stamp);
+        Ok(Read { listeners, unread: Vec::new() })
     }
 
-    pub(super) fn stamped() -> Vec<Stamped> {
-        [(AF_INET, &IPV4), (AF_INET6, &IPV6)]
-            .into_iter()
-            .filter_map(|(family, row)| Some(owned_listeners(&table(family)?, row)))
-            .flatten()
-            .collect()
+    pub(super) fn stamped() -> Result<Vec<Stamped>, String> {
+        let mut found = Vec::new();
+        for (family, row) in [(AF_INET, &IPV4), (AF_INET6, &IPV6)] {
+            let table = table(family).ok_or_else(|| format!("cannot read the TCP table of address family {family}"))?;
+            found.extend(owned_listeners(&table, row));
+        }
+        Ok(found)
     }
 
     fn table(family: ADDRESS_FAMILY) -> Option<Vec<u8>> {
@@ -291,10 +349,10 @@ mod imp {
 
 #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 mod imp {
-    use super::Listener;
+    use super::Read;
 
-    pub(crate) fn listeners(_pids: &[i32]) -> Vec<Listener> {
-        Vec::new()
+    pub(crate) fn read(_pids: &[i32]) -> Result<Read, String> {
+        Err("cornercase cannot read the ports of this system".into())
     }
 }
 
