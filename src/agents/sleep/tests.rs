@@ -158,3 +158,13 @@ mod why {
         assert_eq!(Stop::CannotResume.why("opencode"), "opencode cannot resume a conversation");
     }
 }
+
+#[rstest]
+#[case::claude("claude", true)]
+#[case::copilot("copilot", true)]
+#[case::codex("codex", false)]
+#[case::opencode("opencode", false)]
+#[case::gemini("gemini", false)]
+fn only_agents_that_report_their_background_work_skip_the_late_check(#[case] agent: &str, #[case] sees: bool) {
+    assert_eq!(sees_background(agent), sees);
+}
