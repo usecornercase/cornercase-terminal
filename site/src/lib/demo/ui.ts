@@ -95,7 +95,7 @@ import {
 } from './layout';
 import { USAGE, STATS, type UsageWindow } from './data';
 import { render as markdown } from './markdown';
-import { type ConfirmView, type Group, type IssuesOverlay, type Pane, REOPEN_ICON, agentsLabel, type SettingsOverlay, type Status, type Tab, type Target, attention, highest, isModal, MAX_AGENT_DEPTH, NARROW_AGENT_DEPTH, projectAttention, projectLabel, shapeTree, tabLabel, tabRunning, tabStatus, workspaceLabel } from './model';
+import { type ConfirmView, type Group, type IssuesOverlay, type Pane, REOPEN_ICON, agentsLabel, type SettingsOverlay, type Status, type Tab, type Target, attention, highest, isModal, MAX_AGENT_DEPTH, NARROW_AGENT_DEPTH, projectAttention, projectLabel, shapeTree, tabAsleep, tabLabel, tabRunning, tabStatus, workspaceLabel } from './model';
 import { type Divider, type PanePlace, dividers, grab, hasRoom, visible } from './split';
 import { reopenSeg } from './flow';
 import { type Line, type Seg, drawLine, pad as padTo, seg, truncateLeft, truncateRight, width, wrapAll } from './text';
@@ -149,11 +149,16 @@ const statusIcon = (status: Status, now: number | null): Seg => {
   const frame = Math.floor(now / SPIN_EVERY) % SPINNER.length;
   return seg(SPINNER[frame], { fg: 3 });
 };
+const SLEEP_ICON = '☾';
+const agentIcon = (status: Status, now: number | null, asleep: boolean): Seg => {
+  const icon = statusIcon(status, now);
+  return asleep ? { ...icon, t: SLEEP_ICON } : icon;
+};
 const SHELL_ICON = seg('›', DARK);
 const PROGRAM_ICON = seg('▸', DARK);
 const tabIcon = (t: Tab, now: number | null): Seg => {
   const status = tabStatus(t);
-  return status ? statusIcon(status, now) : tabRunning(t) ? PROGRAM_ICON : SHELL_ICON;
+  return status ? agentIcon(status, now, tabAsleep(t)) : tabRunning(t) ? PROGRAM_ICON : SHELL_ICON;
 };
 const BRAND = 27;
 const UNDO = 'undo';
@@ -518,7 +523,7 @@ export class Painter {
       const active = id === tab.active;
       const cursor = pane.shell.draw(this.g, r, app.focused && active && !app.overlay);
       if (active && !app.overlay && cursor) this.cursor = cursor;
-      if (split && !active && app.config.dim) this.g.fill(r, { add: DIM });
+      if ((split && !active && app.config.dim) || pane.asleep) this.g.fill(r, { add: DIM });
       const link = active ? app.hoveredLink(pane, r, this.g) : null;
       if (link) for (let x = link.start; x < link.end; x++) this.g.style(x, link.y, { fg: 6, add: UNDERLINE });
       const sel = app.selection;
@@ -526,11 +531,24 @@ export class Painter {
         for (const [x, y] of app.selectedCells(r)) this.g.style(x, y, { add: INVERSE });
       }
       this.region({ r, pane: { pane, rect: r, tab, alone }, cursor: pane.shell.mouse ? 'default' : 'text' });
+      if (pane.asleep) this.asleepBand(pane, r);
       if (link) this.region({ r: rect(link.start, link.y, link.end - link.start, 1), cursor: 'pointer' });
     }
     const landing = app.paneLanding();
     if (landing) this.paneLanding(landing.area, landing.place);
     this.dividers(tab, area);
+  }
+
+  private asleepBand(pane: Pane, r: Rect): void {
+    const text = ` ${pane.agent ?? 'the agent'} is asleep `;
+    const button = ' wake ';
+    if (r.h === 0 || r.w < text.length + button.length) return;
+    const y = r.y + r.h - 1;
+    this.g.clear(rect(r.x, y, r.w, 1));
+    this.span(r.x, y, text, { fg: 8, add: BOLD }, r.w);
+    const b = rect(r.x + r.w - button.length, y, button.length, 1);
+    this.band(b, [seg(button)], this.buttonStyle(b, CYAN, 6));
+    this.region({ r: b, click: () => this.app.wakeAgents([pane.id]), cursor: 'pointer' });
   }
 
   private paneLanding(r: Rect, place: PanePlace): void {
@@ -1017,7 +1035,7 @@ export class Painter {
   private agentRow(r: Rect, pitch: number, entry: AgentRow): void {
     const bg = this.rowBackground(r, entry.active);
     const depth = entry.depth;
-    const line: Line = [marker(entry.active), seg(' '.repeat(2 * depth)), statusIcon(entry.status, spinAt(this.app)), seg(' ')];
+    const line: Line = [marker(entry.active), seg(' '.repeat(2 * depth)), agentIcon(entry.status, spinAt(this.app), entry.asleep), seg(' ')];
     const indent = width(line);
     const close = r.w < MIN_MENU_ROW_WIDTH ? EMPTY : closeButton(r, pitch);
     const room = Math.max(0, r.w - indent - close.w - 1);

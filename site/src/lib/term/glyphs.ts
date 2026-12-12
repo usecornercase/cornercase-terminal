@@ -55,7 +55,7 @@ const BLOCKS: Record<string, Box[]> = {
 
 const ROUND = new Set(['╭', '╮', '╯', '╰']);
 
-const SYMBOLS = new Set(['❯', '⌕', '↺', '✓', '●', '■', '≡', '→', '←', '▢', '❐', '▶']);
+const SYMBOLS = new Set(['❯', '⌕', '↺', '✓', '●', '■', '≡', '→', '←', '▢', '❐', '▶', '☾']);
 
 const BRAILLE_DOTS: [number, number, number][] = [
   [0x01, 0, 0], [0x02, 0, 1], [0x04, 0, 2], [0x08, 1, 0],
@@ -149,6 +149,13 @@ function symbol(ch: string, x: number, y: number, cw: number, h: number, lw: num
     });
   }
   if (ch === '●') return [{ k: 'circle', cx: x + cw / 2, cy: y + h / 2, r: cw * 0.33 }];
+  if (ch === '☾') {
+    const r = cw * 0.34;
+    const cx = x + cw * 0.56;
+    const top = `${f(cx)} ${f(y + h / 2 - r)}`;
+    const bottom = `${f(cx)} ${f(y + h / 2 + r)}`;
+    return [{ k: 'path', d: `M${top}A${f(r)} ${f(r)} 0 0 0 ${bottom}A${f(r * 0.55)} ${f(r)} 0 0 1 ${top}`, lw: stroke * 0.8 }];
+  }
   if (ch === '≡') {
     return [0.38, 0.5, 0.62].map((fy) => ({ k: 'rect' as const, x: x + cw * 0.12, y: y + h * fy - lw / 2, w: cw * 0.76, h: lw, alpha: 1 }));
   }
