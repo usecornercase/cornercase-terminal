@@ -17,12 +17,26 @@ pub(super) fn resumable(app: &mut App, w: usize, t: usize) -> u64 {
 }
 
 pub(super) fn off_screen() -> (App, Receiver<AppEvent>, Vec<TempDir>, u64) {
+    let (mut app, rx, dirs, pane) = off_screen_without_its_agent();
+    agent_in_front(&mut app, pane);
+    (app, rx, dirs, pane)
+}
+
+fn off_screen_without_its_agent() -> (App, Receiver<AppEvent>, Vec<TempDir>, u64) {
     let (mut app, rx, dirs) = app_with(1);
     app.config.agent_commands.insert("claude".into(), "/nonexistent/claude".into());
     tabs(&mut app, 0, 1);
     let pane = resumable(&mut app, 0, 0);
     app.projects[0].workspaces[0].active = 1;
     (app, rx, dirs, pane)
+}
+
+fn agent_in_front(app: &mut App, pane: u64) {
+    write_to(app, pane, "/bin/sleep 600\n");
+    wait_until("the agent's stand-in is in front", || {
+        let term = app.projects.pane_by(pane).expect("the pane");
+        term.foreground_pid().is_some_and(|pid| Some(pid) != term.shell_pid())
+    });
 }
 
 pub(super) fn asleep(app: &App, pane: u64) -> bool {
@@ -51,7 +65,7 @@ mod sleeping {
 
     #[test]
     fn what_the_agent_started_ends_with_it() {
-        let (mut app, rx, _dirs, pane) = off_screen();
+        let (mut app, rx, _dirs, pane) = off_screen_without_its_agent();
         write_to(&mut app, pane, "/bin/sh -c '/bin/sleep 301; :'\n");
         wait_until("the agent and its child run", || shell_runs(&app, pane).len() == 2);
         let runs = shell_runs(&app, pane);
@@ -170,9 +184,10 @@ mod refusing {
 
     #[test]
     fn a_job_the_shell_runs_beside_the_agent_keeps_it_awake() {
-        let (mut app, rx, _dirs, pane) = off_screen();
+        let (mut app, rx, _dirs, pane) = off_screen_without_its_agent();
         write_to(&mut app, pane, "/bin/sleep 300 &\n");
         wait_until("the job runs", || !shell_runs(&app, pane).is_empty());
+        agent_in_front(&mut app, pane);
 
         assert_eq!(refused(&mut app, &rx, pane), "claude: its shell runs something besides the agent");
         assert_ne!(shell_runs(&app, pane), Vec::<i32>::new(), "the job still runs");
@@ -185,9 +200,10 @@ mod refusing {
         std::fs::write(server.with_extension("forward"), "").expect("forward");
         std::fs::write(server.with_extension("hold"), "").expect("hold");
         let port = free_port();
-        let (mut app, rx, _dirs, pane) = off_screen();
-        write_to(&mut app, pane, &format!("{} -L 127.0.0.1:{port}:x:1\n", server.display()));
+        let (mut app, rx, _dirs, pane) = off_screen_without_its_agent();
+        write_to(&mut app, pane, &format!("{} -L 127.0.0.1:{port}:x:1 &\n", server.display()));
         wait_until("it listens", || std::net::TcpStream::connect(("127.0.0.1", port)).is_ok());
+        agent_in_front(&mut app, pane);
 
         assert_eq!(refused(&mut app, &rx, pane), format!("claude: a program it started listens on port {port}"));
         let _ = std::fs::remove_file(server.with_extension("hold"));
