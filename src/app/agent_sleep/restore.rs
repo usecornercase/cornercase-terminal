@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 
 use ratatui::layout::Rect;
 
-use crate::accounts::Accounts;
-use crate::agents::activity;
+use crate::accounts::{Accounts, Seen};
+use crate::agents::{Known, activity};
 use crate::app::App;
 use crate::error::Result;
 use crate::flows::Role;
@@ -52,6 +52,10 @@ impl App {
         let size = self.pane_size(area);
         let mut term = Term::asleep_at(id, size, Some(cwd.to_path_buf()), self.terminal_theme())?;
         term.set_accounts(accounts.clone());
+        if let Some(kind) = Known::of(&agent.kind) {
+            let files = Some(pane.conversation_files.clone()).filter(|files| !files.is_empty());
+            term.sleeps_as(Seen::known(kind, accounts.name(kind).map(str::to_string)), files);
+        }
         term.resume = Some(agent.clone());
         term.agent = activity::Pane::asleep(&agent.kind, pane.done, pane.pending);
         log::info!("app", "agent kept asleep", pane = id, agent = agent.kind);

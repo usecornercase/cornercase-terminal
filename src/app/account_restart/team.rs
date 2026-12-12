@@ -383,8 +383,7 @@ impl App {
     fn team_moves(&self, plan: &TeamPlan) -> std::result::Result<Moves, String> {
         let mut moves = Vec::new();
         for (planned, _) in &plan.plans {
-            let files =
-                planned.resume.as_ref().and_then(|_| self.projects.pane_by(planned.pane)?.context.conversation_files());
+            let files = planned.resume.as_ref().and_then(|_| self.projects.pane_by(planned.pane)?.conversation_files());
             let entry = match files {
                 Some(files) => Some((self.restart_home(planned.kind, &planned.to)?, files)),
                 None => None,

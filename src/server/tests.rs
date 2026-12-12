@@ -85,6 +85,7 @@ pub(super) mod a_bug {
                 exited_agent: None,
                 bot: None,
                 asleep: false,
+                conversation_files: Vec::new(),
             }],
             active: 0,
             layout: None,

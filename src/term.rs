@@ -99,6 +99,7 @@ struct Shell {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Asleep {
     cwd: Option<PathBuf>,
+    files: Option<Vec<(PathBuf, PathBuf)>>,
 }
 
 #[derive(Debug)]
@@ -238,7 +239,7 @@ impl Term {
         let emulator = Emulator::new(rows, cols, SCROLLBACK_BYTES, theme, Box::new(|_| {}))
             .map_err(|e| Error::Emulator(e.into()))?;
         let mut term: Self = Wired { id, generation: 0, emulator, shell: None, size, interactive: true }.into();
-        term.asleep = Some(Asleep { cwd });
+        term.asleep = Some(Asleep { cwd, files: None });
         Ok(term)
     }
 
@@ -247,7 +248,8 @@ impl Term {
         self.kill();
         self.shell = None;
         self.emulator.hush();
-        self.asleep = Some(Asleep { cwd });
+        let files = self.context.conversation_files();
+        self.asleep = Some(Asleep { cwd, files });
         self.agent_pid = None;
         self.status_agent = None;
         self.input_seen = None;
@@ -259,6 +261,20 @@ impl Term {
 
     pub(crate) fn asleep(&self) -> bool {
         self.asleep.is_some()
+    }
+
+    pub(crate) fn sleeps_as(&mut self, account: accounts::Seen, files: Option<Vec<(PathBuf, PathBuf)>>) {
+        self.account = account;
+        if let Some(asleep) = &mut self.asleep {
+            asleep.files = files;
+        }
+    }
+
+    pub(crate) fn conversation_files(&self) -> Option<Vec<(PathBuf, PathBuf)>> {
+        match &self.asleep {
+            Some(asleep) => asleep.files.clone(),
+            None => self.context.conversation_files(),
+        }
     }
 
     pub(crate) fn generation(&self) -> u32 {

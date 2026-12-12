@@ -103,7 +103,7 @@ impl App {
     ) -> std::result::Result<(), String> {
         let plan = Plan { request, ..self.plan_restart(pane, kind, to)? };
         let home = self.restart_home(kind, to)?;
-        let files = plan.resume.as_ref().and_then(|_| self.projects.pane_by(pane)?.context.conversation_files());
+        let files = plan.resume.as_ref().and_then(|_| self.projects.pane_by(pane)?.conversation_files());
         let Some(files) = files else {
             let plan = Plan { resume: None, ..plan };
             self.restarted(Restarted { plan, moved: Ok(None), job: None });
@@ -242,7 +242,7 @@ impl App {
         let from = name.unwrap_or_default().to_string();
         let resume = term.resume.clone().filter(|state| state.kind == kind.name());
         let resume = resume
-            .filter(|_| term.context.conversation_files().is_some())
+            .filter(|_| term.conversation_files().is_some())
             .map(|state| AgentState { account: (!to.is_empty()).then(|| to.to_string()), ..state });
         let (resume, line) = self.restart_line(term, kind, resume, line);
         let cwd = self.pane_folder(pane, term.context.folder().map(Path::to_path_buf).or_else(|| term.cwd()))?;

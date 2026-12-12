@@ -254,6 +254,10 @@ pub(crate) struct Seen {
 }
 
 impl Seen {
+    pub(crate) fn known(kind: Known, name: Option<String>) -> Self {
+        Self { key: None, kind: Some(kind), name }
+    }
+
     pub(crate) fn name(&self) -> Option<&str> {
         self.name.as_deref()
     }

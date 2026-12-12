@@ -514,6 +514,7 @@ fn tab_without_layout() -> TabState {
         exited_agent: None,
         bot: None,
         asleep: false,
+        conversation_files: Vec::new(),
     };
     TabState { name: None, panes: vec![pane_state.clone(), pane_state], active: 1, layout: None }
 }

@@ -312,6 +312,8 @@ pub(crate) struct PaneState {
     pub(crate) bot: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) asleep: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) conversation_files: Vec<(PathBuf, PathBuf)>,
 }
 
 impl WorkspaceState {
@@ -356,6 +358,7 @@ impl PaneState {
             exited_agent: None,
             bot: None,
             asleep: false,
+            conversation_files: Vec::new(),
         }
     }
 }
@@ -463,6 +466,12 @@ impl TabState {
                         exited_agent: term.exited_agent.clone(),
                         bot: term.bot.clone(),
                         asleep: term.asleep() && term.resume.is_some(),
+                        conversation_files: term
+                            .resume
+                            .as_ref()
+                            .filter(|_| term.asleep())
+                            .and_then(|_| term.conversation_files())
+                            .unwrap_or_default(),
                     }
                 })
                 .collect(),
