@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { App } from '../src/lib/demo/app';
 import { inputKey } from '../src/lib/demo/client';
-import { paneStatus, type Pane, type Tab } from '../src/lib/demo/model';
+import { type Pane, type Tab } from '../src/lib/demo/model';
 import { world } from '../src/lib/demo/world';
 
 const key = (k: string) => ({ key: k, metaKey: false, isComposing: false, ctrlKey: false, altKey: false, shiftKey: false });
@@ -95,5 +95,22 @@ test('sleep idle agents is a number of minutes on the Agents tab, off by default
   for (const k of ['Backspace', '3', '0', 'Enter']) inputKey(app, key(k));
   assert.equal(app.config.sleepMinutes, 30);
   assert.equal(app.settingsRows(1).find((row) => row.id === 'sleep')?.value, '30 min');
+  app.destroy();
+});
+
+test('the band sits on the middle row of a sleeping pane, centred, and the pane shows no cursor', () => {
+  const app = demo();
+  const { tab, t, pane } = agentTab(app);
+  otherTab(app, t);
+  tabMenu(app, tab);
+  choose(app, 'sleep');
+  app.selectTab(app.active, app.project()!.active, t);
+  const { cursor } = app.render();
+  const r = app.panesOf(tab, app.areas().pane).find(([id]) => id === pane.id)?.[1];
+  const label = app.textAt(' claude is asleep ');
+  if (!r || !label) return assert.fail('no pane or band');
+  assert.equal(label.y, r.y + Math.floor(r.h / 2));
+  assert.equal(label.x, r.x + Math.floor((r.w - ' claude is asleep '.length - ' wake '.length - 1) / 2));
+  assert.equal(cursor, null);
   app.destroy();
 });

@@ -10,8 +10,7 @@ const RESUME_NOTE: &str = "Claude, Codex, Gemini, Vibe, Grok, Cursor, Copilot, i
 
 const SLEEP_NOTE: &str = "off screen, its memory freed; it wakes when typed or sent to";
 
-const SLEEP_FIELD: &str = "Minutes an idle agent waits before it sleeps and frees its memory; it wakes when you type or \
-send to it. 0 turns it off; 30 is a good start.";
+const SLEEP_FIELD: &str = "sleep idle agents after (minutes, 0 turns it off)";
 
 const SOUND_FILE_NOTE: &str = "an absolute or ~/ path on the window's computer; empty: built-in";
 

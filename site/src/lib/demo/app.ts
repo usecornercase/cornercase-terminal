@@ -119,7 +119,7 @@ import { type Line, folderSlug, memoryShown, parseSize, seg, slug, truncateRight
 import { type Drag, type Frame, Painter, type Region } from './ui';
 
 const NO_PLUGINS = '`cornercase plugin install <owner/repo>` adds one, then enter turns it on here';
-const SLEEP_FIELD = 'Minutes an idle agent waits before it sleeps and frees its memory; it wakes when you type or send to it. 0 turns it off; 30 is a good start.';
+const SLEEP_FIELD = 'sleep idle agents after (minutes, 0 turns it off)';
 const MACHINES_NEED = 'this needs cornercase on your computer: the demo has no other machines to reach';
 const MACHINES_HINT = 'enter edits a machine · × removes it, and its server keeps running there';
 const HERE_HINT = 'this computer runs the server you are using; enter names it, as the agents section tags its agents';

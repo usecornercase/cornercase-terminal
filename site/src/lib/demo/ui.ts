@@ -521,8 +521,8 @@ export class Painter {
       const pane = tab.panes.find((p) => p.id === id);
       if (!pane) continue;
       const active = id === tab.active;
-      const cursor = pane.shell.draw(this.g, r, app.focused && active && !app.overlay);
-      if (active && !app.overlay && cursor) this.cursor = cursor;
+      const cursor = pane.shell.draw(this.g, r, app.focused && active && !app.overlay && !pane.asleep);
+      if (active && !app.overlay && !pane.asleep && cursor) this.cursor = cursor;
       if ((split && !active && app.config.dim) || pane.asleep) this.g.fill(r, { add: DIM });
       const link = active ? app.hoveredLink(pane, r, this.g) : null;
       if (link) for (let x = link.start; x < link.end; x++) this.g.style(x, link.y, { fg: 6, add: UNDERLINE });
@@ -542,12 +542,14 @@ export class Painter {
   private asleepBand(pane: Pane, r: Rect): void {
     const text = ` ${pane.agent ?? 'the agent'} is asleep `;
     const button = ' wake ';
-    if (r.h === 0 || r.w < text.length + button.length) return;
-    const y = r.y + r.h - 1;
-    this.g.clear(rect(r.x, y, r.w, 1));
-    this.span(r.x, y, text, { fg: 8, add: BOLD }, r.w);
-    const b = rect(r.x + r.w - button.length, y, button.length, 1);
-    this.band(b, [seg(button)], this.buttonStyle(b, CYAN, 6));
+    const width = text.length + button.length + 1;
+    if (r.h === 0 || r.w < width) return;
+    const x = r.x + Math.floor((r.w - width) / 2);
+    const y = r.y + Math.floor(r.h / 2);
+    this.g.fill(rect(r.x, y, r.w, 1), { bg: this.surface });
+    this.span(x, y, text, { bg: this.surface, add: BOLD });
+    const b = rect(x + text.length + 1, y, button.length, 1);
+    this.span(b.x, b.y, button, this.pill(b, false));
     this.region({ r: b, click: () => this.app.wakeAgents([pane.id]), cursor: 'pointer' });
   }
 

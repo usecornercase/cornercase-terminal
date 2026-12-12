@@ -460,7 +460,7 @@ export function markPane(pane: Pane, pending: boolean): void {
 export const tabStatus = (t: Tab): Status | null => mostUrgent(t.panes.map(paneStatus));
 export const tabAsleep = (t: Tab): boolean => {
   const status = tabStatus(t);
-  return !!status && t.panes.some((pane) => pane.asleep && paneStatus(pane) === status);
+  return !!status && t.panes.filter((pane) => paneStatus(pane) === status).every((pane) => pane.asleep);
 };
 export const tabRunning = (t: Tab): boolean => t.panes.some((p) => p.shell.busy);
 export const tabContext = (t: Tab): Context | null => activePane(t)?.context ?? t.panes.find((p) => p.context)?.context ?? null;

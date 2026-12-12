@@ -100,8 +100,10 @@ impl Tab {
     }
 
     pub(crate) fn asleep(&self) -> bool {
-        let agents = self.panes.iter().filter_map(|t| t.agent.status().map(|status| (status, t.asleep())));
-        agents.max_by_key(|(status, _)| *status).is_some_and(|(_, asleep)| asleep)
+        let Some(top) = self.status() else { return false };
+        let shown =
+            |t: &&Term| t.agent.status().or_else(|| t.setup.as_ref().and_then(setup::Pane::status)) == Some(top);
+        self.panes.iter().filter(shown).all(|t| t.agent.status().is_some() && t.asleep())
     }
 
     pub(crate) fn bot(&self) -> Option<&str> {
