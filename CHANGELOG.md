@@ -2,6 +2,13 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.30
+
+- **Flows tell their agents to take turns for tests and builds.** Every role of every run, and its orchestrator, is told to put `cornercase heavy --` in front of builds, full test suites and project-wide checks, and how to wait for a turn without giving up on it, so several flows on one computer no longer run them all at once. Built-in flows, your own and flows saved by older versions get it with nothing to change.
+- **The Flow panel says `waiting for room`** in yellow where a role's agent goes while its command waits for its turn, and `cornercase flow runs` says `working, waiting for room`.
+- **Settings › Machines › Heavy commands › flows take turns** (`heavy_flows`) turns it off; it is on by default.
+- **For programs**: a role of `flow runs` has `turn`, with its id and `waiting` or `running`, while its pane holds a turn, and the feature `flow-turn`.
+
 ## 0.14.29
 
 - **`auto` prefers a calm computer.** `--machine auto` and the `run on` row's **auto** now read how each computer is doing: among the ones with room for the start, a machine whose memory struggles comes last, then one whose CPU does, then the most free memory wins. A calm machine with 6 GB free is chosen over one with 11 GB and `cpu high`.
