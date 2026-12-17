@@ -1,5 +1,7 @@
+use std::io;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::thread;
+use std::time::{Duration, Instant, SystemTime};
 
 use ratatui::layout::Rect;
 
@@ -14,6 +16,7 @@ use crate::host::pointer;
 use crate::host::theme::HostTheme;
 use crate::log;
 use crate::machines::list::{self, Here};
+use crate::os::open_files::{self, Raised, describe};
 use crate::paths;
 use crate::persist::{self, Saver};
 use crate::protocol::{self, Hello};
@@ -242,3 +245,25 @@ pub(super) fn name_the_source(session: &Path, tree: &str) {
 
 #[cfg(test)]
 mod tests;
+
+const REFUSED_PAUSE: Duration = Duration::from_millis(50);
+const REFUSED_EVERY: Duration = Duration::from_secs(60);
+
+pub(super) fn raise_open_files() {
+    match open_files::raise() {
+        Ok(Some(Raised { was, now })) => log::info!("server", "open files", limit = describe(now), was = describe(was)),
+        Ok(None) => {}
+        Err(error) => log::warning!("server", "could not raise the open files limit", error = error),
+    }
+}
+
+pub(super) fn refused(error: &io::Error, said: Option<Instant>) -> Option<Instant> {
+    let now = Instant::now();
+    let due = said.is_none_or(|said| now.duration_since(said) >= REFUSED_EVERY);
+    thread::sleep(REFUSED_PAUSE);
+    if !(open_files::exhausted(error) && due) {
+        return said;
+    }
+    log::error!("server", "out of open files: new connections are refused until some close", error = error);
+    Some(now)
+}

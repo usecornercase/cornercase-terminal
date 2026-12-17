@@ -2,6 +2,11 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.33
+
+- **Many tabs no longer lock commands out of the server.** Every shell holds a few files open, and on macOS the server kept the limit of 256 open files it was started with, so at about 80 panes it turned away every new connection: `cornercase status` and other commands failed with "the cornercase server stopped before answering", while the open window kept working, and a restart brought back only some tabs. The server now raises its own limit when it starts (to 10240 on macOS), however it is started.
+- **`server.log` says the limit in use** (`open files limit=… was=…`), and says, at most once a minute, when the server runs out of open files and turns connections away.
+
 ## 0.14.32
 
 - Two tests of starting an agent with a mode and a model, and one of opening a file from the changes panel, no longer fail now and then by reading the fake agent's or editor's output before it is fully written. Nothing changes in the app.

@@ -3,6 +3,7 @@ pub(crate) mod desktop;
 pub(crate) mod ffi;
 pub(crate) mod fs;
 pub(crate) mod memory;
+pub(crate) mod open_files;
 pub(crate) mod pressure;
 pub(crate) mod process;
 pub(crate) mod random;
