@@ -5,7 +5,7 @@ use rstest::rstest;
 #[cfg(windows)]
 use super::imp::stamped;
 use super::{
-    Listener, listeners, listening_sockets, owned_listeners, owner_module_table, socket_fdinfo, still_owned,
+    Listener, listeners, listening_sockets, owned_listeners, owner_module_table, read, socket_fdinfo, still_owned,
     tcp_listener,
 };
 use crate::test_util;
@@ -51,6 +51,17 @@ mod discovery {
     #[test]
     fn a_process_that_is_gone_has_no_listeners() {
         assert_eq!(listeners(&[test_util::exited_pid()]), Vec::new());
+    }
+
+    #[test]
+    fn a_reading_names_no_process_it_read_or_that_is_gone() {
+        let socket = TcpListener::bind("127.0.0.1:0").expect("listen");
+        let local = socket.local_addr().expect("its address");
+
+        let read = read(&[me(), test_util::exited_pid()]).expect("the tables");
+
+        assert!(read.listeners.contains(&listener(me(), local.port(), local.ip())), "{read:?}");
+        assert_eq!(read.unread, Vec::<i32>::new());
     }
 }
 
@@ -168,7 +179,8 @@ mod creation_times {
         let socket = TcpListener::bind(at).expect("listen");
         let port = socket.local_addr().expect("its address").port();
 
-        let made = stamped().into_iter().find(|(found, _)| found.pid == me() && found.port == port);
+        let made =
+            stamped().expect("the tables").into_iter().find(|(found, _)| found.pid == me() && found.port == port);
 
         let made = made.and_then(|(_, made)| made).expect("when our listener was made");
         let started = process::start_stamp(me()).expect("when the test started");
@@ -208,6 +220,51 @@ mod proc_net_tcp {
     #[test]
     fn skips_lines_it_cannot_read() {
         assert_eq!(listening_sockets("header\n   0: nonsense 0A\n\n"), Vec::new());
+    }
+
+    #[cfg(target_os = "linux")]
+    mod in_a_proc_folder {
+        use super::super::super::Read;
+        use super::super::super::imp::read_in;
+        use super::*;
+        use crate::test_util::TempDir;
+
+        fn proc_with(tcp: Option<&str>) -> TempDir {
+            let proc = TempDir::new();
+            std::fs::create_dir_all(proc.path().join("net")).expect("net");
+            if let Some(tcp) = tcp {
+                std::fs::write(proc.path().join("net/tcp"), tcp).expect("tcp");
+            }
+            proc
+        }
+
+        #[test]
+        fn a_tcp_table_it_cannot_read_is_an_error() {
+            let proc = proc_with(None);
+
+            assert!(read_in(proc.path(), &[7]).is_err());
+        }
+
+        #[test]
+        fn reads_a_listening_socket_without_an_ipv6_table_and_skips_a_process_that_is_gone() {
+            let proc = proc_with(Some(TCP));
+            std::fs::create_dir_all(proc.path().join("7/fd")).expect("fd");
+            std::os::unix::fs::symlink("socket:[4242]", proc.path().join("7/fd/3")).expect("link");
+
+            let read = read_in(proc.path(), &[7, 8]).expect("read");
+
+            let found = vec![listener(7, 8080, IpAddr::V4(Ipv4Addr::LOCALHOST))];
+            assert_eq!(read, Read { listeners: found, unread: Vec::new() });
+        }
+
+        #[test]
+        fn a_process_whose_descriptors_cannot_be_read_is_unread() {
+            let proc = proc_with(Some(TCP));
+            std::fs::create_dir_all(proc.path().join("7")).expect("pid");
+            std::fs::write(proc.path().join("7/fd"), "").expect("not a folder");
+
+            assert_eq!(read_in(proc.path(), &[7]).expect("read").unread, vec![7]);
+        }
     }
 }
 

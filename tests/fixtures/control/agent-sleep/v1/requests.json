@@ -1,0 +1,10 @@
+[
+  {"command": "agents-sleep", "args": {}},
+  {"command": "agents-sleep", "args": {"workspace": 2}},
+  {"command": "agents-sleep", "args": {"tab": 5}},
+  {"command": "agents-sleep", "args": {"workspace": null, "tab": null, "panes": [31, 32]}},
+  {"command": "agents-wake", "args": {}},
+  {"command": "agents-wake", "args": {"workspace": 2}},
+  {"command": "agents-wake", "args": {"tab": 5}},
+  {"command": "agents-wake", "args": {"panes": [31]}}
+]

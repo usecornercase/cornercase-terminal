@@ -53,13 +53,19 @@ mod the_page {
             Row::Machine(2),
             Row::AddMachine,
             Row::DefaultMemory,
+            Row::HeavyMemory,
+            Row::HeavyPriority,
+            Row::HeavyFlows,
         ];
         assert_eq!(s.rows(), rows);
     }
 
     #[test]
     fn with_no_machine_lists_this_computer_and_add() {
-        assert_eq!(with(&[]).rows(), [Row::Here, Row::AddMachine, Row::DefaultMemory]);
+        assert_eq!(
+            with(&[]).rows(),
+            [Row::Here, Row::AddMachine, Row::DefaultMemory, Row::HeavyMemory, Row::HeavyPriority, Row::HeavyFlows]
+        );
     }
 }
 
@@ -185,7 +191,9 @@ mod acting {
 
         let removals: Vec<Option<Action>> = (0..s.rows().len()).map(|i| s.removal(i)).collect();
 
-        assert_eq!(removals, [None, Some(Action::RemoveMachine(0)), None, Some(Action::RemoveMachine(1)), None, None]);
+        let expected =
+            [None, Some(Action::RemoveMachine(0)), None, Some(Action::RemoveMachine(1)), None, None, None, None, None];
+        assert_eq!(removals, expected);
     }
 
     #[test]
@@ -215,7 +223,7 @@ mod the_toggle {
 
         let toggles: Vec<Option<bool>> = s.rows().iter().map(|row| s.row_text(row).toggle).collect();
 
-        assert_eq!(toggles, [None, Some(true), None, Some(false), None, None, None]);
+        assert_eq!(toggles, [None, Some(true), None, Some(false), None, None, None, None, None, None]);
     }
 
     #[test]
@@ -224,8 +232,8 @@ mod the_toggle {
 
         let flips: Vec<Option<Action>> = (0..s.rows().len()).map(|i| s.toggling(i)).collect();
 
-        let expected =
-            [None, Some(Action::ShowMachine(0, false)), None, Some(Action::ShowMachine(1, true)), None, None, None];
+        let [hide, show] = [Some(Action::ShowMachine(0, false)), Some(Action::ShowMachine(1, true))];
+        let expected = [None, hide, None, show, None, None, None, None, None, None];
         assert_eq!(flips, expected);
     }
 }
@@ -299,7 +307,10 @@ mod a_machine_that_is_not_shown {
     fn is_grey_says_so_and_has_no_update_row() {
         let s = with(&[(hidden(), State::Connecting)]);
 
-        assert_eq!(s.rows(), [Row::Here, Row::Machine(0), Row::AddMachine, Row::DefaultMemory]);
+        let heavy = [Row::HeavyMemory, Row::HeavyPriority, Row::HeavyFlows];
+        let rows: Vec<Row> =
+            [Row::Here, Row::Machine(0), Row::AddMachine, Row::DefaultMemory].into_iter().chain(heavy).collect();
+        assert_eq!(s.rows(), rows);
         let row = s.row_text(&Row::Machine(0));
         assert_eq!((row.note.as_str(), row.mark, row.dangerous), ("hidden", Some(State::Connecting), false));
     }
@@ -340,7 +351,7 @@ mod the_memory_a_start_needs {
         let (label, value, note, _) = text(&s, &Row::DefaultMemory);
 
         assert_eq!((label.as_str(), value.as_str()), ("a start needs", "4GB"));
-        assert!(note.contains("auto and the queue"), "{note}");
+        assert!(note.contains("auto, the queue and flows here"), "{note}");
     }
 
     #[test]
@@ -366,9 +377,84 @@ mod the_memory_a_start_needs {
     }
 }
 
+mod heavy_commands {
+    use super::*;
+
+    #[test]
+    fn have_their_own_section_with_the_default_and_the_switch_on() {
+        let s = with(&[]);
+
+        let (label, value, note, _) = text(&s, &Row::HeavyMemory);
+        assert_eq!((label.as_str(), value.as_str()), ("a command needs", "3GB"));
+        assert!(note.contains("--memory"), "{note}");
+        let (label, value, _, _) = text(&s, &Row::HeavyPriority);
+        assert_eq!((label.as_str(), value.as_str()), ("at low priority", "[x] on"));
+        assert_eq!((Row::HeavyMemory.section(), Row::HeavyPriority.section()), ("Heavy commands", "Heavy commands"));
+        let keys: Vec<String> = s.describe().into_iter().map(|setting| setting.key).collect();
+        assert!(keys.iter().any(|key| key == "heavy_memory"), "{keys:?}");
+        assert!(keys.iter().any(|key| key == "heavy_low_priority"), "{keys:?}");
+    }
+
+    #[test]
+    fn the_flows_row_is_on_by_default_and_named_in_the_settings() {
+        let s = with(&[]);
+
+        let (label, value, note, _) = text(&s, &Row::HeavyFlows);
+        assert_eq!((label.as_str(), value.as_str()), ("flows take turns", "[x] on"));
+        assert!(note.contains("cornercase heavy"), "{note}");
+        assert_eq!(Row::HeavyFlows.section(), "Heavy commands");
+        let keys: Vec<String> = s.describe().into_iter().map(|setting| setting.key).collect();
+        assert!(keys.iter().any(|key| key == "heavy_flows"), "{keys:?}");
+    }
+
+    #[test]
+    fn the_flows_switch_flips_both_ways_and_says_so() {
+        let mut s = with(&[]);
+        go_to(&mut s, &Row::HeavyFlows);
+
+        assert!(!saved(press(&mut s, KeyCode::Enter)).heavy_flows);
+        assert_eq!(s.notice.as_deref(), Some("flows no longer tell their agents about cornercase heavy"));
+        assert!(saved(press(&mut s, KeyCode::Enter)).heavy_flows);
+        assert_eq!(s.notice.as_deref(), Some("flows tell their agents to take turns for tests and builds"));
+    }
+
+    #[test]
+    fn the_memory_is_edited_and_saved_as_typed() {
+        let mut s = with(&[]);
+        go_to(&mut s, &Row::HeavyMemory);
+        press(&mut s, KeyCode::Enter);
+        s.edit.as_mut().expect("editing").input = "2GB".into();
+
+        assert_eq!(saved(press(&mut s, KeyCode::Enter)).heavy_memory, "2GB");
+        assert_eq!(s.notice.as_deref(), Some("a heavy command that names no memory needs 2 GB"));
+    }
+
+    #[test]
+    fn an_amount_it_cannot_read_is_refused_with_an_example() {
+        let mut s = with(&[]);
+        go_to(&mut s, &Row::HeavyMemory);
+        press(&mut s, KeyCode::Enter);
+        s.edit.as_mut().expect("editing").input = "lots".into();
+
+        assert_eq!(press(&mut s, KeyCode::Enter), Action::None);
+        let error = s.edit.as_ref().and_then(|edit| edit.error.clone());
+        assert_eq!(error.as_deref(), Some("write an amount such as 3GB or 512MB"));
+    }
+
+    #[test]
+    fn the_priority_switch_flips_and_says_so() {
+        let mut s = with(&[]);
+        go_to(&mut s, &Row::HeavyPriority);
+
+        assert!(!saved(press(&mut s, KeyCode::Enter)).heavy_low_priority);
+        assert_eq!(s.notice.as_deref(), Some("commands run with cornercase heavy keep the normal CPU priority"));
+    }
+}
+
 mod this_computer {
     use super::*;
     use crate::machines::memory::MemoryInfo;
+    use crate::pressure::{Level, PressureInfo};
     use crate::text::GB;
 
     #[test]
@@ -379,6 +465,31 @@ mod this_computer {
         let (_, _, note, _) = text(&s, &Row::Here);
 
         assert_eq!(note, format!("{} · 5 GB free of 16 GB", version::CURRENT));
+    }
+
+    #[rstest]
+    #[case::raised(Level::Normal, Level::High, " · cpu high")]
+    #[case::both_raised(Level::Critical, Level::High, " · memory critical · cpu high")]
+    #[case::calm(Level::Normal, Level::Normal, "")]
+    #[case::unknown(Level::Unknown, Level::Unknown, "")]
+    fn adds_a_raised_level(#[case] memory: Level, #[case] cpu: Level, #[case] said: &str) {
+        let mut s = with(&[]);
+        s.here_memory = Some(MemoryInfo { total: 16 * GB, available: 5 * GB, ..Default::default() });
+        s.here_pressure = PressureInfo { memory, cpu };
+
+        let (_, _, note, _) = text(&s, &Row::Here);
+
+        assert_eq!(note, format!("{} · 5 GB free of 16 GB{said}", version::CURRENT));
+    }
+
+    #[test]
+    fn adds_a_raised_level_while_its_memory_is_unknown() {
+        let mut s = with(&[]);
+        s.here_pressure = PressureInfo { memory: Level::Unknown, cpu: Level::Critical };
+
+        let (_, _, note, _) = text(&s, &Row::Here);
+
+        assert_eq!(note, format!("{} · cpu critical", version::CURRENT));
     }
 
     #[test]

@@ -9,7 +9,7 @@ use crate::flows::start::Hit;
 use crate::flows::start::{Room, START};
 use crate::flows::store::{Listing, Origin, Saved};
 
-const ROOM: Room = Room { width: 30, height: 4, wide: true };
+const ROOM: Room = Room { width: 30, height: 4, wide: true, buttons: 110 };
 
 fn target(name: &str) -> Target {
     Target { name: name.into(), icon: '☁', link: 1, why: None }

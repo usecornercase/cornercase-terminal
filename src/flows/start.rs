@@ -12,8 +12,10 @@ use crate::list::COMBO_ROWS;
 use crate::machines::run_on::RunOn;
 
 mod run_on;
+mod tight;
 
 pub(crate) use run_on::There;
+pub(crate) use tight::{ANYWAY, QUEUE, WHEN_FREE};
 
 pub(crate) const START: &str = "start";
 const ACCOUNT_HINT: &str = "only this run: the default stays · enter opens the list";
@@ -41,6 +43,7 @@ pub(crate) enum Action {
         branch: String,
         workspace: Option<String>,
         accounts: BTreeMap<String, String>,
+        later: bool,
     },
 }
 
@@ -71,6 +74,7 @@ pub(crate) struct Room {
     pub(crate) width: usize,
     pub(crate) height: usize,
     pub(crate) wide: bool,
+    pub(crate) buttons: usize,
 }
 
 #[derive(Debug)]
@@ -102,6 +106,7 @@ pub(crate) struct Start {
     pub(crate) asked: Option<(String, String)>,
     picked_there: BTreeMap<String, String>,
     pub(crate) personas: Vec<(String, String)>,
+    pub(crate) tight: Option<String>,
 }
 
 impl Start {
@@ -130,6 +135,7 @@ impl Start {
             asked: None,
             picked_there: BTreeMap::new(),
             personas: Vec::new(),
+            tight: None,
         };
         start.cursor = start.first_choice();
         start
@@ -256,7 +262,7 @@ impl Start {
     }
 
     pub(crate) fn warnings(&self) -> Vec<String> {
-        let mut out = Vec::new();
+        let mut out: Vec<String> = self.tight.iter().cloned().collect();
         if !self.repo && !self.elsewhere() {
             out.push(format!(
                 "{} is not the root of a git repository, and a flow works in a worktree of its own",
@@ -273,7 +279,7 @@ impl Start {
     }
 
     pub(crate) fn hint(&self) -> String {
-        match self.focus {
+        let hint = match self.focus {
             Focus::List => "↑↓ picks a flow · tab moves to the prompt",
             Focus::Prompt => "what the team should do · enter starts a new line · tab moves to the branch",
             Focus::Branch if self.issue.is_some() => {
@@ -285,8 +291,8 @@ impl Start {
                 let kind = self.accounts.get(i).map_or("", |agent| agent.kind.as_str());
                 return format!("the {kind} account this team's {kind} agents start with · {ACCOUNT_HINT}");
             }
-        }
-        .into()
+        };
+        self.hint_tight(hint)
     }
 
     pub(crate) fn buttons(&self, room: Room) -> Vec<&'static str> {
@@ -297,8 +303,8 @@ impl Start {
         if !room.wide {
             buttons.push(if self.diagram { FORM } else { DIAGRAM });
         }
-        buttons.extend([CANCEL, START]);
-        buttons
+        buttons.push(CANCEL);
+        self.start_buttons(buttons, room)
     }
 
     pub(crate) fn press(&mut self, label: &str) -> Action {
@@ -308,7 +314,8 @@ impl Start {
                 .selected()
                 .map_or(Action::None, |saved| Action::Edit(saved.origin.clone(), saved.flow.name.clone())),
             CANCEL => Action::Close,
-            START => self.start(),
+            START | ANYWAY => self.start(),
+            WHEN_FREE | QUEUE => self.start_as(true),
             DIAGRAM | FORM => {
                 self.diagram = !self.diagram;
                 Action::None
@@ -317,11 +324,8 @@ impl Start {
         }
     }
 
-    pub(crate) fn start(&mut self) -> Action {
-        if let Some(action) = self.not_ready_there() {
-            return action;
-        }
-        let refused = match self.selected() {
+    fn refusal(&self) -> Option<&'static str> {
+        match self.selected() {
             _ if !self.repo && self.machine().is_none() => {
                 Some("a flow needs a project that is the root of a git repository")
             }
@@ -330,8 +334,18 @@ impl Start {
             Some(_) if self.prompt.text().trim().is_empty() => Some("say what the team should do in the prompt"),
             Some(_) if self.branch.trim().is_empty() => Some("the run needs a branch for its worktree"),
             Some(_) => None,
-        };
-        if let Some(why) = refused {
+        }
+    }
+
+    pub(crate) fn start(&mut self) -> Action {
+        self.start_as(false)
+    }
+
+    fn start_as(&mut self, later: bool) -> Action {
+        if let Some(action) = self.not_ready_there() {
+            return action;
+        }
+        if let Some(why) = self.refusal() {
             self.notice = Some(why.into());
             return Action::None;
         }
@@ -353,6 +367,7 @@ impl Start {
             branch,
             workspace,
             accounts: self.chosen_accounts(),
+            later,
         }
     }
 

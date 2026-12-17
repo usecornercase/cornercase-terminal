@@ -2,9 +2,68 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.31
+
+- **Let idle agents sleep to free their memory.** **sleep** in a tab's ` ⋯ ` or an agent's row menu ends the agent's process and everything it started (its MCP servers, language servers, background commands), and keeps the pane with its last screen, dimmed, under ` claude is asleep ` and a ` wake ` button. Its row shows `☾` in the colour of the status it had, and the toast says how much memory it freed.
+- **Nothing is lost by sleeping.** An agent that is working, waiting for you, showing a dialog or on screen stays awake, and so does one that started a program listening on a port, shares its shell with another program, has a task scheduled with Claude Code's `/loop`, holds a draft, has a message on its way, or cannot resume its conversation (opencode never sleeps). When cornercase cannot read its ports and processes, it stays awake too. The toast says why.
+- **It wakes when you need it**: click ` wake `, choose **wake**, type in its pane (that key is dropped, so type again once it is back), or send it a message with `cornercase send`, which goes once the agent is back. It resumes in the same pane, in its own conversation; a flow's role with its role.
+- **Or let them sleep on their own**: Settings › Agents › **sleep idle agents** (`sleep_idle_minutes`, off by default) puts an agent to sleep after that many minutes with its turn over, off screen and untouched. Time the computer spends asleep does not count, and the orchestrator of a running flow never sleeps on its own.
+- **A sleeping agent stays asleep across a restart** of the server, without starting its shell.
+- **For programs**: `cornercase agents sleep` and `cornercase agents wake` (`--workspace`, `--worktree`, `--tab`, `--pane`), the requests `agents-sleep` and `agents-wake`, a pane's `asleep` in `status --json` and `status --panes`, and the feature `agent-sleep` in `cornercase contract`. Bots cannot ask them; their `send` wakes the agent they write to.
+
+## 0.14.30
+
+- **Flows tell their agents to take turns for tests and builds.** Every role of every run, and its orchestrator, is told to put `cornercase heavy --` in front of builds, full test suites and project-wide checks, and how to wait for a turn without giving up on it, so several flows on one computer no longer run them all at once. Built-in flows, your own and flows saved by older versions get it with nothing to change.
+- **The Flow panel says `waiting for room`** in yellow where a role's agent goes while its command waits for its turn, and `cornercase flow runs` says `working, waiting for room`.
+- **Settings › Machines › Heavy commands › flows take turns** (`heavy_flows`) turns it off; it is on by default.
+- **For programs**: a role of `flow runs` has `turn`, with its id and `waiting` or `running`, while its pane holds a turn, and the feature `flow-turn`.
+
+## 0.14.29
+
+- **`auto` prefers a calm computer.** `--machine auto` and the `run on` row's **auto** now read how each computer is doing: among the ones with room for the start, a machine whose memory struggles comes last, then one whose CPU does, then the most free memory wins. A calm machine with 6 GB free is chosen over one with 11 GB and `cpu high`.
+- **A computer whose memory or CPU is critical is never picked**, this one included. When that leaves no room, the refusal names it: `no machine has 6 GB free (best: mac, 4.1 GB) · vps cpu critical`.
+- **The choice says how the machine is doing**: `auto → vps (11 GB free, cpu normal)`, or `memory high, cpu high` while it struggles. A machine on a cornercase that doesn't report these levels yet is compared by its free memory alone, as before.
+- **Entries that wait for room don't start on a critical computer.** Their row says why (`waits 3m · needs 4 GB · this computer cpu critical`), and they start once the level has fallen. **start now** and `cornercase queue run` still start one at once, whatever the pressure.
+- **`flow run --machine NAME` still starts on a critical machine** when the flow fits, with a warning: `vps's cpu is critical; the flow starts there anyway`.
+- **Settings › Machines shows this computer's levels too** while it struggles: `0.14.29 · 6 GB free of 16 GB · cpu high`.
+- **For programs**: a waiting entry's `waiting.pressure` in `queue list` and `status --app` lists the computers left out for their pressure, and the feature `auto-pressure` in `cornercase contract`.
+
+## 0.14.28
+
+- **`cornercase heavy` learns what each command uses.** When a command ends well, cornercase keeps the most memory it used and how long it took. After 3 runs, its turn counts what it measured (plus 20 %) instead of the 3 GB default, says about how long it takes, and no longer makes the next command wait for its memory to settle. One unusual run leaves the estimate after 8 more; a failed run or one you stopped with Ctrl+C never lowers it.
+- **Every worktree of a project shares what was learned**, and a command not run 3 times yet starts from the known command of its project that shares the most words at its start: `./run-tests login` starts from `./run-tests`.
+- **Short commands go ahead of the line** when their own runs show they fit and the command first in line would not start later because of them. If they run longer than their runs said, nobody else goes ahead after a minute of such a delay.
+- **Processes says where each need comes from**: `needs 2.4 GB (measured), about 40s`, `(similar command)`, `(default)` or `(given)` for `--memory`, and ` forget ` on a learned one forgets it. `cornercase heavy` says the same, and `cornercase heavy forget [-- COMMAND]` forgets one command or all.
+- **Nothing but figures is kept**: `heavy.json` beside your session holds digests of the words and numbers only, never the words themselves.
+- **For programs**: the `heavy` request's `end` and `forget` actions, `source` and `takes` in its list, and the feature `heavy-learned`.
+
+## 0.14.27
+
+- **Tests and builds take turns with `cornercase heavy`.** Put it in front of a heavy command, `cornercase heavy -- ./run-tests`, and it starts once this computer has room for it, one start at a time, so several agents running their tests together no longer overload it. The command runs in your terminal as before: its output, input, Ctrl+C and exit status are its own.
+- A command starts at once when nothing else runs through `cornercase heavy`. Otherwise it waits in line until the last one started has stopped growing (at most a minute), memory and CPU are not under pressure, and the free memory covers what it needs: `--memory 8GB`, or **a command needs** in Settings › Machines › Heavy commands (3 GB). While it waits it says why on stderr, at once and every 30 seconds: `cornercase: waiting for room: 2nd in line, needs 3 GB, 1.2 GB free (running: web-shop › fix-login › zsh, sh -c ./test)`.
+- **It runs at a lower CPU priority**, so the window, your agents and your shells stay quick: `nice` 10 on Linux and macOS, below normal on Windows. Settings › Machines › Heavy commands › **at low priority** turns that off.
+- **It never stops your work**: with no cornercase server running, or one too old to give turns, it runs the command at once and says so, so you can keep it in scripts and CI. A `cornercase heavy` inside another one runs within its turn.
+- **Processes lists the turns first**: what runs, for how long and what it uses, and what waits and why, with **start now** (or `Enter`) to start a waiting one whatever the room. `cornercase heavy` lists them in a terminal and `cornercase heavy start 3` starts one.
+- A bot cannot run a program through cornercase: `cornercase heavy` is refused to bots.
+- **For programs**: the `heavy` request (`take`, `list`, `start`), its stream of turn lines, a `heavy` event on `events`, `CORNERCASE_HEAVY` in the command's environment, and the feature `heavy` in `cornercase contract`.
+
+## 0.14.26
+
+- **cornercase says when your computer struggles for memory or CPU.** Not how much is used, but whether work is waiting for it: while it lasts, a button joins the `More ▴` row, `memory high` in yellow or `cpu critical` in red, and a click opens Processes sorted by what is short, the heaviest pane first. When the row is short, `memory` shortens to `mem`: at the default sidebar width, critical memory reads `mem critical`. The button takes the place of `queue 3` when both don't fit (the count stays in the `More ▴` menu). In the icon bar it is a warning sign above the machine and Help.
+- A short spike draws nothing: memory shows after 20 seconds, the CPU after a minute, and both go a minute after the pressure ends. Busy cores alone are not pressure; only work that waits is.
+- **When a level turns critical, cornercase names the pane behind it**, once per episode, in a toast and a desktop notification: `memory is critical on this computer: web-shop › fix-login › claude uses 5.2 GB` (when no pane is a real part of the load, at least one core or a tenth of the memory, it stops after `this computer`). Settings › **pressure notice** turns that notice off; the button stays.
+- It reads what each system offers: pressure stall information on Linux, the kernel's memory pressure and paging on macOS, and available memory, the system's commit limit and the processor queue on Windows. On Linux without pressure stall information, only tasks that wait for a CPU count, never tasks waiting on a disk.
+- **Your machines say theirs too**: a linked machine's row in Settings › Machines and in `cornercase machines` adds ` · memory high` while it struggles, from the same reading as its free memory, for two minutes after that reading.
+- **For programs**: `here.pressure` and each machine's `pressure` in `machines` (`normal`, `high`, `critical` or `unknown` for `memory` and `cpu`), a `pressure` notice on `events --notices` with `resource` and `level` and, when it turns critical, the heaviest pane if there is one, and the feature `pressure` in `cornercase contract`.
+
 ## 0.14.25
 
-- Two tests of starting an agent with a mode and a model, and one of opening a file from the changes panel, no longer fail now and then by reading the fake agent's or editor's output before it is fully written. Nothing changes in the app.
+- **Starting a flow says when this computer has no room for it.** cornercase already checked the memory of your other machines before a flow started there; now it checks this computer too. When there is less room than the flow needs, the Start a flow dialog says so in red (`needs 6 GB, 2.1 GB free here (8 GB reserved by 2 runs)`) and offers two buttons in place of **start**: **when there is room** puts the run in the queue, with its prompt, branch, workspace name and accounts, and it starts here once there is room; **start anyway** starts it now. What a flow needs is its `memory`, or **a start needs** in Settings › Machines (4 GB unless you change it).
+- **`cornercase flow run` warns when there is no room here.** The run still starts and the exit status is still 0, with a warning on standard error: `this computer has 1 GB free and the flow needs 4 GB; it starts anyway: --when-free waits for room, --ignore-memory skips this check`. A later release may refuse it instead, with status 8, so a script that must start its run should pass `--ignore-memory`, which no longer needs `--machine`.
+- **`cornercase flow run --when-free`** starts the run if it fits and nothing else waits for room, and otherwise queues it for this computer and prints `queued ID`. `cornercase queue add --when free --machine 'this computer'` waits for this computer only.
+- **The queue's form says where a waiting entry starts.** An entry that waits for one computer now shows `starts on this computer when it has room, in turn`, or your machine's name, instead of `starts on the machine with room, in turn`.
+- Plain agents, empty workspaces, routines and entries with a time start as before, and so does everything when this computer's memory cannot be read.
+- **For programs**: `when_free` in `flow-run` (answered `{"queued", "reason"}` when the run was queued), `warning` in its answer, `workspace_name` and `this computer` in the queue's `add` and `edit`, and the feature `flow-when-free` in `cornercase contract`.
 
 ## 0.14.24
 

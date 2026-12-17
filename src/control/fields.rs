@@ -68,6 +68,7 @@ impl Command {
             Self::AgentsClose(close) => close.fields(fields),
             Self::AgentsReopen(reopen) => reopen.fields(fields),
             Self::AgentsForget(forget) => forget.fields(fields),
+            Self::AgentsSleep(sleep) | Self::AgentsWake(sleep) => sleep.fields(fields),
             Self::Rename(rename) => {
                 fields.maybe("item", rename.item).add("name", &rename.name);
             }
@@ -269,6 +270,7 @@ impl Command {
             Self::Clone(clone) => clone.fields(fields),
             Self::Recap(ask) => ask.fields(fields),
             Self::Bot(bot) => bot.fields(fields),
+            Self::Heavy(heavy) => heavy.fields(fields),
             Self::Machines(machines) => machines.fields(fields),
             Self::FocusMachine(focus) => focus.fields(fields),
             Self::Tour(tour) => tour.fields(fields),

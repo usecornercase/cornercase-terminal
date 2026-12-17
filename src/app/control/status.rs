@@ -281,6 +281,7 @@ impl App {
         term.context.compaction().hides.hash(hash);
         term.context.subagents().hash(hash);
         (term.dialog(), term.survey(), term.resume.is_some(), resuming, parent, term.collapsed()).hash(hash);
+        term.asleep().hash(hash);
         term.emulator.title().hash(hash);
         term.account().hash(hash);
         term.accounts().chosen().hash(hash);
@@ -324,6 +325,7 @@ impl App {
             compacted: term.context.compaction().hides,
             bot: term.bot.clone(),
             since: term.agent.status_since().map(|at| crate::time::Stamp(at).to_string()),
+            asleep: term.asleep(),
         }
     }
 

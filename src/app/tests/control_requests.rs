@@ -669,6 +669,7 @@ mod events;
 #[cfg(unix)]
 mod files;
 mod flow_in_a_view;
+mod flow_room;
 mod flow_sharing;
 mod flow_sync;
 #[cfg(unix)]
@@ -679,6 +680,7 @@ mod fresh_branches;
 mod gemini;
 mod grok;
 mod groups;
+mod heavy;
 mod held;
 mod holding;
 mod issues;
@@ -714,6 +716,7 @@ mod run_setup;
 mod searching;
 mod section_folds;
 mod setup;
+mod sleep;
 mod start_server;
 mod stats_cached;
 mod subagents;

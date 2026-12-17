@@ -1,5 +1,6 @@
 mod account;
 mod feed;
+mod here;
 mod manage;
 mod merged;
 mod wake;
@@ -11,7 +12,7 @@ use ratatui::layout::Rect;
 
 use super::{Asked, Handled, NO_PROJECT, Pending, Stage, json, none, sized};
 use crate::app::App;
-use crate::app::flow_runs::{Made, RunTrees, Starting, closed_run_refusal};
+use crate::app::flow_runs::{Made, RunTrees, Starting, Tight, closed_run_refusal};
 use crate::control::contract::Refusal;
 use crate::control::{self, BrokenFlow, Done, Exported, FlowInfo, FlowSpec, Flows, Imported, RoleInfo, RunInfo};
 use crate::error;
@@ -25,6 +26,15 @@ use crate::log;
 use crate::os::fs::canonical;
 use crate::paths;
 use crate::project::Hierarchy;
+
+fn refuse_free_builds(run: &control::FlowRun) -> Result<(), Refusal> {
+    if run.free_builds && !run.close_when_merged {
+        return Err(super::malformed(
+            "free_builds needs close_when_merged: the builds are freed when the merged run's agents close",
+        ));
+    }
+    Ok(())
+}
 
 impl App {
     pub(super) fn flow_list_request(&self, caller: Option<u64>, list: &control::FlowList) -> Handled {
@@ -117,12 +127,9 @@ impl App {
     }
 
     pub(super) fn flow_run_request(&mut self, asked: Asked, run: control::FlowRun) -> Handled {
-        let Asked { client, asker, area, .. } = asked;
-        if run.free_builds && !run.close_when_merged {
-            return Err(super::malformed(
-                "free_builds needs close_when_merged: the builds are freed when the merged run's agents close",
-            ));
-        }
+        let Asked { client, asker, area, now } = asked;
+        refuse_free_builds(&run)?;
+        here::refuse_mix(&run)?;
         if let Some(machine) = run.machine.clone() {
             return self.flow_run_there(asked, &machine, run);
         }
@@ -154,9 +161,10 @@ impl App {
             fresh: run.fresh,
             folded: run.folded,
             bot: asker.bot,
+            tight: Tight::asked(run.ignore_memory, run.when_free),
             ..Starting::new(flow, task, branch, accounts)
         };
-        self.run_flow(Some(client), self.projects[p].id, starting, area)
+        self.run_here(client, self.projects[p].id, starting, (area, now))
     }
 
     fn flow_run_there(&mut self, asked: Asked, machine: &str, run: control::FlowRun) -> Handled {

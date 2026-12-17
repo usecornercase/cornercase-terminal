@@ -20,6 +20,7 @@ mod events;
 mod fields;
 pub(crate) mod files;
 mod flow;
+pub(crate) mod heavy;
 mod held;
 pub(crate) mod issues;
 pub(crate) mod machines;
@@ -36,6 +37,7 @@ mod queued;
 pub(crate) mod recap;
 mod search;
 pub(crate) mod setup;
+mod sleep;
 pub(crate) mod start_server;
 mod status;
 pub(crate) mod surface;
@@ -79,7 +81,7 @@ pub(crate) use flow::{
     FlowCloseWhenMerged, FlowDefault, FlowDefaultSet, FlowDelete, FlowExport, FlowFiles, FlowHide, FlowImport,
     FlowInfo, FlowList, FlowMessage, FlowMessages, FlowOrder, FlowOrdered, FlowRemoved, FlowRestore, FlowRun, FlowRuns,
     FlowRunsWatch, FlowSave, FlowSaved, FlowSpec, FlowSync, FlowSyncFailure, Flows, FlowsSynced, Imported,
-    MachineFlows, MemberInfo, RoleInfo, RoleState, RunEdge, RunFile, RunFiles, RunInfo, RunState, StepInfo,
+    MachineFlows, MemberInfo, RoleInfo, RoleState, RoleTurn, RunEdge, RunFile, RunFiles, RunInfo, RunState, StepInfo,
 };
 #[cfg(test)]
 pub(crate) use flow::{BackSpec, RoleSpec, StageSpec};
@@ -95,6 +97,7 @@ pub(crate) use queued::{MessageInfo, Queue, QueueAdd, QueueShow, QueueShown, Res
 pub(crate) use recap::{RecapAsk, RecapInfo};
 pub(crate) use search::{Hit, Matches, Reveal, Search};
 pub(crate) use setup::RunSetup;
+pub(crate) use sleep::{AgentsSlept, AgentsWoken, SleepTargets};
 pub(crate) use start_server::StartServer;
 pub(crate) use status::{
     CheckInfo, GroupInfo, KeepAwake, LayerInfo, PostInfo, PullRequestInfo, RemoteInfo, RunStatus, SharedInfo, StackInfo,
@@ -263,6 +266,8 @@ pub(crate) enum Command {
     AgentsClose(AgentsClose),
     AgentsReopen(AgentsReopen),
     AgentsForget(AgentsForget),
+    AgentsSleep(SleepTargets),
+    AgentsWake(SleepTargets),
     Tour(tour::TourRequest),
     ConfigExport(ConfigExport),
     ConfigImport(ConfigImport),
@@ -308,6 +313,7 @@ pub(crate) enum Command {
     PersonaShow(persona::PersonaShow),
     PendingQuestion(pending::PendingQuestion),
     ReadMessages(messages::ReadMessages),
+    Heavy(heavy::HeavyRequest),
 }
 
 impl Command {
@@ -362,6 +368,8 @@ impl Command {
             Self::AgentsClose(_) => 92,
             Self::AgentsReopen(_) => 93,
             Self::AgentsForget(_) => 94,
+            Self::AgentsSleep(_) => 148,
+            Self::AgentsWake(_) => 149,
             Self::Move(_) => 46,
             Self::MovePane(_) => 47,
             Self::Collapse(_) => 48,
@@ -522,6 +530,7 @@ impl Command {
             Self::WorktreesRemove(_) => 123,
             Self::FreeMergedBuilds(_) => 135,
             Self::Bot(_) => 136,
+            Self::Heavy(_) => 147,
             Self::AppRoutes(_) => 137,
             Self::PullRequest(_) => 113,
             Self::Context(_) => 114,
@@ -688,6 +697,9 @@ impl Command {
         "pending-question",
         "read-messages",
         "flow-account",
+        "heavy",
+        "agents-sleep",
+        "agents-wake",
     ];
 
     pub(crate) fn unreported_request(text: &str) -> bool {

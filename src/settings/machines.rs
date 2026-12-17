@@ -15,7 +15,10 @@ const HIDDEN_HINT: &str =
     "hidden: nothing is linked and its server keeps running there; its toggle shows it here again";
 const UPDATE_NOTE: &str = "installs this version there with cornercase update; nothing restarts";
 const ADD_NOTE: &str = "another computer you reach with ssh";
-const MEMORY_NOTE: &str = "what auto and the queue count on, unless a flow says";
+const MEMORY_NOTE: &str = "what auto, the queue and flows here count on, unless a flow says";
+const HEAVY_MEMORY_NOTE: &str = "what cornercase heavy counts on, unless --memory says";
+const HEAVY_PRIORITY_NOTE: &str = "below the window, the agents and the shells";
+const HEAVY_FLOWS_NOTE: &str = "a flow's agents run tests and builds with cornercase heavy";
 
 pub(super) enum Picked {
     Machine { at: usize, machine: Machine, update: bool },
@@ -31,7 +34,7 @@ impl Settings {
                 rows.push(Row::UpdateMachine(at));
             }
         }
-        rows.extend([Row::AddMachine, Row::DefaultMemory]);
+        rows.extend([Row::AddMachine, Row::DefaultMemory, Row::HeavyMemory, Row::HeavyPriority, Row::HeavyFlows]);
         rows
     }
 
@@ -113,15 +116,27 @@ impl Settings {
             Row::DefaultMemory => {
                 ("a start needs".into(), self.config.default_memory.clone(), MEMORY_NOTE.into(), false)
             }
+            Row::HeavyMemory => {
+                ("a command needs".into(), self.config.heavy_memory.clone(), HEAVY_MEMORY_NOTE.into(), false)
+            }
+            Row::HeavyPriority => {
+                let value = if self.config.heavy_low_priority { "[x] on" } else { "[ ] off" };
+                ("at low priority".into(), value.into(), HEAVY_PRIORITY_NOTE.into(), false)
+            }
+            Row::HeavyFlows => {
+                let value = if self.config.heavy_flows { "[x] on" } else { "[ ] off" };
+                ("flows take turns".into(), value.into(), HEAVY_FLOWS_NOTE.into(), false)
+            }
             _ => ("+ add machine".into(), String::new(), ADD_NOTE.into(), false),
         }
     }
 
     fn here_note(&self) -> String {
-        match self.here_memory.as_ref().and_then(MemoryInfo::memory) {
-            Some(memory) => format!("{} · {}", version::CURRENT, free_of(memory.available, memory.total)),
-            None => version::CURRENT.into(),
-        }
+        let memory = self.here_memory.as_ref().and_then(MemoryInfo::memory);
+        let free = memory.map(|memory| free_of(memory.available, memory.total));
+        let parts: Vec<String> =
+            std::iter::once(version::CURRENT.to_string()).chain(free).chain(self.here_pressure.note()).collect();
+        parts.join(" · ")
     }
 
     fn machine_text(&self, at: usize) -> (String, String, String, bool) {
@@ -178,6 +193,21 @@ impl Settings {
         match row {
             Row::Here => self.start_edit(row.clone(), self.config.computer_name.clone()),
             Row::DefaultMemory => self.start_edit(row.clone(), self.config.default_memory.clone()),
+            Row::HeavyMemory => self.start_edit(row.clone(), self.config.heavy_memory.clone()),
+            Row::HeavyPriority => self.flip(
+                |c| &mut c.heavy_low_priority,
+                [
+                    "commands run with cornercase heavy get a lower CPU priority",
+                    "commands run with cornercase heavy keep the normal CPU priority",
+                ],
+            ),
+            Row::HeavyFlows => self.flip(
+                |c| &mut c.heavy_flows,
+                [
+                    "flows tell their agents to take turns for tests and builds",
+                    "flows no longer tell their agents about cornercase heavy",
+                ],
+            ),
             Row::Machine(at) => Action::EditMachine(*at),
             Row::UpdateMachine(at) => Action::UpdateMachine(*at),
             Row::AddMachine => Action::AddMachine,

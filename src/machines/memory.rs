@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use super::HERE;
 use crate::host::memory::shown;
 use crate::os::memory::Memory;
+use crate::pressure::{self, Level, PressureInfo, Resource};
 
 pub(crate) const AUTO: &str = "auto";
 pub(crate) const FRESH: Duration = Duration::from_mins(1);
@@ -48,11 +49,20 @@ pub(crate) struct MemoryInfo {
     pub(crate) reserved: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) growing: Option<u64>,
+    #[serde(skip)]
+    pub(crate) pressure: Option<PressureInfo>,
 }
 
 impl MemoryInfo {
     pub(crate) fn of(memory: Memory, read_at: Option<String>) -> Self {
-        Self { total: memory.total, available: memory.available, read_at, reserved: None, growing: None }
+        Self {
+            total: memory.total,
+            available: memory.available,
+            read_at,
+            reserved: None,
+            growing: None,
+            pressure: None,
+        }
     }
 
     pub(crate) fn taken(&self) -> Taken {
@@ -72,6 +82,37 @@ pub(crate) fn is_auto(machine: &str) -> bool {
     machine.trim().eq_ignore_ascii_case(AUTO)
 }
 
+pub(crate) fn is_here(machine: &str) -> bool {
+    machine.trim().eq_ignore_ascii_case(HERE)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Short {
+    pub(crate) needs: u64,
+    pub(crate) free: u64,
+    pub(crate) reserved: u64,
+    pub(crate) total: u64,
+}
+
+impl Short {
+    pub(crate) fn sentence(&self, label: &str) -> String {
+        let runs = match self.reserved {
+            0 => String::new(),
+            reserved => format!(" ({} of its {} reserved by unfinished runs)", shown(reserved), shown(self.total)),
+        };
+        format!("{label} has {} free and the flow needs {}{runs}", shown(self.free), shown(self.needs))
+    }
+
+    pub(crate) fn here(&self, (reserved, runs): (u64, usize)) -> String {
+        let by = match runs {
+            0 => String::new(),
+            1 => format!(" ({} reserved by 1 run)", shown(reserved)),
+            runs => format!(" ({} reserved by {runs} runs)", shown(reserved)),
+        };
+        format!("needs {}, {} free here{by}", shown(self.needs), shown(self.free))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Left {
     Unreachable,
@@ -79,6 +120,7 @@ pub(crate) enum Left {
     NoProject,
     Unknown,
     Stale,
+    Critical(Resource),
 }
 
 impl Left {
@@ -89,6 +131,7 @@ impl Left {
             Self::NoProject => format!("{name} has no {project}"),
             Self::Unknown => format!("{name}'s memory unknown"),
             Self::Stale => format!("{name}'s memory not read lately"),
+            Self::Critical(resource) => format!("{name} {}", pressure::label(*resource, Level::Critical)),
         }
     }
 }
@@ -100,6 +143,7 @@ pub(crate) struct Candidate {
     pub(crate) age: Option<Duration>,
     pub(crate) left: Option<Left>,
     pub(crate) taken: Taken,
+    pub(crate) pressure: PressureInfo,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -111,32 +155,40 @@ pub(crate) enum Verdict {
 
 impl Candidate {
     pub(crate) fn here(memory: Option<Memory>, taken: Taken) -> Self {
-        Self { name: None, memory, age: Some(Duration::ZERO), left: None, taken }
+        Self { name: None, memory, age: Some(Duration::ZERO), left: None, taken, pressure: PressureInfo::default() }
+    }
+
+    pub(crate) fn under(self, pressure: PressureInfo) -> Self {
+        Self { pressure, ..self }
+    }
+
+    pub(crate) fn critical(&self) -> Option<Resource> {
+        pressure::worst(self.pressure).filter(|(_, level)| *level == Level::Critical).map(|(resource, _)| resource)
+    }
+
+    pub(crate) fn warning(&self) -> Option<String> {
+        let resource = self.critical()?;
+        Some(format!("{}'s {} is critical; the flow starts there anyway", self.label(), resource.name()))
     }
 
     pub(crate) fn verdict(&self, needs: u64) -> Verdict {
-        match (self.reason(), self.memory) {
-            (None, Some(memory)) if room(memory, self.taken) < needs => Verdict::Short(self.short_of(memory, needs)),
-            (None, Some(_)) => Verdict::Fits,
-            _ => Verdict::Unchecked,
+        match self.short(needs) {
+            Some(short) => {
+                Verdict::Short(format!("{}; --ignore-memory starts it anyway", short.sentence(self.label())))
+            }
+            None if self.reason().is_none() => Verdict::Fits,
+            None => Verdict::Unchecked,
         }
     }
 
-    fn short_of(&self, memory: Memory, needs: u64) -> String {
+    pub(crate) fn short(&self, needs: u64) -> Option<Short> {
+        let memory = self.memory.filter(|_| self.reason().is_none())?;
+        let free = room(memory, self.taken);
         let reserved = self.taken.reserved.min(memory.total);
-        let runs = match reserved {
-            0 => String::new(),
-            reserved => format!(" ({} of its {} reserved by unfinished runs)", shown(reserved), shown(memory.total)),
-        };
-        format!(
-            "{} has {} free and the flow needs {}{runs}; --ignore-memory starts it anyway",
-            self.label(),
-            shown(room(memory, self.taken)),
-            shown(needs),
-        )
+        (free < needs).then_some(Short { needs, free, reserved, total: memory.total })
     }
 
-    fn label(&self) -> &str {
+    pub(crate) fn label(&self) -> &str {
         self.name.as_deref().unwrap_or(HERE)
     }
 
@@ -151,15 +203,29 @@ impl Candidate {
         }
     }
 
+    fn out(&self) -> Option<Left> {
+        match (self.reason(), self.critical()) {
+            (None | Some(Left::Unknown), Some(resource)) => Some(Left::Critical(resource)),
+            (reason, _) => reason,
+        }
+    }
+
     fn free(&self) -> Option<u64> {
         self.memory.map(|memory| room(memory, self.taken))
     }
+}
+
+fn levels(pressure: PressureInfo) -> Vec<String> {
+    let memory = pressure.memory.raised().then(|| pressure::label(Resource::Memory, pressure.memory));
+    let cpu = (pressure.cpu != Level::Unknown).then(|| pressure::label(Resource::Cpu, pressure.cpu));
+    memory.into_iter().chain(cpu).collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Best {
     pub(crate) name: Option<String>,
     pub(crate) free: u64,
+    pub(crate) pressure: PressureInfo,
 }
 
 impl Best {
@@ -168,7 +234,23 @@ impl Best {
     }
 
     pub(crate) fn chose(&self, needs: u64) -> String {
-        format!("auto → {} ({} free, needs {})", self.label(), shown(self.free), shown(needs))
+        self.saying(&[format!("needs {}", shown(needs))])
+    }
+
+    fn saying(&self, more: &[String]) -> String {
+        let mut parts = vec![format!("{} free", shown(self.free))];
+        parts.extend_from_slice(more);
+        parts.extend(levels(self.pressure));
+        format!("auto → {} ({})", self.label(), parts.join(", "))
+    }
+
+    fn room_first(&self) -> (std::cmp::Reverse<u64>, bool) {
+        (std::cmp::Reverse(self.free), self.name.is_some())
+    }
+
+    fn calm_first(&self) -> (bool, bool, std::cmp::Reverse<u64>, bool) {
+        let (room, there) = self.room_first();
+        (self.pressure.memory.raised(), self.pressure.cpu.raised(), room, there)
     }
 }
 
@@ -181,7 +263,7 @@ pub(crate) enum Picked {
 impl Picked {
     pub(crate) fn why(&self, project: &str) -> String {
         match self {
-            Self::Fits(best) => format!("auto → {} ({} free)", best.label(), shown(best.free)),
+            Self::Fits(best) => best.saying(&[]),
             Self::Nowhere { needs, best, left } => {
                 let mut parts = vec![format!("needs {}", shown(*needs))];
                 if let Some(best) = best {
@@ -196,36 +278,54 @@ impl Picked {
     pub(crate) fn refusal(&self, project: &str) -> String {
         match self {
             Self::Fits(_) => self.why(project),
-            Self::Nowhere { needs, best: Some(best), .. } => {
-                format!("no machine has {} free (best: {}, {})", shown(*needs), best.label(), shown(best.free))
+            Self::Nowhere { needs, best: Some(best), left } => {
+                let pressed = left.iter().filter(|(_, left)| matches!(left, Left::Critical(_)));
+                let best = format!("best: {}, {}", best.label(), shown(best.free));
+                let said = std::iter::once(format!("no machine has {} free ({best})", shown(*needs)));
+                let said: Vec<String> = said.chain(pressed.map(|(name, left)| left.why(name, project))).collect();
+                said.join(" · ")
             }
             Self::Nowhere { needs, best: None, .. } => {
                 format!("no machine has {} free: {}", shown(*needs), self.why(project))
             }
         }
     }
+
+    pub(crate) fn unread(&self) -> bool {
+        match self {
+            Self::Nowhere { best: None, left, .. } => {
+                !left.is_empty() && left.iter().all(|(_, left)| *left == Left::Unknown)
+            }
+            _ => false,
+        }
+    }
+
+    pub(crate) fn pressed(&self) -> Vec<(String, Resource)> {
+        let Self::Nowhere { left, .. } = self else { return Vec::new() };
+        let critical = |(name, left): &(String, Left)| match left {
+            Left::Critical(resource) => Some((name.clone(), *resource)),
+            _ => None,
+        };
+        left.iter().filter_map(critical).collect()
+    }
 }
 
 pub(crate) fn pick(needs: u64, candidates: &[Candidate]) -> Picked {
-    let mut best: Option<Best> = None;
+    let mut open = Vec::new();
     let mut left = Vec::new();
     for candidate in candidates {
-        match (candidate.reason(), candidate.free()) {
-            (None, Some(free)) if beats(free, candidate.name.is_none(), best.as_ref()) => {
-                best = Some(Best { name: candidate.name.clone(), free });
-            }
-            (None, _) => {}
+        match (candidate.out(), candidate.free()) {
             (Some(reason), _) => left.push((candidate.label().to_string(), reason)),
+            (None, Some(free)) => open.push(Best { name: candidate.name.clone(), free, pressure: candidate.pressure }),
+            (None, None) => {}
         }
     }
-    match best {
-        Some(best) if best.free >= needs => Picked::Fits(best),
-        best => Picked::Nowhere { needs, best, left },
+    let fits = open.iter().filter(|best| best.free >= needs).min_by_key(|best| best.calm_first());
+    if let Some(best) = fits {
+        return Picked::Fits(best.clone());
     }
-}
-
-fn beats(free: u64, here: bool, best: Option<&Best>) -> bool {
-    best.is_none_or(|best| free > best.free || (free == best.free && here && best.name.is_some()))
+    let best = open.into_iter().min_by_key(Best::room_first);
+    Picked::Nowhere { needs, best, left }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

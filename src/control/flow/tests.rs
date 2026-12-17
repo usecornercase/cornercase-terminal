@@ -149,6 +149,18 @@ fn a_role_says_it_exited_only_when_it_did() {
     assert_eq!(serde_json::from_value::<RoleState>(sent).expect("back"), gone);
 }
 
+#[test]
+fn a_role_gives_its_turn_only_when_its_pane_holds_one() {
+    let quiet = serde_json::to_value(RoleState::default()).expect("json");
+    assert!(quiet.get("turn").is_none());
+
+    let turn = RoleTurn { turn: 7, state: "waiting".into() };
+    let waiting = RoleState { role: "tester".into(), turn: Some(turn), ..RoleState::default() };
+    let sent = serde_json::to_value(&waiting).expect("json");
+    assert_eq!(sent["turn"], serde_json::json!({"turn": 7, "state": "waiting"}));
+    assert_eq!(serde_json::from_value::<RoleState>(sent).expect("back"), waiting);
+}
+
 fn example_run() -> RunState {
     let role = |name: &str, pane: Option<u64>, tab: Option<u64>, status: Option<&str>, closed: bool| RoleState {
         role: name.into(),

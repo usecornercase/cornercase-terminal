@@ -552,6 +552,7 @@ fn hook_name(event: &control::Event) -> Option<&'static str> {
         | control::What::Recap { .. }
         | control::What::Bot { .. }
         | control::What::Tunnel { .. }
+        | control::What::Heavy { .. }
         | control::What::LastMessage { .. } => None,
     }
 }

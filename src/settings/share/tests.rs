@@ -126,10 +126,23 @@ mod what_stays_out {
         config.jira_email = "me@acme.com".into();
         config.remote = true;
         config.keep_awake = true;
+        config.heavy_memory = "7GB".into();
+        config.heavy_low_priority = false;
+        config.heavy_flows = false;
         config.profiles.insert("work".into(), BTreeMap::new());
         let shared = Shared { settings: settings_of(&config), ..Shared::default() };
         let text = to_text(&shared).expect("export");
-        for word in ["me@acme.com", "remote_port", "keep_awake", "profiles", "jira_email"] {
+        let words = [
+            "me@acme.com",
+            "remote_port",
+            "keep_awake",
+            "profiles",
+            "jira_email",
+            "heavy_memory",
+            "heavy_low",
+            "heavy_flows",
+        ];
+        for word in words {
             assert!(!text.contains(word), "{word} in {text}");
         }
     }

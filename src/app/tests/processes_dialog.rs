@@ -185,7 +185,7 @@ mod stopping {
         let lines = dialog.visible();
         lines.iter().position(|line| match line {
             Line::Proc(at, proc) => dialog.row(*at).is_some_and(|row| row.procs[*proc].pid == pid),
-            Line::Pane(_) => false,
+            Line::Pane(_) | Line::Turn(_) => false,
         })
     }
 

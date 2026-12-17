@@ -76,7 +76,8 @@ pub(crate) use bots::{BotEntry, BotsView, bot_menu, bot_rows, marks_width};
 pub(crate) use chrome::ChangesButton;
 pub use chrome::MORE_LABEL;
 pub(crate) use chrome::{
-    help_button, machine_button, more_button, plugin_buttons, queue_button, recap_button, worktrees_button,
+    help_button, machine_button, more_button, plugin_buttons, pressure_button, queue_button, recap_button,
+    worktrees_button,
 };
 pub(crate) use dialog::context::{ContextView, Fill, Row, Section, Slice, context_notes};
 pub(crate) use dialog::flows::{
@@ -108,7 +109,9 @@ pub(crate) use dialog::picker::{Entry, Picker, PickerHit, picker_hit, picker_lis
 pub use dialog::picker::{picker_area, picker_buttons, picker_item};
 pub(crate) use dialog::popup::{Popup, Wanted as PopupWanted, popup_close, popup_inner, popup_size};
 pub(crate) use dialog::ports::{ConfirmBody, PortRow, PortTunnel, Ports, PortsHit, ports_hit, ports_room};
-pub(crate) use dialog::processes::{ProcessLine, Processes, ProcessesHit, processes_hit, processes_room};
+pub(crate) use dialog::processes::{
+    ProcessLine, Processes, ProcessesHit, TurnMark, cpu_text, processes_hit, processes_room,
+};
 #[cfg(test)]
 #[cfg(unix)]
 pub(crate) use dialog::project_settings::project_settings_buttons;
@@ -141,6 +144,7 @@ pub(crate) use dialog::share_settings::{
 };
 pub(crate) use dialog::start_flow::{
     AccountField as StartAccount, Shape as StartShape, StartFlow, StartHit, start_hit, start_preview, start_prompt,
+    start_width,
 };
 #[cfg(test)]
 #[cfg(unix)]
@@ -165,7 +169,10 @@ pub(crate) use icons::{glyphs, lucide, tint};
 pub(crate) use layout::COMPACT_BUTTON_WIDTH;
 pub use layout::{Areas, Border, COMPACT_PITCH, COMPACT_WIDTH, changes_button, layout, layout_with};
 pub(crate) use layout::{BotsShape, Nav, Screen, full_layout};
-pub(crate) use pane::{PaneBand, TabView, held_notice, restart_notice, resume_notice, scrollback_badge, split_footer};
+pub(crate) use pane::{
+    PaneBand, TabView, asleep_notice, held_notice, not_resumed_notice, restart_notice, resume_notice, scrollback_badge,
+    split_footer,
+};
 pub(crate) use remote_access::{RemoteAccess, done as remote_done};
 pub(crate) use remote_card::{RemoteCard, RemoteNote, Retry, retrying};
 pub(crate) use remote_tab::{RemoteTab, remote_rect};
@@ -306,6 +313,7 @@ pub(crate) struct View<'a> {
     pub(crate) tab_bar: Option<tab_bar::TabBar>,
     pub(crate) plugin_buttons: Vec<Face>,
     pub(crate) queue_waiting: usize,
+    pub(crate) pressure: Option<(crate::pressure::Resource, crate::pressure::Level)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -157,6 +157,15 @@ fn a_bots_connection_cannot_send_into_a_shell_pane_but_another_can() {
     app.stop_background();
 }
 
+fn heavy_actions() -> [serde_json::Value; 4] {
+    [
+        serde_json::json!({"action": "take", "entry": {"command": ["sh"], "pid": 4242}}),
+        serde_json::json!({"action": "list"}),
+        serde_json::json!({"action": "end", "entry": {"ok": true}}),
+        serde_json::json!({"action": "forget", "entry": {}}),
+    ]
+}
+
 #[test]
 fn a_bots_connection_cannot_lift_the_boundary_through_the_server() {
     let mut c = chat(ANSWER);
@@ -193,7 +202,11 @@ fn a_bots_connection_cannot_lift_the_boundary_through_the_server() {
     ] {
         assert_eq!(reply_from(&mut c.app, BOT, command, args), Err(said.to_string()));
     }
+    for args in heavy_actions() {
+        assert_eq!(reply_from(&mut c.app, BOT, "heavy", &args), Err(crate::bots::NO_HEAVY.to_string()));
+    }
     assert!(!clones.path().join("x").exists());
+    assert!(c.app.machines.heavy.turns.is_empty());
 
     c.release(ANSWER);
     c.settle();

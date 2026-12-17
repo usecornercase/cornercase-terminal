@@ -15,6 +15,8 @@ use serde::{Deserialize, Serialize};
 
 use repeat::Repeat;
 
+use crate::pressure::{Level, Resource};
+
 pub(crate) const VERSION: u32 = 4;
 const BOTS: u32 = 3;
 const ROUTINES: u32 = 2;
@@ -70,6 +72,8 @@ pub(crate) struct Task {
     pub(crate) machine: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) first: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) workspace_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -208,6 +212,15 @@ pub(crate) struct Waiting {
     pub(crate) since: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) needs: Option<u64>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) pressure: Vec<Pressed>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Pressed {
+    pub(crate) machine: String,
+    pub(crate) resource: Resource,
+    pub(crate) level: Level,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

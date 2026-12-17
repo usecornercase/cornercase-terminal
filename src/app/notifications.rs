@@ -199,11 +199,7 @@ impl App {
     }
 
     pub(in crate::app) fn publish_message(&mut self, said: Message) {
-        let from_pane = || {
-            said.panes.iter().find_map(|pane| self.projects.tab_of_pane(*pane)).map(crate::project::TabAt::workspace)
-        };
-        let at = said.workspace.and_then(|id| self.projects.workspace_index(id)).or_else(from_pane);
-        let ids = at.map(|at| self.ids_of_workspace(at)).unwrap_or_default();
+        let ids = self.message_ids(said.workspace, &said.panes);
         let failed = said.kind.failed();
         let what = What::Message {
             kind: said.kind.id().to_string(),
@@ -212,7 +208,20 @@ impl App {
             failed,
             run: said.run,
             role: said.role,
+            resource: None,
+            level: None,
         };
+        self.publish_what(what, ids);
+    }
+
+    pub(in crate::app) fn message_ids(&self, workspace: Option<u64>, panes: &[u64]) -> Ids {
+        let from_pane =
+            || panes.iter().find_map(|pane| self.projects.tab_of_pane(*pane)).map(crate::project::TabAt::workspace);
+        let at = workspace.and_then(|id| self.projects.workspace_index(id)).or_else(from_pane);
+        at.map(|at| self.ids_of_workspace(at)).unwrap_or_default()
+    }
+
+    pub(in crate::app) fn publish_what(&mut self, what: What, ids: Ids) {
         let time = crate::time::Stamp(std::time::SystemTime::now()).to_string();
         self.clients.events.publish(&[Event { time, what, ids }]);
     }

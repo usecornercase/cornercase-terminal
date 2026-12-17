@@ -1,8 +1,10 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use ratatui::layout::Rect;
 
 use super::{Graphics, OTHER_BUILD, Server};
+use crate::app::App;
 use crate::control::{
     self,
     start_server::{SizeFrom, Started},
@@ -15,7 +17,9 @@ use crate::machines::list::{self, Here};
 use crate::paths;
 use crate::persist::{self, Saver};
 use crate::protocol::{self, Hello};
+use crate::queue;
 use crate::state;
+use crate::todo;
 use crate::version;
 
 pub(super) fn config_file() -> PathBuf {
@@ -190,6 +194,49 @@ impl Server {
         for client in self.clients.iter_mut().filter(|c| area_changed || Some(c.id) == resized) {
             client.reset_screen(area);
         }
+    }
+}
+
+pub(super) fn prepare_app(app: &mut App, path: &Path, session: &Path) -> Saver<todo::Saved> {
+    if let Some(tree) = paths::dev_source() {
+        name_the_source(session, tree);
+        app.set_pane_socket(path);
+    }
+    app.set_issue_cache(paths::issue_cache(session));
+    app.set_bots_dir(&paths::bots(session));
+    app.set_bots_bin(&paths::bin(session));
+    app.set_recap_places(&paths::journal(session), &paths::recap(session));
+    app.set_plugin_places(crate::plugins::Places::new(&paths::config(), session));
+    let todos = todo::load(&paths::todos(session));
+    let todo_saver = Saver::new(paths::todos(session), Some(todos.saved()));
+    app.set_todos(todos);
+    app.set_queue(queue::load(&paths::queue(session), crate::time::now()));
+    app.set_queue_path(paths::queue(session));
+    app.set_setup_dir(path.parent().unwrap_or(Path::new(".")));
+    app.set_runs_dir(&paths::runs(session));
+    app.set_pasted_dir(&paths::pasted(session));
+    app.set_accounts_dir(&paths::accounts_of(session));
+    let first_run = crate::tour::first_run(session, &paths::stats(session), &crate::star::load(&paths::star(session)));
+    let stats = crate::agents::stats::load(&paths::stats(session), SystemTime::now());
+    log::info!(
+        "stats",
+        "loaded",
+        since = stats.view(SystemTime::now()).since,
+        hours = stats.saved(SystemTime::now()).hours.len()
+    );
+    app.set_stats(stats);
+    app.set_star(paths::star(session));
+    app.set_heavy_learned(paths::heavy(session));
+    app.set_tour(paths::tour(session), first_run);
+    todo_saver
+}
+
+pub(super) fn name_the_source(session: &Path, tree: &str) {
+    let path = paths::source(session);
+    let written =
+        path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&path, format!("{tree}\n")));
+    if let Err(error) = written {
+        log::warning!("server", "cannot name the source tree", path = path.display(), error = error);
     }
 }
 

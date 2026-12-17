@@ -555,3 +555,38 @@ mod since {
         assert_eq!(pane.status_since(), Some(at(2)));
     }
 }
+
+mod asleep {
+    use super::*;
+
+    #[rstest]
+    #[case::idle(false, false, Status::Idle)]
+    #[case::done(true, false, Status::Done)]
+    #[case::pending(false, true, Status::Pending)]
+    fn a_sleeping_agent_keeps_its_marks(#[case] unseen: bool, #[case] pending: bool, #[case] status: Status) {
+        let pane = Pane::asleep("claude", unseen, pending);
+        assert_eq!(pane.agent(), Some("claude"));
+        assert_eq!(pane.status(), Some(status));
+    }
+
+    #[test]
+    fn a_look_clears_the_done_mark_of_a_sleeping_agent() {
+        let mut pane = Pane::asleep("claude", true, false);
+        let now = Instant::now();
+        assert_eq!(pane.rest(false, now), None);
+        assert_eq!(pane.status(), Some(Status::Done));
+        pane.rest(true, now + Duration::from_secs(1));
+        assert_eq!(pane.status(), Some(Status::Idle));
+    }
+
+    #[test]
+    fn resting_keeps_a_finished_turn_as_it_was() {
+        let mut pane = Pane::default();
+        let now = Instant::now();
+        pane.update(Some(Activity::Done), false, now);
+        for step in 1..4 {
+            pane.rest(false, now + Duration::from_secs(step));
+        }
+        assert_eq!(pane.status(), Some(Status::Done));
+    }
+}

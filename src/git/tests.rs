@@ -459,6 +459,29 @@ mod index_and_objects {
     }
 }
 
+mod shared {
+    use super::*;
+    use crate::test_util::{git, git_repo};
+
+    #[test]
+    fn every_worktree_of_a_repository_shares_its_common_dir_and_has_its_own_top() {
+        let repo = git_repo(&[("src/lib.txt", "")]);
+        let tmp = TempDir::new();
+        let path = tmp.path().join("wt");
+        git(repo.path(), &["worktree", "add", "--quiet", "-b", "wt", &path.display().to_string()]);
+        let main = shared(&repo.path().join("src")).expect("the repository");
+        let linked = shared(&path.join("src")).expect("the worktree");
+        assert_eq!(main, (canonical(repo.path().join(".git")), repo.path().to_path_buf()));
+        assert_eq!(linked, (main.0.clone(), path.clone()));
+    }
+
+    #[test]
+    fn a_folder_outside_any_repository_has_none() {
+        let tmp = TempDir::new();
+        assert_eq!(shared(tmp.path()), None);
+    }
+}
+
 #[cfg(not(unix))]
 mod on_windows {
     use super::*;

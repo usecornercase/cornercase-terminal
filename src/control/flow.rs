@@ -45,6 +45,8 @@ pub(crate) struct FlowRun {
     pub(crate) folded: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) ignore_memory: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) when_free: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -590,6 +592,7 @@ impl FlowRun {
         fields.maybe("machine", self.machine.as_ref()).add("close_when_merged", self.close_when_merged);
         fields.add("free_builds", self.free_builds).maybe("fresh", self.fresh);
         fields.maybe("folded", self.folded.then_some(true)).maybe("ignore_memory", self.ignore_memory.then_some(true));
+        fields.maybe("when_free", self.when_free.then_some(true));
     }
 }
 
@@ -698,10 +701,25 @@ pub(crate) struct RoleState {
     pub(crate) exited: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) awaited: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) turn: Option<RoleTurn>,
     pub(crate) worktree: Option<PathBuf>,
     pub(crate) branch: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) account: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct RoleTurn {
+    pub(crate) turn: u64,
+    pub(crate) state: String,
+}
+
+impl RoleTurn {
+    pub(crate) fn waits(&self) -> bool {
+        self.state == super::heavy::WAITING
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

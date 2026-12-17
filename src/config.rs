@@ -200,6 +200,7 @@ const SOUND_FILE_ON_A_DRIVE: &str = r"use a file on a drive, such as C:\sounds\d
 pub(crate) const DEFAULT_ISSUE_TABS: [&str; 8] =
     ["all", "github", "gitlab", "shortcut", "linear", "jira", "plane", "asana"];
 pub(crate) const DEFAULT_FETCH_MINUTES: u64 = 5;
+const MAX_SLEEP_MINUTES: u64 = 1440;
 pub(crate) const DEFAULT_MEMORY: &str = "4GB";
 pub(crate) const SYSTEM_ACCOUNT: &str = "System";
 
@@ -313,6 +314,9 @@ pub(crate) struct Config {
     pub(crate) worktrees_dir: String,
     pub(crate) fetch_minutes: u64,
     pub(crate) default_memory: String,
+    pub(crate) heavy_memory: String,
+    pub(crate) heavy_low_priority: bool,
+    pub(crate) heavy_flows: bool,
     pub(crate) computer_name: String,
     pub(crate) pull_requests: bool,
     pub(crate) merged_pull_requests: bool,
@@ -338,6 +342,7 @@ pub(crate) struct Config {
     pub(crate) accept_trust_prompts: bool,
     pub(crate) resume_agents: bool,
     pub(crate) keep_awake: bool,
+    pub(crate) sleep_idle_minutes: u64,
     pub(crate) recap_agent: String,
     pub(crate) recap_account: String,
     pub(crate) recap_model: String,
@@ -373,6 +378,7 @@ pub(crate) struct Config {
     pub(crate) sound_waiting: String,
     pub(crate) sound_done: String,
     pub(crate) sound_subagents: bool,
+    pub(crate) pressure_notice: bool,
     pub(crate) check_updates: bool,
     pub(crate) star_prompt: bool,
     pub(crate) tour: bool,
@@ -400,6 +406,9 @@ impl Config {
         worktrees_dir: String::new(),
         fetch_minutes: 0,
         default_memory: String::new(),
+        heavy_memory: String::new(),
+        heavy_low_priority: false,
+        heavy_flows: false,
         computer_name: String::new(),
         pull_requests: false,
         merged_pull_requests: false,
@@ -425,6 +434,7 @@ impl Config {
         accept_trust_prompts: false,
         resume_agents: false,
         keep_awake: false,
+        sleep_idle_minutes: 0,
         recap_agent: String::new(),
         recap_account: String::new(),
         recap_model: String::new(),
@@ -460,6 +470,7 @@ impl Config {
         sound_waiting: String::new(),
         sound_done: String::new(),
         sound_subagents: false,
+        pressure_notice: false,
         check_updates: false,
         star_prompt: false,
         tour: false,
@@ -483,11 +494,8 @@ impl Default for Config {
         Self {
             worktrees_dir: DEFAULT_WORKTREES_DIR.into(),
             fetch_minutes: DEFAULT_FETCH_MINUTES,
-            default_memory: DEFAULT_MEMORY.into(),
             pull_requests: true,
             merged_pull_requests: true,
-            shared_files: false,
-            issue_branch: String::new(),
             issue_tabs: DEFAULT_ISSUE_TABS.map(String::from).to_vec(),
             agent: agents::AUTO.into(),
             prompt: DEFAULT_PROMPT.into(),
@@ -512,13 +520,14 @@ impl Default for Config {
             desktop_notifications: notify::AUTO.into(),
             notify_subagents: true,
             sound: true,
+            pressure_notice: true,
             check_updates: true,
             star_prompt: true,
             tour: true,
             remote_port: DEFAULT_PORT,
             phone_app_port: DEFAULT_APP_PORT,
             discord_forum_close: ForumClose::default().id().into(),
-            ..Self::BLANK
+            ..Self::this_computer()
         }
     }
 }
@@ -617,6 +626,26 @@ impl Config {
         crate::text::parse_size(&self.default_memory)
             .or_else(|| crate::text::parse_size(DEFAULT_MEMORY))
             .unwrap_or(crate::text::GB)
+    }
+
+    fn this_computer() -> Self {
+        Self {
+            default_memory: DEFAULT_MEMORY.into(),
+            heavy_memory: crate::heavy::DEFAULT_MEMORY.into(),
+            heavy_low_priority: true,
+            heavy_flows: true,
+            ..Self::BLANK
+        }
+    }
+
+    pub(crate) fn heavy_memory(&self) -> u64 {
+        crate::text::parse_size(&self.heavy_memory)
+            .or_else(|| crate::text::parse_size(crate::heavy::DEFAULT_MEMORY))
+            .unwrap_or(crate::text::GB)
+    }
+
+    pub(crate) fn sleep_after(&self) -> Option<Duration> {
+        (self.sleep_idle_minutes > 0).then(|| Duration::from_secs(self.sleep_idle_minutes.saturating_mul(60)))
     }
 
     pub(crate) fn fetch_every(&self) -> Option<Duration> {
@@ -759,6 +788,13 @@ pub(crate) fn check_worktrees_dir(input: &str, home: Option<&Path>) -> Result<St
 
 pub(crate) fn check_fetch_minutes(input: &str) -> Result<u64, &'static str> {
     input.trim().parse().map_err(|_| "use a whole number of minutes, 0 turns it off")
+}
+
+pub(crate) fn check_sleep_minutes(input: &str) -> Result<u64, &'static str> {
+    match input.trim().parse() {
+        Ok(minutes) if minutes <= MAX_SLEEP_MINUTES => Ok(minutes),
+        _ => Err("use a whole number of minutes up to 1440, 0 turns it off"),
+    }
 }
 
 pub(crate) fn check_sound_file(input: &str) -> Result<String, &'static str> {

@@ -1,6 +1,8 @@
 use std::io;
 
 pub(crate) use imp::read;
+#[cfg(target_os = "macos")]
+pub(crate) use imp::{host, statistics};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Memory {
@@ -9,7 +11,7 @@ pub(crate) struct Memory {
 }
 
 #[cfg(any(target_os = "linux", test))]
-fn meminfo(text: &str) -> Option<Memory> {
+pub(crate) fn meminfo(text: &str) -> Option<Memory> {
     let field = |name: &str| {
         let line = text.lines().find_map(|line| line.strip_prefix(name)?.strip_prefix(':'))?;
         let mut words = line.split_whitespace();
@@ -55,11 +57,17 @@ mod imp {
     use std::io;
     use std::mem::size_of;
     use std::ptr;
+    use std::sync::OnceLock;
 
     use super::{Memory, from_pages, unread};
 
     unsafe extern "C" {
         fn mach_host_self() -> libc::mach_port_t;
+    }
+
+    pub(crate) fn host() -> libc::mach_port_t {
+        static HOST: OnceLock<libc::mach_port_t> = OnceLock::new();
+        *HOST.get_or_init(|| unsafe { mach_host_self() })
     }
 
     fn total() -> io::Result<u64> {
@@ -75,12 +83,12 @@ mod imp {
         Ok(total)
     }
 
-    fn statistics() -> io::Result<libc::vm_statistics64> {
+    pub(crate) fn statistics() -> io::Result<libc::vm_statistics64> {
         let mut info: libc::vm_statistics64 = unsafe { std::mem::zeroed() };
         let mut count = libc::HOST_VM_INFO64_COUNT;
         let read = unsafe {
             libc::host_statistics64(
-                mach_host_self(),
+                host(),
                 libc::HOST_VM_INFO64,
                 (&raw mut info).cast::<libc::integer_t>(),
                 &raw mut count,

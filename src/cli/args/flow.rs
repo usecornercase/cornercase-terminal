@@ -421,10 +421,15 @@ pub(crate) struct FlowRunArgs {
     pub(crate) folded: bool,
     #[arg(
         long,
-        requires = "machine",
-        help = "With --machine NAME, start the run even when that machine has less free memory than the flow needs"
+        help = "Start the run without checking that this computer, or the machine of --machine NAME, has the free memory the flow needs"
     )]
     pub(crate) ignore_memory: bool,
+    #[arg(
+        long,
+        conflicts_with_all = ["machine", "ignore_memory", "focus", "view", "close_when_merged", "folded"],
+        help = "When this computer has less free memory than the flow needs, or other work already waits for room, queue the run to start here once there is room"
+    )]
+    pub(crate) when_free: bool,
     #[command(flatten)]
     pub(crate) fresh: FreshArg,
     #[command(flatten)]

@@ -84,6 +84,8 @@ pub(super) mod a_bug {
                 closed: None,
                 exited_agent: None,
                 bot: None,
+                asleep: false,
+                conversation_files: Vec::new(),
             }],
             active: 0,
             layout: None,
@@ -973,7 +975,7 @@ mod source_file {
         let tmp = TempDir::new();
         let session = tmp.path().join("cornercase-dev").join("ecddcea2").join("session.json");
 
-        name_the_source(&session, "/home/me/src/cornercase");
+        startup::name_the_source(&session, "/home/me/src/cornercase");
 
         let written = std::fs::read_to_string(session.with_file_name("source")).expect("the source file");
         assert_eq!(written, "/home/me/src/cornercase\n");

@@ -9,6 +9,7 @@ pub(crate) mod context;
 pub(crate) mod create;
 pub(crate) mod files;
 pub(crate) mod flow;
+pub(crate) mod heavy;
 pub(crate) mod held;
 pub(crate) mod issue;
 pub(crate) mod machine;
@@ -51,7 +52,7 @@ use super::help::{
     AGENTS_HELP, CHANGES_HELP, CONTEXT_HELP, FILES_HELP, PASTE_FILE_HELP, PORTS_HELP, PROCESSES_HELP,
     PULL_REQUEST_HELP, RECAP_HELP, REQUESTS_HELP, TUNNEL_HELP, TUNNELS_HELP,
 };
-use super::help::{CLONE_HELP, HELD_HELP, MACHINES_HELP, SETUP_HELP, WORKTREES_HELP};
+use super::help::{CLONE_HELP, HEAVY_HELP, HELD_HELP, MACHINES_HELP, SETUP_HELP, WORKTREES_HELP};
 use crate::control::Until;
 use crate::term::keys;
 
@@ -59,6 +60,7 @@ pub(crate) use accounts::{AccountAction, AccountArgs};
 pub(crate) use close::{CloseArgs, RenameArgs, Renamed, Which};
 pub(crate) use create::{CloneArgs, Create, FreshArg, NewTabArgs, NewWorkspaceArgs, OpenArgs, SplitArgs};
 pub(crate) use flow::*;
+pub(crate) use heavy::{HeavyAction, HeavyArgs};
 pub(crate) use plugin::{PluginAction, PluginArgs};
 pub(crate) use server::{KillServerArgs, LogsArgs, RemoteArgs, RestartArgs, StartServerArgs, UpdateArgs, WhenArgs};
 pub(crate) use start::StartArgs;
@@ -119,6 +121,11 @@ Examples:
     Stats(StatsArgs),
     #[command(about = "Install, add, list, turn on and off the plugins that extend cornercase", after_help = PLUGIN_HELP)]
     Plugin(PluginArgs),
+    #[command(
+        about = "Run a test or a build once this computer has room for it, one start at a time",
+        after_help = HEAVY_HELP
+    )]
+    Heavy(HeavyArgs),
     #[command(hide = true)]
     Server,
     #[command(hide = true)]

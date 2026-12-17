@@ -2,7 +2,7 @@ use crate::agents::Known;
 use crate::app::App;
 use crate::app::bots::Live;
 use crate::app::closed_agents::Kept;
-use crate::machines::memory::is_auto;
+use crate::machines::memory::{is_auto, is_here};
 use crate::project::Hierarchy;
 use crate::queue::State;
 use crate::recap::Choice;
@@ -159,7 +159,7 @@ impl App {
             .entries
             .iter()
             .filter(|entry| matches!(entry.state, State::Pending | State::Starting))
-            .filter(|entry| entry.task.machine.as_deref().is_none_or(is_auto))
+            .filter(|entry| entry.task.machine.as_deref().is_none_or(|machine| is_auto(machine) || is_here(machine)))
             .filter(|entry| entry.task.accounts.get(kind.name()).is_some_and(|used| used == name))
             .map(|entry| (entry.id, entry.task.label.as_str(), entry.state == State::Starting))
             .collect();

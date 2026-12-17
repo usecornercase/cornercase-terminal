@@ -81,15 +81,21 @@ fn from_issue(s: &mut Setup) {
 }
 
 fn click_flow(app: &mut App, name: &str, line: u16) {
+    click_flow_in(app, WIDE, name, line);
+}
+
+fn click_flow_in(app: &mut App, area: Rect, name: &str, line: u16) {
     let i = start(app).flows.iter().position(|saved| saved.flow.name == name).expect("the flow is listed");
-    let list = ui::start_list(WIDE, view(app, WIDE).shape());
+    let list = ui::start_list(area, view(app, area).shape());
     let y = list.y + 1 + u16::try_from(i).expect("few flows") * 2 + line;
-    click_in(app, Position::new(list.x + 4, y), WIDE);
+    click_in(app, Position::new(list.x + 4, y), area);
 }
 
 fn selected(app: &App) -> String {
     start(app).selected().map(|saved| saved.flow.name.clone()).unwrap_or_default()
 }
+
+mod tight;
 
 mod entries {
     use super::*;
@@ -283,7 +289,7 @@ mod preview {
 mod running {
     use super::*;
 
-    fn with_claude(s: &mut Setup) -> [TempDir; 2] {
+    pub(super) fn with_claude(s: &mut Setup) -> [TempDir; 2] {
         let (worktrees, bin) = (TempDir::new(), TempDir::new());
         let fake = bin.path().join("claude");
         crate::test_util::write_executable(&fake, "#!/bin/sh\nexec sleep 60\n");
@@ -430,7 +436,7 @@ mod accounts {
     use super::*;
     use crate::accounts;
 
-    fn with_accounts(s: &mut Setup) {
+    pub(super) fn with_accounts(s: &mut Setup) {
         let dir = s.config.path().join("accounts");
         for name in ["home", "work"] {
             accounts::add(&dir, Known::Claude, name, None).expect("the account");

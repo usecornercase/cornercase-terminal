@@ -228,6 +228,18 @@ mod an_answer {
 
         assert_eq!(heard["prompt"], json!(kept));
     }
+
+    #[rstest]
+    #[case::a_flow_run(Send::FlowRun(FlowRun::default()), None)]
+    #[case::a_start(Send::Start(Start::default()), Some("no room"))]
+    fn drops_only_a_flow_run_s_warning_about_its_own_room(#[case] send: Send, #[case] warning: Option<&str>) {
+        let answer = json!({ "workspace": 3, "warning": "no room" });
+        let text = serde_json::to_string(&Structured::Ok(answer)).expect("json");
+
+        let heard = (send.hearing())(&text).expect("an answer");
+
+        assert_eq!((heard["workspace"].as_u64(), heard["warning"].as_str()), (Some(3), warning));
+    }
 }
 
 mod same_run {

@@ -41,6 +41,9 @@ fn switch(row: &Row) -> Option<&'static str> {
         Row::NotifySubagents => "notify_subagents",
         Row::Sound => "sound",
         Row::SoundSubagents => "sound_subagents",
+        Row::PressureNotice => "pressure_notice",
+        Row::HeavyPriority => "heavy_low_priority",
+        Row::HeavyFlows => "heavy_flows",
         Row::Updates => "check_updates",
         Row::StarPrompt => "star_prompt",
         Row::Tour => "tour",
@@ -56,6 +59,7 @@ fn text(row: &Row) -> Option<&'static str> {
         Row::Folder => "worktrees_dir",
         Row::IssueBranch => "issue_branch",
         Row::DefaultMemory => "default_memory",
+        Row::HeavyMemory => "heavy_memory",
         Row::Here => "computer_name",
         Row::GitlabUrl => "gitlab_url",
         Row::JiraSite => "jira_site",
@@ -164,11 +168,8 @@ impl Settings {
                 items(ForumClose::choices()),
                 ForumClose::from_setting(&config.discord_forum_close).id().into(),
             ),
-            Row::Fetch => {
-                let mut setting = self.base(row, "fetch_minutes", Kind::Number);
-                setting.field = Some(Self::field_label(row));
-                return Some(setting);
-            }
+            Row::Fetch => return Some(self.number(row, "fetch_minutes")),
+            Row::SleepIdle => return Some(self.number(row, "sleep_idle_minutes")),
             Row::Prefix => {
                 let mut setting = self.base(row, "prefix_key", Kind::Key);
                 setting.field = Some("press the key, or write it such as ctrl+] or f12; empty turns it off".into());
@@ -177,6 +178,12 @@ impl Settings {
             _ => return None,
         };
         Some(self.choose_from(row, choice(row).unwrap_or(key), items, value))
+    }
+
+    fn number(&self, row: &Row, key: &str) -> Setting {
+        let mut setting = self.base(row, key, Kind::Number);
+        setting.field = Some(Self::field_label(row));
+        setting
     }
 
     fn kind_settings(&self, kind: &str) -> Vec<(Setting, Target)> {

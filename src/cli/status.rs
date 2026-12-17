@@ -241,6 +241,7 @@ fn pane_notes(pane: &PaneInfo) -> Vec<String> {
         n => Some(format!("{n} messages held")),
     };
     let flags = [
+        (pane.asleep, "asleep"),
         (pane.background_shell, "background shell"),
         (pane.dialog, "dialog open"),
         (pane.survey, "survey open"),

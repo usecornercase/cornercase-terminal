@@ -6,8 +6,10 @@ use crate::app::closed_agents::{Kept, KeptRun};
 use crate::app::event::AppEvent;
 use crate::app::events::Streamed;
 use crate::control::contract::Refusal;
+use crate::control::heavy::{RUNNING, WAITING};
 use crate::control::{
-    self, AccountChange, FlowBacklog, FlowMessage, FlowRuns, Response, RoleState, RunFile, RunFiles, RunState, StepInfo,
+    self, AccountChange, FlowBacklog, FlowMessage, FlowRuns, Response, RoleState, RoleTurn, RunFile, RunFiles,
+    RunState, StepInfo,
 };
 use crate::error::Result;
 use crate::flows::run::Run;
@@ -127,6 +129,10 @@ impl App {
                 state.status = term.agent.status().map(|status| status.name().to_string());
                 state.tab = self.projects.tab_of_pane(pane).map(|at| self.projects.tab(at).id);
                 state.account = Self::role_account(run, role, term);
+                state.turn = self.pane_turn(pane).map(|turn| RoleTurn {
+                    turn: turn.id(),
+                    state: if turn.running() { RUNNING } else { WAITING }.to_string(),
+                });
             }
             None => state.closed = true,
         }

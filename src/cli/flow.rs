@@ -12,7 +12,8 @@ use crate::client::{self, answer, ask, confirm};
 use crate::control::persona::PersonasSent;
 use crate::control::{
     self, CloseWhenMergedSet, Exported, FlowBacklog, FlowDefaultSet, FlowInfo, FlowMessage, FlowOrdered, FlowRemoved,
-    FlowRuns, FlowSaved, FlowSpec, Flows, Imported, RoleInfo, RunEdge, RunFiles, RunInfo, RunState, contract,
+    FlowRuns, FlowSaved, FlowSpec, Flows, Imported, RoleInfo, RoleState, RoleTurn, RunEdge, RunFiles, RunInfo,
+    RunState, contract,
 };
 use crate::error::{Error, Result};
 use crate::flows::progress::stages_in_words;
@@ -77,6 +78,9 @@ fn flow_run_features(run: &args::FlowRunArgs) -> Result<bool> {
     if run.free_builds {
         client::use_flow_free_builds()?;
     }
+    if run.when_free {
+        client::use_flow_when_free()?;
+    }
     machine_room(run)?;
     Ok(run.close_when_merged && client::offers_flow_run_merged())
 }
@@ -117,18 +121,26 @@ fn flow_run(run: args::FlowRunArgs) -> Result<()> {
         fresh: super::fresh(&run.fresh)?,
         folded: super::folded(run.folded)?,
         ignore_memory: run.ignore_memory,
+        when_free: run.when_free,
     };
     let value = ask("flow run", control::Command::FlowRun(request))?;
     if run.create.print.json {
         return print_json(&value);
     }
+    if let Some((id, reason)) = queued(&value) {
+        note(&format!("{reason}\n"));
+        return print_out(&format!("queued {id}\n"));
+    }
     super::warn(&value);
-    let run: RunInfo = answer(value)?;
-    run_notes_of(&run, on_machine, bounded);
-    print_out(&started(&run))
+    print_run(&answer(value)?, on_machine, bounded)
 }
 
-fn run_notes_of(run: &RunInfo, on_machine: bool, bounded: bool) {
+fn queued(value: &serde_json::Value) -> Option<(u64, &str)> {
+    let reason = value.get("reason").and_then(serde_json::Value::as_str).unwrap_or_default();
+    Some((value.get("queued")?.as_u64()?, reason))
+}
+
+fn print_run(run: &RunInfo, on_machine: bool, bounded: bool) -> Result<()> {
     let personas = run.personas.iter().flat_map(PersonasSent::parts);
     for text in run.note.iter().cloned().chain(folder_note(run)).chain(personas) {
         note(&format!("{text}\n"));
@@ -136,6 +148,7 @@ fn run_notes_of(run: &RunInfo, on_machine: bool, bounded: bool) {
     if run.close_when_merged {
         note(&format!("{}\n", closing_note(run, on_machine, bounded)));
     }
+    print_out(&started(run))
 }
 
 fn flow_export(export: args::FlowExportArgs) -> Result<()> {
@@ -643,18 +656,27 @@ fn run_block(run: &RunState, now: SystemTime) -> String {
     let _ = writeln!(out, "  task: {}", share::visible(&crate::text::truncate_right(task, 100)));
     let width = run.roles.iter().map(|role| role.role.chars().count()).max().unwrap_or_default();
     for role in &run.roles {
-        let pane = role.pane.map_or_else(|| "-".to_string(), |pane| format!("pane {pane}"));
-        let status = match (&role.status, role.closed, role.exited) {
-            (_, true, _) => "closed",
-            (_, false, true) => "exited",
-            (Some(status), false, false) => status.as_str(),
-            (None, false, false) => "-",
-        };
-        let on = role.account.as_deref().map(|account| format!(" on {}", share::visible(account))).unwrap_or_default();
-        let _ = writeln!(out, "  {:<width$}  {pane:<9}  {status}{on}", share::visible(&role.role));
+        out.push_str(&role_line(role, width));
     }
     out.push_str(&run_notes(run, now));
     out
+}
+
+fn role_line(role: &RoleState, width: usize) -> String {
+    let pane = role.pane.map_or_else(|| "-".to_string(), |pane| format!("pane {pane}"));
+    let status = match (&role.status, role.closed, role.exited) {
+        (_, true, _) => "closed",
+        (_, false, true) => "exited",
+        (Some(status), false, false) => status.as_str(),
+        (None, false, false) => "-",
+    };
+    let on = role.account.as_deref().map(|account| format!(" on {}", share::visible(account))).unwrap_or_default();
+    let waits = if role.turn.as_ref().is_some_and(RoleTurn::waits) {
+        format!(", {}", crate::heavy::WAITING_FOR_ROOM)
+    } else {
+        String::new()
+    };
+    format!("  {:<width$}  {pane:<9}  {status}{on}{waits}\n", share::visible(&role.role))
 }
 
 fn run_notes(run: &RunState, now: SystemTime) -> String {

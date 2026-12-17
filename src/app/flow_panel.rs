@@ -144,6 +144,9 @@ impl App {
         match self.projects.pane_by(pane) {
             None => flow::State::Closed,
             Some(_) if run.exited.contains(&pane) => flow::State::Exited,
+            Some(term) if self.pane_turn(pane).is_some_and(|turn| !turn.running()) => {
+                flow::State::Waits(term.agent.status())
+            }
             Some(term) => flow::State::Agent(term.agent.status()),
         }
     }

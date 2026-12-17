@@ -42,9 +42,19 @@ mod file {
         }
     }
 
-    fn interface_keys() -> Config {
+    fn machine_keys() -> Config {
         Config {
             computer_name: "mac".into(),
+            default_memory: "6GB".into(),
+            heavy_memory: "2GB".into(),
+            heavy_low_priority: false,
+            heavy_flows: false,
+            ..recap_keys()
+        }
+    }
+
+    fn interface_keys() -> Config {
+        Config {
             icon_bar: true,
             icons: "on".into(),
             agents_section: true,
@@ -65,6 +75,7 @@ mod file {
             sound_waiting: "~/sounds/ping.wav".into(),
             sound_done: "/usr/share/sounds/done.oga".into(),
             sound_subagents: true,
+            pressure_notice: false,
             check_updates: false,
             star_prompt: false,
             tour: false,
@@ -79,7 +90,7 @@ mod file {
             )]
             .into(),
             active_accounts: [("claude".into(), "home".into())].into(),
-            ..recap_keys()
+            ..machine_keys()
         }
     }
 
@@ -88,7 +99,6 @@ mod file {
         let expected = Config {
             worktrees_dir: "worktrees".into(),
             fetch_minutes: 12,
-            default_memory: "6GB".into(),
             pull_requests: false,
             merged_pull_requests: false,
             shared_files: true,
@@ -114,6 +124,7 @@ mod file {
             accept_trust_prompts: true,
             resume_agents: false,
             keep_awake: true,
+            sleep_idle_minutes: 30,
             hidden_flows: vec!["Arena".into()],
             default_flow: "Quick".into(),
             flow_order: vec!["Quick".into(), "Arena".into()],
@@ -255,6 +266,15 @@ mod file {
         std::fs::write(&path, r#"{"sound_subagents": true}"#).expect("write");
 
         assert!(load(&path).notify_subagents);
+    }
+
+    #[test]
+    fn a_config_from_before_the_setting_tells_flows_to_take_turns() {
+        let tmp = TempDir::new();
+        let path = tmp.path().join("config.json");
+        std::fs::write(&path, r#"{"heavy_low_priority": false}"#).expect("write");
+
+        assert!(load(&path).heavy_flows);
     }
 
     #[test]

@@ -76,6 +76,9 @@ impl App {
 
     pub(in crate::app::control) fn types_into(&self, pane: u64) -> Result<(), Refusal> {
         let term = self.projects.pane_by(pane).ok_or_else(|| crate::app::control::none("pane", pane))?;
+        if self.dozing(pane) {
+            return Ok(());
+        }
         if !fronts_agent(&self.config, term) {
             return Err(runs_none(pane));
         }

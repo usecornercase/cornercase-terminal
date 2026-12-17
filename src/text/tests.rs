@@ -116,3 +116,17 @@ mod within_bytes {
         assert_eq!(within_bytes(text, max), expected);
     }
 }
+
+#[rstest]
+#[case::first(1, "1st")]
+#[case::second(2, "2nd")]
+#[case::third(3, "3rd")]
+#[case::fourth(4, "4th")]
+#[case::eleventh(11, "11th")]
+#[case::twelfth(12, "12th")]
+#[case::thirteenth(13, "13th")]
+#[case::twenty_first(21, "21st")]
+#[case::hundred_and_second(102, "102nd")]
+fn ordinal_names_a_place_in_line(#[case] position: usize, #[case] expected: &str) {
+    assert_eq!(ordinal(position), expected);
+}

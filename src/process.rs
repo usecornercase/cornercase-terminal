@@ -27,7 +27,7 @@ pub(crate) mod handles;
 pub(crate) mod owners;
 pub(crate) mod program;
 
-const MAX_DESCENDANTS: usize = 256;
+pub(crate) const MAX_DESCENDANTS: usize = 256;
 
 const POLL: Duration = Duration::from_millis(20);
 

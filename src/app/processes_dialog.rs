@@ -16,9 +16,12 @@ use crate::control::contract::Refusal;
 use crate::control::{Item, ProcessStopped};
 use crate::error::Result;
 use crate::log::{Job, Level};
+use crate::pressure::Resource;
 use crate::process::command_line;
 use crate::process::escalation::Outcome;
-use crate::processes::dialog::{Action, AgentTag, Dialog, Hit, Line as At, PaneRow, ProcRow, Sort, Step, Target};
+use crate::processes::dialog::{
+    Action, AgentTag, Dialog, Hit, Line as At, PaneRow, ProcRow, Sort, Step, Target, TurnRow,
+};
 use crate::processes::stop::{self, Stopped};
 use crate::processes::{self, PaneTree, Proc, Sample, Times, sum_cpu, sum_memory};
 use crate::project::Hierarchy;
@@ -27,7 +30,7 @@ use crate::ui;
 
 const REFRESH_EVERY: Duration = Duration::from_secs(2);
 
-const BASELINE: Duration = Duration::from_millis(500);
+pub(super) const BASELINE: Duration = Duration::from_millis(500);
 
 const COMMAND_WIDTH: usize = 40;
 
@@ -42,7 +45,7 @@ const STOPS: &str = if cfg!(windows) {
 pub(super) struct ProcessesState {
     refresh: Refresh,
     previous: Option<Times>,
-    sort: Sort,
+    pub(super) sort: Sort,
     stopping: usize,
 }
 
@@ -52,6 +55,7 @@ pub(crate) enum ProcessesEvent {
     Sampled { generation: u64, result: Result<Sample> },
     Stopped(Vec<Stopped>),
     StopAnswered { request: u64, result: std::result::Result<ProcessStopped, Refusal> },
+    Heaviest { resource: Resource, episode: u64, result: Result<Sample> },
 }
 
 impl App {
@@ -59,6 +63,7 @@ impl App {
         let generation = self.panels.processes.refresh.open();
         self.panels.processes.previous = None;
         self.overlay = Some(Overlay::Processes(Box::new(Dialog::new(generation, self.panels.processes.sort))));
+        self.heavy_rows_changed();
         self.watch_processes_dialog(Instant::now());
     }
 
@@ -88,6 +93,9 @@ impl App {
             ProcessesEvent::Sampled { generation, result } => self.processes_sampled(generation, result, area),
             ProcessesEvent::Stopped(stopped) => self.processes_stopped(&stopped),
             ProcessesEvent::StopAnswered { request, result } => self.process_stop_answered(request, result),
+            ProcessesEvent::Heaviest { resource, episode, result } => {
+                self.heaviest_answered(resource, episode, result);
+            }
         }
     }
 
@@ -109,6 +117,7 @@ impl App {
         {
             dialog.listed(found, keep_order);
         }
+        self.heavy_rows_changed();
     }
 
     fn pointer_over_processes(&self, area: Rect) -> bool {
@@ -162,6 +171,8 @@ impl App {
             }
             Action::ClosePane(pane) => self.close_from_processes(pane),
             Action::Stop(group) => self.stop_processes(group),
+            Action::StartTurn(turn) => self.start_turn_from_processes(turn),
+            Action::ForgetTurn(turn) => self.forget_turn_from_processes(turn),
         }
     }
 
@@ -184,7 +195,7 @@ impl App {
         );
     }
 
-    fn process_place(&self, pane: u64) -> String {
+    pub(super) fn process_place(&self, pane: u64) -> String {
         let Some(at) = self.projects.tab_of_pane(pane) else { return format!("pane {pane}") };
         let (project, workspace) = (&self.projects[at.project()], self.projects.workspace(at.workspace()));
         let tab = self.projects.tab(at);
@@ -322,8 +333,23 @@ fn empty_text(dialog: &Dialog, nothing: bool) -> Option<&'static str> {
     }
 }
 
+fn turn_line(turn: &TurnRow) -> ui::ProcessLine {
+    ui::ProcessLine {
+        depth: None,
+        open: false,
+        text: turn.text.clone(),
+        program: turn.command.clone(),
+        cpu: 0.0,
+        memory: turn.memory,
+        pane: false,
+        stop: false,
+        turn: Some(ui::TurnMark { waiting: turn.waiting, learned: turn.learned }),
+    }
+}
+
 fn process_line(dialog: &Dialog, line: At) -> Option<ui::ProcessLine> {
     match line {
+        At::Turn(at) => dialog.turns.get(at).map(turn_line),
         At::Pane(at) => {
             let row = dialog.row(at)?;
             Some(ui::ProcessLine {
@@ -335,6 +361,7 @@ fn process_line(dialog: &Dialog, line: At) -> Option<ui::ProcessLine> {
                 memory: row.memory,
                 pane: row.pane.is_some(),
                 stop: false,
+                turn: None,
             })
         }
         At::Proc(at, index) => {
@@ -348,6 +375,7 @@ fn process_line(dialog: &Dialog, line: At) -> Option<ui::ProcessLine> {
                 memory: proc.memory,
                 pane: false,
                 stop: proc.stoppable,
+                turn: None,
             })
         }
     }
@@ -385,6 +413,8 @@ fn hit_of(hit: ui::ProcessesHit) -> Hit {
         ui::ProcessesHit::Go(row) => Hit::Go(row),
         ui::ProcessesHit::Close(row) => Hit::Close(row),
         ui::ProcessesHit::StopRow(row) => Hit::StopRow(row),
+        ui::ProcessesHit::StartNow(row) => Hit::StartNow(row),
+        ui::ProcessesHit::Forget(row) => Hit::Forget(row),
         ui::ProcessesHit::Stop => Hit::Stop,
         ui::ProcessesHit::Done => Hit::Done,
         ui::ProcessesHit::Back => Hit::Back,

@@ -16,7 +16,7 @@ use super::rows::{
 };
 use super::sections::draw_section_title;
 use super::sidebar::NEW_BUTTON;
-use super::theme::{pull_tag, reopen_mark, severity_color, stack_tag, status_icon};
+use super::theme::{agent_icon, pull_tag, reopen_mark, severity_color, stack_tag, status_icon};
 use super::widgets::{button_style, dim, draw_band, draw_button, middle, sidebar_hovered};
 use crate::agents::activity::{self, Status};
 use crate::agents::usage::Severity;
@@ -262,7 +262,7 @@ pub(crate) struct TabEntry {
 impl TabEntry {
     pub(crate) fn icon(&self, muted: Color, frame: Option<u8>) -> Span<'static> {
         match self.status {
-            Some(status) => status_icon(muted, status, frame),
+            Some(status) => agent_icon(muted, status, frame, self.details.asleep),
             None => Span::styled(if self.running { PROGRAM_ICON } else { SHELL_ICON }, dim(muted)),
         }
     }
@@ -282,6 +282,7 @@ pub struct Details {
     pub(crate) memory: Option<u64>,
     pub(crate) compacted: bool,
     pub(crate) by: Option<String>,
+    pub(crate) asleep: bool,
 }
 
 impl Details {

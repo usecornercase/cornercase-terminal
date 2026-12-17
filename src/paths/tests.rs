@@ -40,6 +40,17 @@ fn the_star_state_sits_next_to_the_session() {
     assert_eq!(star(Path::new("/c/session.json")), PathBuf::from("/c/star.json"));
 }
 
+#[test]
+fn what_heavy_commands_used_sits_next_to_the_session() {
+    assert_eq!(heavy(Path::new("/c/session.json")), PathBuf::from("/c/heavy.json"));
+}
+
+#[test]
+fn a_custom_socket_s_session_keeps_its_own_heavy_file() {
+    assert_eq!(heavy(Path::new("/tmp/heavy.json")), PathBuf::from("/tmp/heavy.heavy.json"));
+    assert_eq!(heavy(Path::new("/tmp/mine.json")), PathBuf::from("/tmp/mine.heavy.json"));
+}
+
 type Vars = &'static [(&'static str, &'static str)];
 
 fn vars(vars: Vars) -> impl Fn(&str) -> Option<OsString> {

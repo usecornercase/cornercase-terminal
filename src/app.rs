@@ -97,6 +97,7 @@ mod account_menu;
 mod account_restart;
 mod accounts_page;
 mod actions;
+mod agent_sleep;
 mod agent_watch;
 mod bots;
 mod changes_panel;
@@ -116,6 +117,7 @@ mod flow_runs;
 mod flow_sync;
 mod flows_dialog;
 mod groups;
+mod heavy;
 mod help_menu;
 mod hierarchy;
 mod images;
@@ -150,6 +152,7 @@ mod picker_dialog;
 mod plugin_popup;
 mod plugins;
 mod ports_dialog;
+mod pressure;
 mod processes_dialog;
 mod project_settings_dialog;
 mod pull_requests;
@@ -445,6 +448,7 @@ impl App {
             self.card_wake(now),
             self.typed_wake(now),
             self.bot_reports_wake(now),
+            self.heavy_wake(now),
         ]
         .into_iter()
         .flatten()
@@ -491,6 +495,8 @@ impl App {
         self.drive_restarts(now);
         self.drive_team_accounts(now);
         self.keep_awake(now);
+        self.watch_pressure(now);
+        self.drive_heavy(now);
         self.offer_star(now, clock);
         self.offer_tour(now);
         self.watch_messengers(now);
@@ -675,19 +681,18 @@ impl App {
             AppEvent::Routine(event) => self.routine_event(*event),
             AppEvent::Usage(key, result) => self.usages.state.answered(key, result, Instant::now()),
             AppEvent::Breakdown { pane, pid, result } => self.breakdown_answered(pane, pid, *result),
-            AppEvent::FlowModels(agent, models) => self.flow_models(agent, models),
+            AppEvent::FlowModels(..) | AppEvent::FlowFetched(..) | AppEvent::PersonasFetched(..) => self.flow_event(ev),
+            AppEvent::RunFiles(run, result) => self.run_files_listed(run, result),
+            AppEvent::RunBranch(workspace, branch) => self.run_branch_read(workspace, branch),
+            AppEvent::FlowFiles { request, result } => self.flow_files_listed(request, result),
             AppEvent::AgentModels { request, kind, result } => self.agent_models_read(request, kind, result),
-            AppEvent::FlowFetched(source, result) => self.flow_fetched(&source, result),
-            AppEvent::PersonasFetched(source, result) => self.personas_fetched(&source, result),
             AppEvent::LastMessage { .. } | AppEvent::LastMessageSeen { .. } => self.last_message_read(ev),
             AppEvent::Awaited { request, result } => self.awaited_read(request, result),
             AppEvent::Thread { request, result } => self.thread_read(request, result),
             AppEvent::Ports(event) => self.ports_answered(event),
             AppEvent::Processes(event) => self.processes_answered(event, area),
+            AppEvent::Heavy(event) => self.heavy_answered(event),
             AppEvent::Encoded { key, result } => self.encoded(key, result),
-            AppEvent::RunFiles(run, result) => self.run_files_listed(run, result),
-            AppEvent::RunBranch(workspace, branch) => self.run_branch_read(workspace, branch),
-            AppEvent::FlowFiles { request, result } => self.flow_files_listed(request, result),
             AppEvent::Web(event) => self.web_event(event),
             AppEvent::Tailscale(answer) => self.tailscale_answered(answer),
             AppEvent::Messenger(event) => self.messenger_event(event, area),
@@ -699,8 +704,18 @@ impl App {
             AppEvent::Restarted(_) | AppEvent::TeamRestarted(_) => self.restart_event(ev),
             AppEvent::Machine(event) => self.machine_event(event),
             AppEvent::Cloned { request, result } => self.clone_answered(request, result, area),
+            AppEvent::SleepChecked(checked) => self.sleep_checked(*checked, Instant::now()),
         }
         Ok(())
+    }
+
+    fn flow_event(&mut self, ev: AppEvent) {
+        match ev {
+            AppEvent::FlowModels(agent, models) => self.flow_models(agent, models),
+            AppEvent::FlowFetched(source, result) => self.flow_fetched(&source, result),
+            AppEvent::PersonasFetched(source, result) => self.personas_fetched(&source, result),
+            _ => {}
+        }
     }
 
     fn last_message_read(&mut self, ev: AppEvent) {

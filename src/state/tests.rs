@@ -58,6 +58,8 @@ mod file {
             closed: None,
             exited_agent: None,
             bot: None,
+            asleep: false,
+            conversation_files: Vec::new(),
         }
     }
 
@@ -690,6 +692,8 @@ mod mapping {
             closed: None,
             exited_agent: None,
             bot: None,
+            asleep: false,
+            conversation_files: Vec::new(),
         };
         TabState { name: None, panes: vec![pane; panes], active, layout: None }
     }

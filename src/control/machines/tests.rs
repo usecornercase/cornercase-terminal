@@ -4,11 +4,18 @@ use serde_json::{Value, json};
 use super::*;
 use crate::control::{Report, TunnelInfo, WorkspaceInfo};
 use crate::machines::State;
+use crate::pressure::{Level, PressureInfo};
 use crate::test_util::fixture;
 
 fn answer() -> MachineList {
     MachineList {
-        here: ThisComputer { icon: "▭".into(), name: "mac".into(), version: "0.12.225".into(), memory: None },
+        here: ThisComputer {
+            icon: "▭".into(),
+            name: "mac".into(),
+            version: "0.12.225".into(),
+            memory: None,
+            pressure: PressureInfo { memory: Level::High, cpu: Level::Normal },
+        },
         machines: vec![
             Info {
                 name: "vps".into(),
@@ -26,6 +33,7 @@ fn answer() -> MachineList {
                 updating: false,
                 problem: None,
                 memory: None,
+                pressure: Some(PressureInfo { memory: Level::Normal, cpu: Level::Critical }),
             },
             Info {
                 name: "pi".into(),
@@ -216,6 +224,12 @@ mod the_answer {
     fn its_fixture_reads_back() {
         let read: MachineList = serde_json::from_str(fixture!("control/machines/answer.json")).expect("an answer");
         assert_eq!(read, answer());
+    }
+
+    #[test]
+    fn an_older_server_without_levels_reads_as_unknown() {
+        let read: MachineList = serde_json::from_str(r#"{"here": {"icon": "▭", "version": "0.14.25"}}"#).expect("json");
+        assert_eq!(read.here.pressure, PressureInfo { memory: Level::Unknown, cpu: Level::Unknown });
     }
 
     #[test]

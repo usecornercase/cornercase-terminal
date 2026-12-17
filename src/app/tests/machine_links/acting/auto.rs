@@ -1,7 +1,9 @@
 use super::*;
 use crate::agents::Known;
 use crate::flows::{builtin, store};
+use crate::host::pressure::Readings;
 use crate::os::memory::Memory;
+use crate::pressure::{Level, PressureInfo};
 use crate::text::GB;
 
 const CLIENT: u64 = 7;
@@ -58,6 +60,13 @@ fn cramped(command: &str) -> Value {
     match command {
         "machines" => with_free(GB),
         command => roomy(command),
+    }
+}
+
+fn warning(command: &str) -> Value {
+    match command {
+        "flow-run" => json!({ "workspace": WORKSPACE, "warning": "this computer has 1 GB free" }),
+        command => promised(command),
     }
 }
 
@@ -368,6 +377,16 @@ mod a_named_machine {
     }
 
     #[test]
+    fn forced_never_repeats_the_machine_s_own_warning() {
+        let mut auto = auto(warning, vec![web_shop()]).with_five();
+        let forced = json!({ "name": "Five", "prompt": "x", "project": 1, "machine": "vps", "ignore_memory": true });
+
+        let answer = run(&mut auto, &forced).expect("started anyway");
+
+        assert_eq!((answer.get("warning"), &answer["machine"]), (None, &json!("vps")));
+    }
+
+    #[test]
     fn forced_runs_count_for_the_next_pick() {
         let mut auto = auto(fresh, vec![web_shop()]).with_five();
         let forced = json!({ "name": "Five", "prompt": "x", "project": 1, "machine": "vps", "ignore_memory": true });
@@ -457,14 +476,14 @@ mod the_queue {
     use crate::queue::State;
 
     impl Auto {
-        fn asks(&mut self, command: &str, args: &Value) -> std::result::Result<Value, (String, String)> {
+        pub(super) fn asks(&mut self, command: &str, args: &Value) -> std::result::Result<Value, (String, String)> {
             let text = json!({"contract": 1, "command": command, "args": args}).to_string();
             self.remote.rig.app.request(CLIENT, &text, Some(AREA), Instant::now());
             let answers = self.remote.rig.app.take_answers();
             replied(&answers.last().expect("an answer at once").1)
         }
 
-        fn waits(&mut self, needs: &str) -> u64 {
+        pub(super) fn waits(&mut self, needs: &str) -> u64 {
             self.remote.rig.app.config.default_memory = needs.into();
             self.remote.rig.app.set_queue_area(AREA);
             let project = self.project();
@@ -473,18 +492,18 @@ mod the_queue {
             added["id"].as_u64().expect("an id")
         }
 
-        fn until_started(&mut self, id: u64) {
+        pub(super) fn until_started(&mut self, id: u64) {
             self.remote.rig.until("the entry starts", |app| {
                 app.panels.queued.queue().entry(id).is_some_and(|entry| matches!(entry.state, State::Started { .. }))
             });
         }
 
-        fn drive(&mut self) {
+        pub(super) fn drive(&mut self) {
             self.remote.rig.app.refresh_at(Instant::now(), crate::time::now());
             self.remote.rig.until("the memory is read", |app| !app.memory_asking());
         }
 
-        fn listed(&mut self, id: u64) -> Value {
+        pub(super) fn listed(&mut self, id: u64) -> Value {
             let listed = self.asks("queue", &json!({ "action": "list" })).expect("the list");
             let entries = listed["entries"].as_array().cloned().unwrap_or_default();
             entries.into_iter().find(|entry| entry["id"] == id).expect("the entry")
@@ -592,6 +611,47 @@ mod the_queue {
     }
 
     #[test]
+    fn a_flow_queued_for_this_computer_never_goes_to_a_machine_with_room() {
+        let mut auto = auto(roomy, vec![web_shop()]).with_five();
+        let installed = std::env::current_exe().expect("a program that exists").display().to_string();
+        let app = &mut auto.remote.rig.app;
+        app.config.agent_commands.insert("claude".into(), installed);
+        crate::test_util::git(&app.projects[0].path, &["init", "-q"]);
+        let run = json!({ "name": "Five", "prompt": "x", "project": auto.project(), "when_free": true });
+
+        let queued = auto.asks("flow-run", &run).expect("queued");
+        auto.drive();
+        auto.remote.rig.app.refresh_at(Instant::now(), crate::time::now());
+
+        assert_eq!(queued["reason"], json!("this computer has 1 GB free and the flow needs 5 GB"));
+        let listed = auto.listed(queued["queued"].as_u64().expect("an id"));
+        assert_eq!((&listed["state"], &listed["machine"]), (&json!("pending"), &json!("this computer")));
+        assert_eq!(listed["waiting"]["why"], json!("needs 5 GB · best: this computer 1 GB"));
+        assert_eq!(auto.relayed("flow-run"), [] as [Value; 0]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_entry_for_this_computer_starts_when_its_memory_cannot_be_read() {
+        let mut auto = auto(roomy, vec![web_shop()]);
+        let app = &mut auto.remote.rig.app;
+        app.machines.memory.read = || Err(std::io::Error::other("no reading"));
+        app.config.agent_commands.insert("claude".into(), "/bin/sh".into());
+        app.set_queue_area(AREA);
+        let entry = json!({
+            "when": "free", "machine": "This Computer", "project": auto.project(), "prompt": "x", "agent": "claude"
+        });
+        let added = auto.asks("queue", &json!({ "action": "add", "entry": entry })).expect("added");
+        let id = added["id"].as_u64().expect("an id");
+        assert_eq!(auto.listed(id)["machine"], json!("this computer"));
+
+        auto.drive();
+
+        assert_eq!(auto.listed(id)["state"], json!("starting"));
+        assert_eq!(auto.relayed("start"), [] as [Value; 0]);
+    }
+
+    #[test]
     fn first_puts_an_entry_at_the_head_of_the_line() {
         let mut auto = auto(roomy, vec![web_shop()]);
         let one = auto.waits("16GB");
@@ -659,8 +719,7 @@ mod the_queue {
         assert_eq!(code, "not-found");
     }
 
-    #[test]
-    fn counts_the_entries_waiting_for_room_and_opens_the_queue_on_a_click() {
+    fn two_waiting() -> Auto {
         let mut auto = auto(roomy, vec![web_shop()]);
         auto.remote.rig.app.config.default_memory = "16GB".into();
         auto.remote.rig.app.set_queue_area(AREA);
@@ -671,14 +730,37 @@ mod the_queue {
                 json!({"contract": 1, "command": "queue", "args": {"action": "add", "entry": entry}}).to_string();
             auto.remote.rig.app.request(CLIENT, &text, Some(AREA), Instant::now());
         }
+        auto
+    }
+
+    #[test]
+    fn counts_the_entries_waiting_for_room_and_opens_the_queue_on_a_click() {
+        let mut auto = two_waiting();
         let areas = app_areas(&auto.remote.rig.app);
-        let button = ui::queue_button(areas.more, 2);
+        let button = ui::queue_button(areas.more, 2, None);
 
         let drawn = render(&mut auto.remote.rig.app, AREA).backend().to_string();
         assert!(drawn.contains("queue 2"), "{drawn}");
 
         click(&mut auto.remote.rig.app, button.as_position());
         assert!(matches!(auto.remote.rig.app.overlay, Some(Overlay::QueueList(_))));
+    }
+
+    #[test]
+    fn give_the_footer_to_critical_pressure_and_stay_in_the_more_menu() {
+        let mut auto = two_waiting();
+        let app = &mut auto.remote.rig.app;
+        app.machines.pressure.read =
+            |_, _| Readings::Given(PressureInfo { memory: Level::Critical, cpu: Level::Normal });
+        app.watch_pressure(Instant::now() + Duration::from_secs(60));
+
+        let drawn = render(app, AREA).backend().to_string();
+        assert!(drawn.contains("mem critical") && !drawn.contains("queue 2"), "{drawn}");
+
+        let more = ui::more_button(app_areas(app).more);
+        click(app, more.as_position());
+        let drawn = render(app, AREA).backend().to_string();
+        assert!(drawn.contains("queue · 2 waiting"), "{drawn}");
     }
 }
 
@@ -749,4 +831,36 @@ mod the_start_flow_dialog {
         let picked = ("auto → vps (11 GB free, needs 2 GB)".to_string(), false);
         assert_eq!(row(&auto), (Some("vps".to_string()), Some(picked)));
     }
+
+    fn line(auto: &Auto) -> Option<String> {
+        let Some(Overlay::StartFlow { start, .. }) = &auto.remote.rig.app.overlay else {
+            panic!("Start flow is not open")
+        };
+        start.tight.clone()
+    }
+
+    fn choose(auto: &mut Auto, at: Option<usize>) {
+        let app = &mut auto.remote.rig.app;
+        let Some(Overlay::StartFlow { start, .. }) = &mut app.overlay else { panic!("Start flow is not open") };
+        assert!(start.choose_machine(at), "the choice moved");
+        app.start_flow_run_on_chosen();
+    }
+
+    #[test]
+    fn says_there_is_no_room_here_only_while_this_computer_is_chosen() {
+        let mut auto = auto(roomy, vec![web_shop()]);
+        with_flows(&mut auto);
+        auto.remote.rig.app.config.default_flow = "Big".into();
+        open_on(&mut auto, "Big");
+        let short = Some("needs 12 GB, 6 GB free here".to_string());
+        assert_eq!(line(&auto), short);
+
+        choose(&mut auto, Some(0));
+        assert_eq!(line(&auto), None);
+
+        choose(&mut auto, None);
+        assert_eq!(line(&auto), short);
+    }
 }
+
+mod pressure;

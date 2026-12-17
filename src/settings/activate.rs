@@ -8,7 +8,7 @@ use crate::messenger::Via;
 use super::{Action, EXTRA_ARGS, Edit, NO_PLUGINS, Page, Pick, PickItem, Row, Settings, Status};
 
 impl Settings {
-    fn flip(&mut self, switch: fn(&mut Config) -> &mut bool, [on, off]: [&str; 2]) -> Action {
+    pub(super) fn flip(&mut self, switch: fn(&mut Config) -> &mut bool, [on, off]: [&str; 2]) -> Action {
         let mut config = self.config.clone();
         let value = switch(&mut config);
         *value = !*value;
@@ -78,6 +78,7 @@ impl Settings {
                 |c| &mut c.keep_awake,
                 ["the computer stays awake while an agent works", "the computer sleeps as usual"],
             ),
+            Row::SleepIdle => self.start_edit(row, self.config.sleep_idle_minutes.to_string()),
             Row::Kind(kind) => self.pick_mode(kind),
             Row::Recap(recap) => self.activate_recap(row, recap),
             Row::AddAgent => self.pick_new_agent(row),
@@ -182,6 +183,13 @@ impl Settings {
             Row::SoundSubagents => self.flip(
                 |c| &mut c.sound_subagents,
                 ["agents started by other agents play a sound too", "only agents you started play a sound"],
+            ),
+            Row::PressureNotice => self.flip(
+                |c| &mut c.pressure_notice,
+                [
+                    "memory or CPU pressure that turns critical notifies you",
+                    "critical pressure no longer notifies you; the footer still shows it",
+                ],
             ),
             Row::Updates => self.flip(
                 |c| &mut c.check_updates,

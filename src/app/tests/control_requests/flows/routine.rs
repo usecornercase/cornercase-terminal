@@ -51,6 +51,24 @@ fn a_routine_starts_its_flow_on_a_routine_branch_with_its_prompt_as_the_task() {
     assert!(team.order().iter().any(|line| line.contains(queue::outcome::CLOSING)), "{:#?}", team.order());
 }
 
+#[test]
+fn a_routine_starts_its_flow_without_room_and_says_nothing_of_it() {
+    let mut team = Team::new();
+    team.app.machines.memory.read = || Ok(Memory { total: 16 * GB, available: GB });
+    let id = flow_routine(&mut team, "nightly pair", "Pair");
+
+    team.app.run_queued(id, Instant::now()).expect("start now");
+
+    let Team { app, rx, .. } = &mut team;
+    wait_until_within("the flow's run starts", STARTING, || {
+        drain(app, rx);
+        app.refresh(Instant::now());
+        !app.runs.all().is_empty()
+    });
+    let told = toast(app).unwrap_or_default();
+    assert!(!told.contains("free"), "{told}");
+}
+
 fn duel() -> Flow {
     let apart = |name: &str| Role { worktree: crate::flows::Worktree::Own, ..role(name, None, true, "Compete.") };
     Flow {

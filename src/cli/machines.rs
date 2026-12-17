@@ -77,7 +77,8 @@ pub(crate) fn request(args: &MachinesArgs) -> (Machines, &Print) {
 }
 
 pub(crate) fn list_text(list: &MachineList, now: SystemTime) -> String {
-    let mut text = format!("{} this computer  {}\n", list.here.icon, list.here.version);
+    let pressure = list.here.pressure.note().map(|note| format!(" · {note}")).unwrap_or_default();
+    let mut text = format!("{} this computer  {}{pressure}\n", list.here.icon, list.here.version);
     let width = |cells: fn(&machines::Info) -> &str| {
         list.machines.iter().map(|machine| text::cells(cells(machine))).max().unwrap_or_default()
     };

@@ -295,6 +295,14 @@ fn refuse_one_off(add: &QueueAdd, bot: bool) -> Result<()> {
     }
 }
 
+fn refuse_no_task(add: &QueueAdd, bot: bool) -> Result<()> {
+    match (bot, &add.prompt, &add.issue) {
+        (true, None, _) => Err(Error::WrongUsage("a bot's queue entry needs --prompt".into())),
+        (false, None, None) => Err(Error::WrongUsage("queue add needs --prompt or --issue".into())),
+        _ => Ok(()),
+    }
+}
+
 fn queue_add(add: QueueAdd, new: bool, own: Option<&str>) -> Result<control::QueueAdd> {
     if new && add.at.is_none() && add.every.is_none() && add.when.is_none() {
         return Err(Error::WrongUsage("queue add needs --at, --every or --when free".into()));
@@ -303,14 +311,8 @@ fn queue_add(add: QueueAdd, new: bool, own: Option<&str>) -> Result<control::Que
         Some(bot) => Some(bot),
         None => own_default(&add, new, own)?,
     };
-    if bot.is_some() {
-        if new && add.prompt.is_none() {
-            return Err(Error::WrongUsage("a bot's queue entry needs --prompt".into()));
-        }
-    } else if new && add.prompt.is_none() && add.issue.is_none() {
-        return Err(Error::WrongUsage("queue add needs --prompt or --issue".into()));
-    }
     if new {
+        refuse_no_task(&add, bot.is_some())?;
         refuse_one_off(&add, bot.is_some())?;
     }
     let cleanup = if add.cleanup { Some(true) } else { add.no_cleanup.then_some(false) };
@@ -335,6 +337,7 @@ fn queue_add(add: QueueAdd, new: bool, own: Option<&str>) -> Result<control::Que
         bot,
         when: add.when,
         machine: add.machine,
+        workspace_name: None,
     })
 }
 

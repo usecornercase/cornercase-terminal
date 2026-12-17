@@ -33,7 +33,7 @@ impl Start {
         self.run_on.as_ref()?.machine()
     }
 
-    pub(super) fn elsewhere(&self) -> bool {
+    pub(crate) fn elsewhere(&self) -> bool {
         self.run_on.as_ref().is_some_and(RunOn::elsewhere)
     }
 

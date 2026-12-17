@@ -1,10 +1,11 @@
 use super::*;
+use crate::pressure::{Level, Resource};
 use crate::ui::activity::{Item, Shown, WIDTH, items};
 
 const TALL: Rect = Rect { x: 0, y: 0, width: W, height: 24 };
 
 fn everything() -> Shown {
-    Shown { issues: true, changes: true, files: true, flow: false, plugins: 0, machine: false }
+    Shown { issues: true, changes: true, files: true, flow: false, plugins: 0, machine: false, pressure: false }
 }
 
 fn with_bar(hover: Option<Position>) -> View<'static> {
@@ -154,6 +155,16 @@ mod places {
     }
 
     #[test]
+    fn pressure_sits_above_help_and_the_machine() {
+        let bar = Rect::new(0, 0, WIDTH, 24);
+        let shown = Shown { machine: true, pressure: true, ..everything() };
+        let bottom: Vec<(Item, u16)> = places(bar, shown).into_iter().filter(|(_, y)| *y > 12).collect();
+
+        assert_eq!(bottom, [(Item::More, 22), (Item::Help, 20), (Item::Machine, 18), (Item::Pressure, 16)]);
+        assert_eq!(activity_hit(bar, shown, Position::new(1, 16)), Some(Item::Pressure));
+    }
+
+    #[test]
     fn a_press_on_a_button_names_it() {
         let bar = Rect::new(0, 0, WIDTH, 24);
         let hits: Vec<Option<Item>> = [(1, 3), (2, 22), (3, 22), (1, 4)]
@@ -200,6 +211,17 @@ mod drawing {
     fn hovering_a_button_names_it_beside_the_bar() {
         let t = render_sized(&with_bar(Some(Position::new(1, 22))), W, 24);
         assert!(row_text(&t, Rect::new(WIDTH, 22, 12, 1)).starts_with(" More "));
+    }
+
+    #[rstest]
+    #[case::high(Level::High, Color::Yellow)]
+    #[case::critical(Level::Critical, Color::Red)]
+    fn pressure_is_coloured_and_named_like_its_button(#[case] level: Level, #[case] colour: Color) {
+        let v = View { pressure: Some((Resource::Cpu, level)), ..with_bar(Some(Position::new(1, 18))) };
+        let t = render_sized(&v, W, 24);
+        let buffer = t.backend().buffer();
+        assert_eq!((buffer[(1, 18)].symbol(), buffer[(1, 18)].fg), (icons::PRESSURE, colour));
+        assert!(row_text(&t, Rect::new(WIDTH, 18, 16, 1)).starts_with(&format!(" cpu {} ", level.name())));
     }
 
     #[test]

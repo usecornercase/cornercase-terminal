@@ -86,8 +86,8 @@ pub(crate) struct QueueAdd {
     #[arg(
         long,
         value_name = "NAME",
-        help = "With --when free: auto for this computer or any linked machine with the project, or one machine's \
-                name [default: auto]"
+        help = "With --when free: auto for this computer or any linked machine with the project, 'this computer' \
+                for this one only, or one machine's name [default: auto]"
     )]
     pub(crate) machine: Option<String>,
     #[arg(

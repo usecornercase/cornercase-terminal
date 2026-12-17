@@ -20,8 +20,9 @@ use windows_sys::Win32::System::JobObjects::{
     TerminateJobObject,
 };
 use windows_sys::Win32::System::Threading::{
-    CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, GetExitCodeProcess, OpenProcess,
-    PROCESS_ACCESS_RIGHTS, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, TerminateProcess,
+    BELOW_NORMAL_PRIORITY_CLASS, CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW,
+    GetExitCodeProcess, OpenProcess, PROCESS_ACCESS_RIGHTS, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
+    TerminateProcess,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GW_OWNER, GetWindow, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, WM_CLOSE,
@@ -312,6 +313,19 @@ pub(super) fn not_inherited(handle: HANDLE) -> io::Result<()> {
 
 extern "system" fn leave_to_child(_event: u32) -> BOOL {
     TRUE
+}
+
+pub(crate) fn run_through(command: &mut Command, nice: Option<i32>) -> io::Result<super::Ended> {
+    if nice.is_some() {
+        command.creation_flags(BELOW_NORMAL_PRIORITY_CLASS);
+    }
+    run_in_place(command).map(super::Ended::Code)
+}
+
+pub(crate) fn end_as(ended: super::Ended) -> u8 {
+    match ended {
+        super::Ended::Code(code) | super::Ended::Signal(code) => super::code_byte(code),
+    }
 }
 
 pub(super) fn run_in_place(command: &mut Command) -> io::Result<i32> {

@@ -159,6 +159,8 @@ struct Session {
     #[serde(rename = "sessionId")]
     id: Option<String>,
     cwd: Option<PathBuf>,
+    #[serde(rename = "startedAt")]
+    started_at: Option<u64>,
 }
 
 impl Session {
@@ -170,6 +172,10 @@ impl Session {
     fn parse(text: &str, pid: i32) -> Option<Self> {
         let session: Self = serde_json::from_str(text).ok()?;
         session.pid.is_none_or(|p| p == i64::from(pid)).then_some(session)
+    }
+
+    fn started(&self) -> Option<SystemTime> {
+        SystemTime::UNIX_EPOCH.checked_add(std::time::Duration::from_millis(self.started_at?))
     }
 
     fn activity(&self) -> Option<Activity> {
@@ -218,7 +224,9 @@ impl Reader {
             *shown = None;
             self.probe_model = None;
         }
+        let started = self.session.as_ref().and_then(Session::started);
         let transcript = self.transcript.get_or_insert_with(|| Transcript::new(path));
+        transcript.started = started;
         let before = transcript.shown_key();
         transcript.update();
         let prompted = transcript.prompted;
@@ -281,6 +289,10 @@ impl Reader {
 
     pub(in crate::agents) fn subagents(&self) -> usize {
         self.live
+    }
+
+    pub(in crate::agents) fn scheduled(&self, now: SystemTime) -> bool {
+        self.transcript.as_ref().is_some_and(|transcript| transcript.scheduled.holds(now))
     }
 
     pub(in crate::agents) fn activity(&self, title: &str) -> Activity {

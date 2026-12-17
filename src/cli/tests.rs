@@ -118,9 +118,8 @@ mod parsing {
     }
 
     #[test]
-    fn ignoring_memory_needs_a_machine_and_never_comes_with_auto() {
-        let alone = parse(&["flow", "run", "Quick", "--prompt", "p", "--ignore-memory"]).expect_err("needs a machine");
-        assert_eq!(alone.kind(), clap::error::ErrorKind::MissingRequiredArgument);
+    fn ignoring_memory_goes_alone_or_with_a_machine_and_never_with_auto() {
+        assert!(parse(&["flow", "run", "Quick", "--prompt", "p", "--ignore-memory"]).is_ok());
         let named = parse(&["flow", "run", "Quick", "--prompt", "p", "--machine", "vps", "--ignore-memory"]);
         let Some(Command::Control(Control::Flow(flow))) = named.expect("parse").command else { panic!("not flow") };
         let args::FlowAction::Run(run) = flow.action else { panic!("not run") };
@@ -130,6 +129,23 @@ mod parsing {
         let args::FlowAction::Run(run) = flow.action else { panic!("not run") };
         let refused = flow::machine_room(&run).expect_err("wrong usage");
         assert!(matches!(refused, Error::WrongUsage(why) if why.contains("goes with a machine's name")));
+    }
+
+    #[test]
+    fn a_flow_waits_for_room_here_only_with_what_the_queue_keeps() {
+        let run = ["flow", "run", "Quick", "--prompt", "p", "--when-free"];
+        assert!(parse(&[&run[..], &["--worktree", "b", "--json", "--fresh"]].concat()).is_ok());
+        for other in [
+            &["--machine", "vps"][..],
+            &["--ignore-memory"],
+            &["--focus"],
+            &["--view", "1"],
+            &["--close-when-merged"],
+            &["--folded"],
+        ] {
+            let refused = parse(&[&run[..], other].concat()).expect_err("a conflict");
+            assert_eq!(refused.kind(), clap::error::ErrorKind::ArgumentConflict, "{other:?}");
+        }
     }
 
     #[test]

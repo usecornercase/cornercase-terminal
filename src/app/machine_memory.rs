@@ -3,12 +3,15 @@ use std::time::{Duration, Instant, SystemTime};
 use super::App;
 use super::control::auto::AutoWait;
 use super::machine_links::Held;
+use crate::flows::Flow;
 use crate::host::memory::{self as host_memory, Reader};
 use crate::machines::State;
-use crate::machines::memory::{self, Candidate, Left, MemoryInfo, Picked, Reading, Reservations, Taken};
+use crate::machines::memory::{self, Candidate, Left, MemoryInfo, Picked, Reading, Reservations, Short, Taken};
+use crate::pressure::PressureInfo;
 use crate::time::Stamp;
 
 pub(super) const REFRESH: Duration = Duration::from_secs(30);
+pub(super) const PRESSURE_FOR: Duration = Duration::from_secs(120);
 
 pub(super) struct MemoryState {
     pub(super) read: Reader,
@@ -35,17 +38,38 @@ impl App {
     }
 
     fn own_taken(&self, now: Instant) -> Taken {
-        let needs = |flow: &crate::flows::Flow| flow.memory_needed().unwrap_or_else(|| self.config.default_memory());
+        self.own_runs().0.plus(self.machines.memory.reservations.on(None, now, None))
+    }
+
+    pub(super) fn own_runs(&self) -> (Taken, usize) {
         let running = self.runs.all().iter().filter(|run| run.ended.is_none());
-        let running = running.map(|run| (needs(&run.flow), Some(run.since.elapsed())));
-        let starting = self.clients.requests.starting_flows().map(|flow| (needs(flow), None));
-        let taken = memory::taken_by(running.chain(starting));
-        taken.plus(self.machines.memory.reservations.on(None, now, None))
+        let running = running.map(|run| (self.memory_of(&run.flow), Some(run.since.elapsed())));
+        let starting = self.clients.requests.starting_flows().map(|flow| (self.memory_of(flow), None));
+        let runs: Vec<(u64, Option<Duration>)> = running.chain(starting).collect();
+        let count = runs.len();
+        (memory::taken_by(runs), count)
+    }
+
+    pub(super) fn memory_of(&self, flow: &Flow) -> u64 {
+        flow.memory_needed().unwrap_or_else(|| self.config.default_memory())
+    }
+
+    pub(super) fn here_candidate(&self, now: Instant) -> Candidate {
+        Candidate::here((self.machines.memory.read)().ok(), self.own_taken(now)).under(self.here_pressure())
+    }
+
+    pub(super) fn short_here(&self, flow: &Flow, now: Instant) -> Option<Short> {
+        self.here_candidate(now).short(self.memory_of(flow))
     }
 
     pub(super) fn held_memory(held: &Held) -> Option<MemoryInfo> {
         let (info, at) = held.cache.memory.read.as_ref().filter(|_| held.another_computer())?;
         Some(MemoryInfo { read_at: Some(Stamp(*at).to_string()), ..info.clone() })
+    }
+
+    pub(super) fn held_pressure(held: &Held) -> Option<PressureInfo> {
+        let (info, at) = held.cache.memory.read.as_ref().filter(|_| held.another_computer())?;
+        info.pressure.filter(|_| age(*at) < PRESSURE_FOR)
     }
 
     pub(super) fn memory_answered(&mut self, link: u64, result: Result<MemoryInfo, String>) {
@@ -126,6 +150,7 @@ impl App {
             age: read.map(|(_, at)| age(*at)),
             left,
             taken,
+            pressure: read.and_then(|(info, _)| info.pressure).unwrap_or_default(),
         }
     }
 
@@ -138,8 +163,7 @@ impl App {
     }
 
     pub(super) fn memory_candidates(&self, project: u64, now: Instant) -> Vec<Candidate> {
-        let here = (self.machines.memory.read)().ok();
-        let mut candidates = vec![Candidate::here(here, self.own_taken(now))];
+        let mut candidates = vec![self.here_candidate(now)];
         candidates.extend(self.machines_in_order().map(|held| self.candidate(held, project, now)));
         candidates
     }

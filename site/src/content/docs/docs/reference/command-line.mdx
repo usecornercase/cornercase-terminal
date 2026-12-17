@@ -210,13 +210,19 @@ cornercase flow run Quick --prompt 'Fix the login form' --project 2 --machine vp
 cornercase start claude --issue '#482' --project 2 --machine auto
 ```
 
-`start` and `flow run` also take `--machine auto`: your server picks this computer or the linked machine that has the project and the most free memory, counting what the start needs (a flow's [`memory`](../../guides/flows/#the-memory-a-run-needs), else [`default_memory`](../configuration/#default_memory)), and says which on standard error, `auto → torre (11.3 GB free)`. Its ids are this computer's. When no machine has room it starts nothing and exits with status 8 (`error: no machine has 6 GB free (best: mac, 4.1 GB)`). See [Start work on a machine](../../guides/machines/#from-a-terminal).
+`start` and `flow run` also take `--machine auto`: your server picks this computer or a linked machine that has the project and the free memory, counting what the start needs (a flow's [`memory`](../../guides/flows/#the-memory-a-run-needs), else [`default_memory`](../configuration/#default_memory)), the calmest first and never one whose memory or CPU is critical, and says which on standard error, `auto → torre (11.3 GB free, cpu normal)`. Its ids are this computer's. When no machine has room it starts nothing and exits with status 8 (`error: no machine has 6 GB free (best: mac, 4.1 GB) · vps cpu critical`). See [Start work on a machine](../../guides/machines/#from-a-terminal).
 
-`flow run --machine NAME` also checks that the machine has room for the flow (its `memory`, else `default_memory`, with what its unfinished runs reserved taken off): when it doesn't, nothing starts and the command exits with status 8. `--ignore-memory` starts it anyway; it needs `--machine NAME` and is refused with `auto`. A machine that doesn't report its memory isn't checked, and a warning says so.
+`flow run --machine NAME` also checks that the machine has room for the flow (its `memory`, else `default_memory`, with what its unfinished runs reserved taken off): when it doesn't, nothing starts and the command exits with status 8. `--ignore-memory` starts it anyway; it is refused with `auto`. A machine that doesn't report its memory isn't checked, and a warning says so, as does one whose memory or CPU is critical: the run starts there all the same.
+
+Without `--machine`, `flow run` checks this computer the same way, but a run without room still starts: the exit status is 0 and a warning on standard error says what it needs and what is free. A later release may refuse it instead, with status 8, so a script that must start it passes `--ignore-memory`, which skips the check and the warning. `--when-free` queues the run instead when there is no room, or when other work already [waits for room](../../guides/queue/#wait-for-room): it prints `queued ID` on standard output and the reason on standard error, and the run starts on this computer in its turn, once its memory and CPU aren't critical. It doesn't go with `--machine`, `--ignore-memory`, `--focus`, `--view`, `--close-when-merged` or `--folded`. Memory that can't be read is never checked: the run starts at once, with `--when-free` too.
 
 ### `cornercase tour`
 
 Shows the [guided tour](../../first-steps/#the-guided-tour-and-help) in the window, where it stopped. `tour start TOUR` starts another one (`--step` at a step), `next`, `back`, `skip` and `end` move it, `complete TOUR STEP` marks a step done, and `reset [TOUR]` forgets the progress. `tour list` prints every tour and its steps with your progress; with `--json` the steps come as data (ids, texts, what each points at and what completes it), so another UI can draw the same tour, and `start --no-card` keeps the window's card hidden for it.
+
+### `cornercase heavy`
+
+`cornercase heavy -- COMMAND` runs a test, a build or anything heavy once this computer has room for it, one start at a time, so several agents running theirs do not overload it. The command keeps its own output, input, signals and exit status; with no server it runs at once. `cornercase heavy` alone lists what runs and waits, with where each need comes from (`measured`, `similar command`, `default` or `given`) and about how long it takes, `heavy start TURN` starts a waiting one now, and `heavy forget [-- COMMAND]` forgets what was measured for that command run from this folder of its project, or for every command, and prints `forgot what was measured for 3 commands` or `nothing was measured`. See [Heavy commands take turns](../../guides/heavy/) and [the command for scripts](../../guides/scripts-and-agents/#heavy-commands).
 
 ### `cornercase contract`
 
@@ -291,10 +297,12 @@ CORNERCASE_SOCKET=/tmp/cc-demo/server.sock cornercase kill-server
 | ``could not reach cornercase on `<host>`: …`` | `cornercase remote` or `--remote` couldn't connect; the end of the line is what `ssh` said. |
 | ``cornercase was not found on `<host>` …`` | The other machine has no `cornercase` where it looks; install it there, or give its path with `--command` (`--remote-command` for `--remote`). |
 | ``no cornercase server is running on `<host>` `` | A `--remote` command reached the machine, but no server runs there. |
+| ``` `heavy` takes no --remote ``` | A heavy command runs on this computer and takes its turn here (status 2). Run `cornercase heavy` on the machine itself. |
 | ``` `plugin windows` runs on the machine that shows the window, so it takes no --remote … ``` | Window processes belong to the machine that shows the window (status 2). Run it there, without `--remote` or `CORNERCASE_REMOTE`. |
 | ``` `<host>` runs cornercase <version> and this computer <version>. Update it from here with … ``` | A `--remote` command found an older cornercase there; run the command the message gives to update it (status 5). |
 | ``the cornercase on `<host>` is too old to attach to from another machine …`` | The other machine's cornercase predates `cornercase remote`. Update it there (status 5). |
 | ``` `<host>` runs cornercase <version> and this computer <version> … ``` | The two machines run different versions; the message says which one to update (status 5 when the other machine is the older one). |
+| `cornercase: no cornercase server is running; running it without a turn` | `cornercase heavy` found no server (or an older one, or the server stopped while it waited): the command runs at once, without waiting for room. |
 | `error: unrecognized subcommand '…'` | There is no such command; `cornercase --help` lists them. |
 | `error: unexpected argument '…' found` | The command has no such option; `cornercase COMMAND --help` lists its options. |
 

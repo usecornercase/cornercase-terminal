@@ -269,39 +269,6 @@ fn log_started(path: &Path, session: &Path, level: Level) {
     );
 }
 
-fn prepare_app(app: &mut App, path: &Path, session: &Path) -> Saver<todo::Saved> {
-    if let Some(tree) = paths::dev_source() {
-        name_the_source(session, tree);
-        app.set_pane_socket(path);
-    }
-    app.set_issue_cache(paths::issue_cache(session));
-    app.set_bots_dir(&paths::bots(session));
-    app.set_bots_bin(&paths::bin(session));
-    app.set_recap_places(&paths::journal(session), &paths::recap(session));
-    app.set_plugin_places(crate::plugins::Places::new(&paths::config(), session));
-    let todos = todo::load(&paths::todos(session));
-    let todo_saver = Saver::new(paths::todos(session), Some(todos.saved()));
-    app.set_todos(todos);
-    app.set_queue(queue::load(&paths::queue(session), crate::time::now()));
-    app.set_queue_path(paths::queue(session));
-    app.set_setup_dir(path.parent().unwrap_or(Path::new(".")));
-    app.set_runs_dir(&paths::runs(session));
-    app.set_pasted_dir(&paths::pasted(session));
-    app.set_accounts_dir(&paths::accounts_of(session));
-    let first_run = crate::tour::first_run(session, &paths::stats(session), &crate::star::load(&paths::star(session)));
-    let stats = crate::agents::stats::load(&paths::stats(session), SystemTime::now());
-    log::info!(
-        "stats",
-        "loaded",
-        since = stats.view(SystemTime::now()).since,
-        hours = stats.saved(SystemTime::now()).hours.len()
-    );
-    app.set_stats(stats);
-    app.set_star(paths::star(session));
-    app.set_tour(paths::tour(session), first_run);
-    todo_saver
-}
-
 pub(crate) fn run() -> Result<()> {
     panics::log_to_stderr();
     let _ = setsid();
@@ -326,7 +293,7 @@ pub(crate) fn run() -> Result<()> {
     let mut app = App::new(shell::default(), HostTheme::default(), &startup::config_file(), app_tx);
     let session = paths::session();
     log_started(&path, &session, level);
-    let todo_saver = prepare_app(&mut app, &path, &session);
+    let todo_saver = startup::prepare_app(&mut app, &path, &session);
     let mut server = Server::new(app, session, todo_saver, tx);
     server.serve(&rx);
     let _ = std::fs::remove_file(&path);
@@ -352,15 +319,6 @@ fn lock(path: &Path) -> Result<File> {
     protocol::try_lock(path)
         .map_err(|cause| Error::Listen { path: path.to_path_buf(), cause, custom: Folder::current() == Folder::Given })?
         .ok_or_else(|| Error::ServerRunning(path.to_path_buf()))
-}
-
-fn name_the_source(session: &Path, tree: &str) {
-    let path = paths::source(session);
-    let written =
-        path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&path, format!("{tree}\n")));
-    if let Err(error) = written {
-        log::warning!("server", "cannot name the source tree", path = path.display(), error = error);
-    }
 }
 
 fn spawn_acceptor(listener: UnixListener, tx: Sender<ServerEvent>) {
@@ -928,6 +886,7 @@ impl Server {
         {
             log::error!("server", "failed to save the queue", error = e);
         }
+        self.app.flush_heavy_learned();
         self.app.stop_background();
         self.answer();
         for client in self.clients.drain(..) {

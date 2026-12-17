@@ -124,6 +124,8 @@ pub(super) struct Machines {
     pub(super) ports: ports::RemotePorts,
     pub(super) tunnels: tunnels::ThereTunnels,
     pub(super) memory: super::machine_memory::MemoryState,
+    pub(super) pressure: super::pressure::PressureState,
+    pub(super) heavy: super::heavy::HeavyState,
     pub(super) host_name: fn() -> Option<String>,
 }
 
@@ -153,6 +155,8 @@ impl Machines {
             ports: ports::RemotePorts::default(),
             tunnels: tunnels::ThereTunnels::default(),
             memory: super::machine_memory::MemoryState::default(),
+            pressure: super::pressure::PressureState::default(),
+            heavy: super::heavy::HeavyState::default(),
             host_name: crate::host::name::known,
         }
     }
@@ -263,6 +267,7 @@ impl App {
             self.clients.events.snapshots.mark_changed();
         }
         self.refresh_machines_page();
+        self.follow_start_tight();
         self.follow_stream();
         self.drop_late_typed(now);
         self.drop_late_awaited(now);
@@ -477,7 +482,8 @@ impl App {
             let error = held.and_then(|held| self.machines.reason(held));
             let retry_at = held.and_then(Held::retry_at);
             let memory = held.and_then(Self::held_memory);
-            Info { retry_at, memory, ..Info::of(machine, held.map(|held| &held.status), problem, error) }
+            let pressure = held.and_then(Self::held_pressure);
+            Info { retry_at, memory, pressure, ..Info::of(machine, held.map(|held| &held.status), problem, error) }
         })
         .collect()
     }
@@ -489,10 +495,12 @@ impl App {
         self.refresh_memory(super::machine_memory::REFRESH);
         let infos = self.machine_infos();
         let (on, here, host_name) = (self.window_on(), self.here_memory(), (self.machines.host_name)());
+        let pressure = self.here_pressure();
         if let Some(Overlay::Settings(s)) = &mut self.overlay {
             s.take_machines(infos);
             s.on = on;
             s.here_memory = here;
+            s.here_pressure = pressure;
             s.host_name = host_name;
             s.now = SystemTime::now();
         }

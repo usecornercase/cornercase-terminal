@@ -4,7 +4,10 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::Span;
 use ratatui::widgets::{Clear, Paragraph};
 
-use super::chrome::{HELP_LABEL, ISSUES_LABEL, RECAP_LABEL, TODO_LABEL, WORKTREES_LABEL, draw_column_border};
+use super::chrome::{
+    HELP_LABEL, ISSUES_LABEL, RECAP_LABEL, TODO_LABEL, WORKTREES_LABEL, draw_column_border, pressure_colour,
+    pressure_label,
+};
 use super::widgets::{put, sidebar_hovered};
 use super::{Overlay, View, files, flow, icons};
 
@@ -30,6 +33,7 @@ pub(crate) enum Item {
     More,
     Machine,
     Queue,
+    Pressure,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -41,6 +45,7 @@ pub(crate) struct Shown {
     pub(crate) flow: bool,
     pub(crate) plugins: u16,
     pub(crate) machine: bool,
+    pub(crate) pressure: bool,
 }
 
 impl Shown {
@@ -52,6 +57,7 @@ impl Shown {
             flow: view.flow_run,
             plugins: u16::try_from(view.plugin_buttons.len()).unwrap_or(u16::MAX),
             machine: view.machine.is_some(),
+            pressure: view.pressure.is_some(),
         }
     }
 }
@@ -70,6 +76,7 @@ impl Item {
             Self::Help => icons::HELP,
             Self::More | Self::Queue => icons::MORE,
             Self::Machine => icons::MACHINE,
+            Self::Pressure => icons::PRESSURE,
         }
     }
 
@@ -89,6 +96,9 @@ impl Item {
             Self::More => MORE.into(),
             Self::Machine => view.machine.clone().unwrap_or_default(),
             Self::Queue => super::chrome::queue_label(view.queue_waiting),
+            Self::Pressure => {
+                view.pressure.map(|(resource, level)| pressure_label(resource, level)).unwrap_or_default()
+            }
         }
     }
 
@@ -115,6 +125,7 @@ impl Item {
                 )
             ),
             Self::Queue => matches!(view.overlay, Some(Overlay::QueueList(_))),
+            Self::Pressure => matches!(view.overlay, Some(Overlay::Processes(_))),
             Self::Plugin(_) | Self::Machine => false,
         }
     }
@@ -147,7 +158,8 @@ pub(crate) fn items(bar: Rect, shown: Shown) -> Vec<(Item, Rect)> {
     let mut placed = Vec::new();
     let mut floor = bar.bottom();
     let machine = shown.machine.then_some(Item::Machine);
-    for item in [Item::More, Item::Help].into_iter().chain(machine) {
+    let pressure = shown.pressure.then_some(Item::Pressure);
+    for item in [Item::More, Item::Help].into_iter().chain(machine).chain(pressure) {
         let Some(y) = floor.checked_sub(PITCH).filter(|&y| y > bar.y) else { break };
         floor = y;
         placed.push((item, slot(y)));
@@ -189,8 +201,9 @@ pub(super) fn draw(f: &mut Frame, view: &View, bar: Rect) {
         if open {
             put(buf, (r.x, r.y), "▌", bg.fg(Color::Cyan), r.right());
         }
-        let fg = match item {
-            Item::More if view.update.is_some() => Color::Cyan,
+        let fg = match (item, view.pressure) {
+            (Item::Pressure, Some((_, level))) => pressure_colour(level),
+            (Item::More, _) if view.update.is_some() => Color::Cyan,
             _ if open => Color::Cyan,
             _ if lit => Color::Reset,
             _ => view.soft,

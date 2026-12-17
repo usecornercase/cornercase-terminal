@@ -15,6 +15,7 @@ mod contract;
 mod create;
 mod files;
 mod flow;
+mod heavy;
 mod held;
 mod idle_restart;
 mod issues;
@@ -32,6 +33,7 @@ mod relay;
 mod route;
 mod search;
 mod setup;
+mod sleep;
 mod stats;
 mod status;
 mod talk;
@@ -106,7 +108,7 @@ pub(super) struct Clients {
     pub(super) pairings: pair::Pairings,
     pub(super) bots: boundary::BotClients,
     confirm_within: Duration,
-    typing_holds: Duration,
+    pub(super) typing_holds: Duration,
 }
 
 impl Default for Clients {
@@ -152,6 +154,7 @@ pub(super) struct Requests {
     queued: HashMap<u64, u64>,
     restarting: HashMap<u64, account_restart::Batch>,
     pub(in crate::app) picked: HashMap<u64, String>,
+    warned: HashMap<u64, String>,
     next: u64,
 }
 
@@ -368,6 +371,16 @@ fn picked(picked: Option<String>, reply: Result<Value, Refusal>) -> Result<Value
     }
 }
 
+fn warned(warning: Option<String>, reply: Result<Value, Refusal>) -> Result<Value, Refusal> {
+    match (warning, reply) {
+        (Some(warning), Ok(Value::Object(mut answer))) => {
+            answer.entry(WARNING).or_insert(Value::String(warning));
+            Ok(Value::Object(answer))
+        }
+        (_, reply) => reply,
+    }
+}
+
 fn duration(seconds: f64, what: &str) -> Result<Duration, String> {
     Duration::try_from_secs_f64(seconds)
         .ok()
@@ -482,6 +495,7 @@ impl App {
         self.clients.requests.open.retain(|open| *open != client);
         self.clients.requests.structured.remove(&client);
         self.clients.requests.callers.remove(&client);
+        self.clients.requests.warned.remove(&client);
         self.orphan_todo_send(client);
         if let Some((at, command)) = self.clients.requests.asked.remove(&client) {
             log::info!(
@@ -498,6 +512,7 @@ impl App {
         self.forget_surfaces(client);
         self.forget_views(client);
         self.forget_tunnels(client);
+        self.forget_heavy(client);
         self.forget_pairing(client);
         self.messages.notices.forget(client);
         self.forget_flow_reads(Some(client));
@@ -545,10 +560,7 @@ impl App {
     pub(super) fn warn(&mut self, client: u64, handled: Handled, warning: Option<String>) -> Handled {
         let Some(warning) = warning else { return handled };
         match handled {
-            Ok(Some(Value::Object(mut answer))) => {
-                answer.entry(WARNING).or_insert(Value::String(warning));
-                Ok(Some(Value::Object(answer)))
-            }
+            Ok(Some(answer)) => warned(Some(warning), Ok(answer)).map(Some),
             Ok(None) => {
                 self.clients.requests.warn_pending(client, warning);
                 Ok(None)
@@ -569,6 +581,7 @@ impl App {
             (_, reply) => reply,
         };
         let reply = picked(self.clients.requests.picked.remove(&client), reply);
+        let reply = warned(self.clients.requests.warned.remove(&client), reply);
         let (code, reply) = match reply {
             Ok(value) => (Code::Failed, Ok(value)),
             Err(refusal) => (refusal.code, Err(refusal.message)),
@@ -634,11 +647,13 @@ impl App {
     }
 
     fn runs_agent(&self, term: &Term) -> bool {
-        term.agent.status().is_some() || agents::detect(&self.config, &term.foreground_args()).is_some()
+        term.agent.status().is_some()
+            || self.dozing(term.id)
+            || agents::detect(&self.config, &term.foreground_args()).is_some()
     }
 
     fn watched_agent(&self, term: &Term) -> Result<(), Option<String>> {
-        if term.agent.status().is_some() {
+        if term.agent.status().is_some() || self.dozing(term.id) {
             return Ok(());
         }
         match agents::detect(&self.config, &term.foreground_args()) {

@@ -270,6 +270,9 @@ mod opting_in {
     #[case::not_ignoring_memory(
         r#"{"contract":1,"command":"flow-run","args":{"name":"Quick","prompt":"x","project":999,"ignore_memory":false}}"#
     )]
+    #[case::not_waiting_for_room(
+        r#"{"contract":1,"command":"flow-run","args":{"name":"Quick","prompt":"x","project":999,"when_free":false}}"#
+    )]
     #[case::a_null_bot_in_the_envelope(
         r#"{"contract":1,"bot":null,"bot_run":null,"command":"notify","args":{"text":"hi"}}"#
     )]

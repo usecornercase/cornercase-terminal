@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use super::{Fields, Item, ProjectInfo, TunnelInfo};
 use crate::machines::memory::MemoryInfo;
 use crate::machines::{Info, State};
+use crate::pressure::PressureInfo;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action", content = "entry", rename_all = "kebab-case")]
@@ -80,6 +81,7 @@ pub(crate) struct ThisComputer {
     pub(crate) version: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) memory: Option<MemoryInfo>,
+    pub(crate) pressure: PressureInfo,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

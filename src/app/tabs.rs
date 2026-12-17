@@ -207,8 +207,8 @@ impl App {
         let Some(old) = self.projects.pane_by(pane) else { return Ok(false) };
         let (generation, size, parent, fold) =
             (old.generation().wrapping_add(1), old.size(), old.parent.clone(), old.fold.clone());
-        let bot = old.bot.clone();
-        let mut term = self.spawn_pane(&NewPane { id: pane, size, cwd, run: None }, generation, accounts)?;
+        let (bot, run) = (old.bot.clone(), self.runs.seat(pane).and_then(|(run, _)| run.dir.clone()));
+        let mut term = self.spawn_pane(&NewPane { id: pane, size, cwd, run }, generation, accounts)?;
         term.parent = parent;
         term.fold = fold;
         term.bot = bot;

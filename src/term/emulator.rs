@@ -182,6 +182,10 @@ impl Emulator {
         })
     }
 
+    pub(crate) fn hush(&mut self) {
+        *self.reply.borrow_mut() = Box::new(|_| {});
+    }
+
     pub(crate) fn set_theme(&mut self, theme: &HostTheme) -> Result<()> {
         self.vt.set_default_fg_color(None)?;
         self.vt.set_default_bg_color(None)?;

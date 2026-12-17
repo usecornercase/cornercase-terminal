@@ -28,6 +28,7 @@ pub(crate) use watch::{input_ended, reader_gone_within, watched};
 
 const STALE_BOOT: &str = "stale-boot";
 const NO_ROOM: &str = "no-room";
+const TOLD_WITHIN: Duration = Duration::from_secs(3);
 
 static VIEW: OnceLock<u64> = OnceLock::new();
 static STRUCTURED: OnceLock<u32> = OnceLock::new();
@@ -243,6 +244,54 @@ pub(crate) fn use_flow_free_builds() -> Result<()> {
     require("flow-free-builds", "cannot free a flow's builds once its pull request merges")
 }
 
+pub(crate) fn use_heavy() -> Result<()> {
+    require(control::contract::HEAVY, "gives no turns to heavy commands")
+}
+
+pub(crate) fn use_heavy_learned() -> Result<()> {
+    require(control::contract::HEAVY_LEARNED, "does not remember what heavy commands use")
+}
+
+pub(crate) struct HeavyLink {
+    pub(crate) link: Link,
+    pub(crate) learns: bool,
+}
+
+pub(crate) fn heavy_link() -> Result<Option<HeavyLink>> {
+    let mut link = connect_within(None)?;
+    let features = features_on(&mut link)?;
+    let offers = |feature: &str| features.iter().any(|offered| offered == feature);
+    let learns = offers(control::contract::HEAVY_LEARNED);
+    Ok(offers(control::contract::HEAVY).then_some(HeavyLink { link, learns }))
+}
+
+pub(crate) fn tell_held(link: &mut Link, name: &'static str, command: control::Command) {
+    if let Some(socket) = &link.guard.socket {
+        let _ = socket.set_read_timeout(Some(TOLD_WITHIN));
+    }
+    let _ = ask_on(link, name, command);
+}
+
+pub(crate) fn follow_held(
+    link: &mut Link,
+    name: &'static str,
+    command: control::Command,
+    mut each: impl FnMut(Value) -> Result<bool>,
+) -> Result<StreamEnd> {
+    let answer = ask_on(link, name, command)?;
+    if each(answer)? {
+        return Ok(StreamEnd::Left);
+    }
+    match follow_on(&mut link.reader, None, link.guard.remote.as_ref(), each) {
+        Err(Error::ServerLost) => Err(lost(link, Error::ServerLost)),
+        followed => followed,
+    }
+}
+
+pub(crate) fn use_flow_when_free() -> Result<()> {
+    require("flow-when-free", "cannot queue a flow until this computer has room")
+}
+
 pub(crate) fn use_fresh_branches() -> Result<()> {
     require("fresh-branches", "cannot make a new branch from the up-to-date default branch")
 }
@@ -329,6 +378,10 @@ pub(crate) fn use_account_switch() -> Result<()> {
 
 pub(crate) fn use_account_restart() -> Result<()> {
     require("account-restart", "cannot restart agents on another account")
+}
+
+pub(crate) fn use_agent_sleep() -> Result<()> {
+    require(control::contract::AGENT_SLEEP, "cannot put agents to sleep or wake them")
 }
 
 pub(crate) fn use_machine_usage() -> Result<()> {

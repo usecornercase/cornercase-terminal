@@ -35,6 +35,7 @@ fn tree_workspaces() -> Vec<Vec<WorkspaceEntry>> {
         account: None,
         compacted: false,
         by: None,
+        asleep: false,
     };
     let claude = TabEntry { status: Some(Status::Working), details, ..TabEntry::from("claude") };
     let finished = TabEntry { status: Some(Status::Done), ..TabEntry::from("") };

@@ -105,6 +105,9 @@ impl App {
         let old = edit
             .map(|id| self.panels.queued.queue().entry(id).cloned().ok_or_else(|| queue::missing(id)))
             .transpose()?;
+        if !free::is_free_request(add, old.as_ref()) {
+            free::refuse_workspace_name(add)?;
+        }
         if add.bot.is_some() || old.as_ref().is_some_and(queue::Entry::is_bot) {
             if add.when.is_some() || add.machine.is_some() {
                 return Err("a bot's entry runs in its own folder: it cannot wait for a machine".into());

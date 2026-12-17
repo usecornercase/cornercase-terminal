@@ -17,7 +17,7 @@ pub(crate) const NEVER_SHARED: [&str; 4] = [
     "remote access, the phone app and keep awake",
 ];
 #[cfg(test)]
-pub(crate) const LEFT_OUT: [&str; 21] = [
+pub(crate) const LEFT_OUT: [&str; 24] = [
     "jira_email",
     "discord_forum",
     "discord_forum_close",
@@ -37,11 +37,14 @@ pub(crate) const LEFT_OUT: [&str; 21] = [
     "flow_order",
     "machines",
     "default_memory",
+    "heavy_memory",
+    "heavy_low_priority",
+    "heavy_flows",
     "computer_name",
     "shell",
 ];
 
-const AGENTS: [&str; 14] = [
+const AGENTS: [&str; 15] = [
     "agent",
     "agent_args",
     "agent_modes",
@@ -50,6 +53,7 @@ const AGENTS: [&str; 14] = [
     "submit",
     "accept_trust_prompts",
     "resume_agents",
+    "sleep_idle_minutes",
     "trust_prompt_pattern",
     "recap_agent",
     "recap_model",
@@ -79,7 +83,7 @@ const WORKTREES: [&str; 8] = [
     "gh",
     "glab",
 ];
-const INTERFACE: [&str; 25] = [
+const INTERFACE: [&str; 26] = [
     "sidebar",
     "tabs",
     "icon_bar",
@@ -102,6 +106,7 @@ const INTERFACE: [&str; 25] = [
     "sound_waiting",
     "sound_done",
     "sound_subagents",
+    "pressure_notice",
     "check_updates",
     "star_prompt",
     "tour",

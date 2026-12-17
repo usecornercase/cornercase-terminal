@@ -4,10 +4,15 @@ import appStoreEn from '../../assets/phone/app-store-en.svg?url';
 import appStoreEs from '../../assets/phone/app-store-es.svg?url';
 import appStorePtBr from '../../assets/phone/app-store-pt-br.svg?url';
 import board from '../../assets/phone/board.png';
+import googlePlayEn from '../../assets/phone/google-play-en.png?url';
+import googlePlayEs from '../../assets/phone/google-play-es.png?url';
+import googlePlayPtBr from '../../assets/phone/google-play-pt-br.png?url';
 import { type Locale, localeOf, words } from '../../i18n';
 
 const badges: Record<Locale, string> = { en: appStoreEn, es: appStoreEs, 'pt-br': appStorePtBr };
+const plays: Record<Locale, string> = { en: googlePlayEn, es: googlePlayEs, 'pt-br': googlePlayPtBr };
 const store = 'https://apps.apple.com/app/id6835431973';
+const play = 'https://play.google.com/store/apps/details?id=dev.usecornercase.mobile';
 const site = 'https://usecornercase.github.io/cornercase-mobile/';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
@@ -34,7 +39,7 @@ const t = words(Astro.url).phone;
       </ul>
       <div class="get reveal">
         <a class="store" href={store}><img src={badges[locale]} alt={t.badge} width="144" height="48" /></a>
-        <p class="soon"><span>{t.soon[0]}</span> <b>{t.soon[1]}</b></p>
+        <a class="store" href={play}><img class="play" src={plays[locale]} alt={t.play} width="161" height="48" /></a>
       </div>
       <p class="note reveal">{t.note}</p>
       <p class="links reveal">
@@ -116,27 +121,8 @@ const t = words(Astro.url).phone;
     height: 48px;
   }
 
-  .soon {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    height: 48px;
-    margin: 0;
-    padding: 0 14px;
-    border: 1px solid var(--line-2);
-    line-height: 1.1;
-    white-space: nowrap;
-  }
-
-  .soon span {
-    color: var(--text-3);
-    font-size: 11px;
-  }
-
-  .soon b {
-    color: var(--text);
-    font-size: 18px;
-    font-weight: 600;
+  .store img.play {
+    width: 161px;
   }
 
   .note {

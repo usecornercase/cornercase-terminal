@@ -119,6 +119,7 @@ import { type Line, folderSlug, memoryShown, parseSize, seg, slug, truncateRight
 import { type Drag, type Frame, Painter, type Region } from './ui';
 
 const NO_PLUGINS = '`cornercase plugin install <owner/repo>` adds one, then enter turns it on here';
+const SLEEP_FIELD = 'sleep idle agents after (minutes, 0 turns it off)';
 const MACHINES_NEED = 'this needs cornercase on your computer: the demo has no other machines to reach';
 const MACHINES_HINT = 'enter edits a machine · × removes it, and its server keeps running there';
 const HERE_HINT = 'this computer runs the server you are using; enter names it, as the agents section tags its agents';
@@ -394,6 +395,7 @@ export interface AgentRow extends TreeSpot {
   active: boolean;
   hiddenCount: number;
   badge: Status | null;
+  asleep: boolean;
 }
 
 export type RowDragView =
@@ -920,6 +922,7 @@ export class App {
                 active: t === focused && t.active === pane.id,
                 hiddenCount: 0,
                 badge: null as Status | null,
+                asleep: !!pane.asleep,
               },
             ];
           }),
@@ -2889,11 +2892,48 @@ export class App {
     }
   }
 
+  sleepActions(panes: Pane[]): MenuAction[] {
+    const agents = panes.filter((pane) => paneStatus(pane));
+    const awake = agents.filter((pane) => !pane.asleep).map((pane) => pane.id);
+    const asleep = agents.filter((pane) => pane.asleep).map((pane) => pane.id);
+    return [
+      ...(awake.length ? [{ kind: 'sleep' as const, panes: awake }] : []),
+      ...(asleep.length ? [{ kind: 'wake' as const, panes: asleep }] : []),
+    ];
+  }
+
+  sleepAgents(ids: number[]): void {
+    let slept: Pane | null = null;
+    let refused: string | null = null;
+    for (const id of ids) {
+      const found = this.findPane(id);
+      if (!found) continue;
+      const status = paneStatus(found.pane);
+      const why = found.t === this.tab() ? 'is on screen: go to another tab first' : status === 'working' ? 'is working' : status === 'waiting' ? 'waits for an answer' : null;
+      if (why) refused ??= `${found.pane.agent ?? 'the agent'}: ${why}`;
+      else {
+        found.pane.asleep = true;
+        slept ??= found.pane;
+      }
+    }
+    if (slept) this.notice(refused ? `${slept.agent} is asleep; ${refused}` : `${slept.agent} is asleep`);
+    else if (refused) this.notice(refused);
+    this.dirty();
+  }
+
+  wakeAgents(ids: number[]): void {
+    for (const id of ids) {
+      const found = this.findPane(id);
+      if (found) found.pane.asleep = false;
+    }
+    this.dirty();
+  }
+
   openAgentMenu(at: Pos, id: number): void {
     const pane = this.findPane(id)?.pane;
     const mark = pane && this.markAction([pane]);
     const row = this.agentShown().find((r) => r.pane === id);
-    const actions: MenuAction[] = [...(mark ? [mark] : []), ...(row && row.fold !== null ? [{ kind: 'agentFold' as const, pane: id, collapsed: !row.fold }] : []), ...(row ? [{ kind: 'viewContext' as const, pane: id, named: false }, { kind: 'closeAgent' as const, pane: id }] : [])];
+    const actions: MenuAction[] = [...(mark ? [mark] : []), ...(row && row.fold !== null ? [{ kind: 'agentFold' as const, pane: id, collapsed: !row.fold }] : []), ...(row ? [{ kind: 'viewContext' as const, pane: id, named: false }, ...(pane ? this.sleepActions([pane]) : []), { kind: 'closeAgent' as const, pane: id }] : [])];
     if (!actions.length) return;
     this.overlay = { kind: 'menu', at, actions };
     this.dirty();
@@ -2906,7 +2946,7 @@ export class App {
     const tab = target.kind === 'tab' ? this.resolveTarget(target).tab : undefined;
     const mark = tab && this.markAction(tab.panes);
     if (mark) actions.push(mark);
-    if (tab) actions.push(...this.contextActions(tab.panes));
+    if (tab) actions.push(...this.contextActions(tab.panes), ...this.sleepActions(tab.panes));
     if (target.kind === 'workspace' && this.resolveTarget(target).p?.repo) actions.push({ kind: 'mergeCheck', workspace: target.workspace });
     if (target.kind === 'workspace' && this.runOf(target.workspace)) actions.push({ kind: 'showFlow', workspace: target.workspace });
     if (target.kind === 'workspace') actions.push(...this.closedAgentsMenu(target.workspace));
@@ -2948,6 +2988,7 @@ export class App {
     if (a.kind === 'agentFold') return a.collapsed ? 'collapse' : 'expand';
     if (a.kind === 'viewContext') return this.contextLabel(a.pane, a.named);
     if (a.kind === 'closeAgent') return 'close agent';
+    if (a.kind === 'sleep' || a.kind === 'wake') return a.kind;
     if (a.kind === 'mergeCheck') return 'merge check';
     if (a.kind === 'showFlow') return 'show flow';
     if (a.kind === 'closeAgents') return 'close agents';
@@ -3027,6 +3068,8 @@ export class App {
     else if (a.kind === 'agentFold') this.setAgentFold(a.pane, a.collapsed);
     else if (a.kind === 'viewContext') this.bug(CONTEXT_NEEDS);
     else if (a.kind === 'closeAgent') this.askCloseAgent(a.pane);
+    else if (a.kind === 'sleep') this.sleepAgents(a.panes);
+    else if (a.kind === 'wake') this.wakeAgents(a.panes);
     else if (a.kind === 'sendTodo') this.sendTodo(a.todo, a.pane);
     else if (a.kind === 'mergeCheck') this.bug(MERGE_NEED);
     else if (a.kind === 'showFlow') return this.showFlowOf(a.workspace);
@@ -3688,6 +3731,7 @@ export class App {
         { id: 'trust', section: 'Agent', label: 'trust prompts', value: c.trust ? '[x] accepted for you' : '[ ] left to you', note: "saying yes runs the repo's agent config" },
         { id: 'resume', section: 'Agent', label: 'resume conversations', value: c.resume ? '[x] after a restart' : '[ ] never', note: 'Claude, Codex, Gemini, Vibe, Grok, Cursor, Copilot, in their tabs' },
         { id: 'awake', section: 'Agent', label: 'keep awake', value: c.awake ? '[x] while an agent works' : '[ ] never', note: this.awakeNote() },
+        { id: 'sleep', section: 'Agent', label: 'sleep idle agents', value: c.sleepMinutes ? `${c.sleepMinutes} min` : 'off', note: 'off screen, its memory freed; it wakes when typed or sent to' },
       ];
       for (const kind of this.listedKinds()) {
         const mode = this.modeOf(kind);
@@ -3734,7 +3778,10 @@ export class App {
       return [
         { id: 'here', section: '', label: '  ▭ this computer', value: c.computerName, note: `the demo, in your browser · ${memoryShown(HERE_MEMORY.available)} free of ${memoryShown(HERE_MEMORY.total)}` },
         { id: 'addMachine', section: '', label: '+ add machine', value: '', note: 'another computer you reach with ssh' },
-        { id: 'defaultMemory', section: 'Free memory', label: 'a start needs', value: c.defaultMemory, note: 'what auto and the queue count on, unless a flow says' },
+        { id: 'defaultMemory', section: 'Free memory', label: 'a start needs', value: c.defaultMemory, note: 'what auto, the queue and flows here count on, unless a flow says' },
+        { id: 'heavyMemory', section: 'Heavy commands', label: 'a command needs', value: c.heavyMemory, note: 'what cornercase heavy counts on, unless --memory says' },
+        { id: 'heavyPriority', section: 'Heavy commands', label: 'at low priority', value: c.heavyLowPriority ? '[x] on' : '[ ] off', note: 'below the window, the agents and the shells' },
+        { id: 'heavyFlows', section: 'Heavy commands', label: 'flows take turns', value: c.heavyFlows ? '[x] on' : '[ ] off', note: "a flow's agents run tests and builds with cornercase heavy" },
       ];
     }
     if (page === PAGE.remote) {
@@ -3840,8 +3887,18 @@ export class App {
     o.notice = undefined;
     if (row.id === 'folder') o.edit = { row: row.id, label: 'worktrees folder', input: c.worktreesDir, token: false };
     else if (row.id === 'fetch') o.edit = { row: row.id, label: 'fetch branches every (minutes, 0 turns it off)', input: String(c.fetchMinutes), token: false };
+    else if (row.id === 'sleep') o.edit = { row: row.id, label: SLEEP_FIELD, input: String(c.sleepMinutes), token: false };
     else if (row.id === 'here') o.edit = { row: row.id, label: HERE_FIELD, input: c.computerName, token: false };
     else if (row.id === 'defaultMemory') o.edit = { row: row.id, label: 'free memory a start needs when its flow does not say, such as 4GB or 512MB', input: c.defaultMemory, token: false };
+    else if (row.id === 'heavyMemory') o.edit = { row: row.id, label: 'free memory a command run with cornercase heavy needs when --memory does not say, such as 3GB or 512MB', input: c.heavyMemory, token: false };
+    else if (row.id === 'heavyPriority') {
+      c.heavyLowPriority = !c.heavyLowPriority;
+      o.notice = c.heavyLowPriority ? 'commands run with cornercase heavy get a lower CPU priority' : 'commands run with cornercase heavy keep the normal CPU priority';
+    }
+    else if (row.id === 'heavyFlows') {
+      c.heavyFlows = !c.heavyFlows;
+      o.notice = c.heavyFlows ? 'flows tell their agents to take turns for tests and builds' : 'flows no longer tell their agents about cornercase heavy';
+    }
     else if (row.id === 'fresh') {
       c.freshBranches = !c.freshBranches;
       o.notice = c.freshBranches ? 'new branches start from the default branch, fetched first' : "new branches start from the project's HEAD";
@@ -4106,6 +4163,14 @@ export class App {
         o.edit = undefined;
         o.notice = this.config.fetchMinutes ? `branches are fetched every ${this.config.fetchMinutes} min` : 'branches are not fetched: commits to pull are not shown';
       }
+    } else if (edit.row === 'sleep') {
+      const v = edit.input.trim();
+      if (!/^\d+$/.test(v) || Number(v) > 1440) edit.error = 'use a whole number of minutes up to 1440, 0 turns it off';
+      else {
+        this.config.sleepMinutes = Number(v);
+        o.edit = undefined;
+        o.notice = this.config.sleepMinutes ? `idle agents sleep after ${this.config.sleepMinutes} min` : 'idle agents never sleep on their own';
+      }
     } else if (edit.row === 'here') {
       const typed = edit.input.trim();
       const refused = typed ? this.refusedMachineName(typed) : undefined;
@@ -4124,6 +4189,15 @@ export class App {
         o.edit = undefined;
         o.notice = `a start that names no memory needs ${memoryShown(bytes)}`;
         this.driveFree();
+      }
+    } else if (edit.row === 'heavyMemory') {
+      const typed = edit.input.trim();
+      const bytes = parseSize(typed);
+      if (bytes === null) edit.error = 'write an amount such as 3GB or 512MB';
+      else {
+        this.config.heavyMemory = typed;
+        o.edit = undefined;
+        o.notice = `a heavy command that names no memory needs ${memoryShown(bytes)}`;
       }
     } else if (edit.row.startsWith('token:')) {
       const source = edit.row.slice(6) as Remote;
@@ -5631,6 +5705,10 @@ export class App {
     const t = this.tab();
     const pane = t ? activePane(t) : undefined;
     if (!pane) return false;
+    if (pane.asleep) {
+      this.wakeAgents([pane.id]);
+      return true;
+    }
     pane.shell.key(k);
     return true;
   }

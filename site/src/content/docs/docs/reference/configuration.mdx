@@ -136,6 +136,7 @@ Your [agent accounts](../../guides/accounts/). One section per agent that takes 
 | **sound when it needs you** | The file played when an agent waits for you or fails: an absolute path or one starting with `~/`, read on the window's computer. Empty plays the built-in one. |
 | **sound when it finishes** | The file played when an agent finishes. Empty plays the built-in one. |
 | **sound for subagents** | Also play it for agents started by another agent or by a flow. Off by default, so only the agents you started make a sound. With **notices for subagents** off, they play none either way. |
+| **pressure notice** | A toast and a desktop notification when this computer's memory or CPU turns critical, naming the pane that weighs most when it is a real part of the load. On by default; off keeps the footer's button. See [`pressure_notice`](#pressure_notice). |
 | **check for updates** | *Every hour*: ask GitHub for the latest release when the server starts and then hourly, and offer to [update](../../installation/#update) when there is a newer one. *Never*: don't ask. |
 | **guided tour** | *On a new install*: the [guided tour](../../first-steps/#the-guided-tour-and-help) shows once by itself, the first time cornercase runs. *Only from Help*: it never shows by itself. See [`tour`](#tour). |
 | **start the tour** | Opens the guided tour. |
@@ -179,7 +180,7 @@ Plugins run as you, with your rights: what they ask for is shown, not enforced. 
   crop={[2, 1, 106, 10]}
 />
 
-The other computers your work can run on, and the link your cornercase server keeps to the server on each: see [Machines](../../guides/machines/). **this computer** comes first, with its name, its version and its [free memory](../../guides/machines/#free-memory) (`0.13.0 · 6 GB free of 16 GB`); `Enter` names it: [`computer_name`](#computer_name). Then a row per machine: its state's mark, icon and name, its destination and folder, and its state, `linked` with the version there and, once read, its free memory, `unreachable` with how long since it was up, `older`, `connecting…`, or `hidden` (the machine is on the list and the machine button, but its **show its work here** is off). Each machine's row ends with a toggle, `show here ✓` or `show here ·`, that hides or shows it at once without opening the form. While the window is on another machine, the first row names that machine, whose list the page is, and `Enter` there names that machine's own server. Select one and the line at the bottom says why it is not linked. `Enter` or a click opens the machine in a form to change it, `×` or `Backspace` removes it at once (its server keeps running there), **`update…`** under an `older` machine installs your release there, and **`+ add machine`** opens the form for a new one: a name, an icon, the `ssh` destination, a folder for clones (`~/code` unless you change it), an optional command for a window opened there and the **show its work here** box. What you set is kept in [`machines`](#machines-1). The last section, **Free memory**, holds **a start needs**, the free memory [`auto`](../../guides/machines/#let-cornercase-choose-with-auto) counts for a start whose flow doesn't say: [`default_memory`](#default_memory).
+The other computers your work can run on, and the link your cornercase server keeps to the server on each: see [Machines](../../guides/machines/). **this computer** comes first, with its name, its version and its [free memory](../../guides/machines/#free-memory) (`0.13.0 · 6 GB free of 16 GB`); `Enter` names it: [`computer_name`](#computer_name). Then a row per machine: its state's mark, icon and name, its destination and folder, and its state, `linked` with the version there and, once read, its free memory, `unreachable` with how long since it was up, `older`, `connecting…`, or `hidden` (the machine is on the list and the machine button, but its **show its work here** is off). Each machine's row ends with a toggle, `show here ✓` or `show here ·`, that hides or shows it at once without opening the form. While the window is on another machine, the first row names that machine, whose list the page is, and `Enter` there names that machine's own server. Select one and the line at the bottom says why it is not linked. `Enter` or a click opens the machine in a form to change it, `×` or `Backspace` removes it at once (its server keeps running there), **`update…`** under an `older` machine installs your release there, and **`+ add machine`** opens the form for a new one: a name, an icon, the `ssh` destination, a folder for clones (`~/code` unless you change it), an optional command for a window opened there and the **show its work here** box. What you set is kept in [`machines`](#machines-1). The section **Free memory** holds **a start needs**, the free memory [`auto`](../../guides/machines/#let-cornercase-choose-with-auto) counts for a start whose flow doesn't say: [`default_memory`](#default_memory). After it, **Heavy commands** holds **a command needs**, the free memory a [heavy command](../../guides/heavy/) counts on unless `--memory` says ([`heavy_memory`](#heavy_memory)), **at low priority**, whether it runs at a lower CPU priority ([`heavy_low_priority`](#heavy_low_priority)), and **flows take turns**, whether a flow's agents are told to use it ([`heavy_flows`](#heavy_flows)).
 
 ### Search the settings
 
@@ -219,13 +220,13 @@ The text holds five sections, each of which the other person can leave out:
 
 | Section | What it carries |
 | --- | --- |
-| `agents` | [`agent`](#agent), [`agent_args`](#agent_args), [`agent_modes`](#agent_modes), [`agent_commands`](#agent_commands), [`prompt`](#prompt), [`submit`](#submit), [`accept_trust_prompts`](#accept_trust_prompts), [`resume_agents`](#resume_agents), [`trust_prompt_pattern`](#trust_prompt_pattern), [`recap_agent`](#recap_agent), [`recap_model`](#recap_model), [`recap_effort`](#recap_effort), [`recap_language`](#recap_language), [`recap_instructions`](#recap_instructions) |
+| `agents` | [`agent`](#agent), [`agent_args`](#agent_args), [`agent_modes`](#agent_modes), [`agent_commands`](#agent_commands), [`prompt`](#prompt), [`submit`](#submit), [`accept_trust_prompts`](#accept_trust_prompts), [`resume_agents`](#resume_agents), [`sleep_idle_minutes`](#sleep_idle_minutes), [`trust_prompt_pattern`](#trust_prompt_pattern), [`recap_agent`](#recap_agent), [`recap_model`](#recap_model), [`recap_effort`](#recap_effort), [`recap_language`](#recap_language), [`recap_instructions`](#recap_instructions) |
 | `issues` | [`issue_branch`](#issue_branch), [`issue_tabs`](#issue_tabs), [`gitlab_url`](#gitlab_url), [`jira_site`](#jira_site), [`jira_jql`](#jira_jql), [`plane_url`](#plane_url), [`plane_workspace`](#plane_workspace), [`plane_filter`](#plane_filter), [`asana_workspace`](#asana_workspace), [`asana_projects`](#asana_projects) |
 | `worktrees` | [`worktrees_dir`](#worktrees_dir), [`fresh_branches`](#fresh_branches), [`fetch_minutes`](#fetch_minutes), [`pull_requests`](#pull_requests), [`merged_pull_requests`](#merged_pull_requests), [`shared_files`](#shared_files), [`gh`](#gh), [`glab`](#glab) |
 | `interface` | Every switch of the UI tab, from [`sidebar`](#sidebar) to [`tour`](#tour), with the sounds and the [prefix key](#prefix_key) |
 | `repositories` | Each project's [setup and teardown](../../guides/worktrees/#set-up-each-new-worktree), found by the project's git remotes (such as `github.com/acme/web-shop`) rather than its folder, so it reaches the same repository wherever your colleague cloned it |
 
-It never holds a token, a chat bot, a paired chat, browser or phone app, your accounts and profiles, [`jira_email`](#jira_email), [`remote`](#remote), [`remote_port`](#remote_port), [`phone_app`](#phone_app), [`phone_app_port`](#phone_app_port), [`keep_awake`](#keep_awake), [`recap_account`](#recap_account), your [`machines`](#machines-1), [`default_memory`](#default_memory) or [`computer_name`](#computer_name). It lists the trackers you are connected to, by name only, so the other side is told which to connect. A setup or a prompt is copied as you typed it, so when one looks like it holds a secret (`NPM_TOKEN=…`, `--api-key …`, `Bearer …`) the toast says where, in red: check before you send it.
+It never holds a token, a chat bot, a paired chat, browser or phone app, your accounts and profiles, [`jira_email`](#jira_email), [`remote`](#remote), [`remote_port`](#remote_port), [`phone_app`](#phone_app), [`phone_app_port`](#phone_app_port), [`keep_awake`](#keep_awake), [`recap_account`](#recap_account), your [`machines`](#machines-1), [`default_memory`](#default_memory), [`computer_name`](#computer_name), [`heavy_memory`](#heavy_memory), [`heavy_low_priority`](#heavy_low_priority) or [`heavy_flows`](#heavy_flows). It lists the trackers you are connected to, by name only, so the other side is told which to connect. A setup or a prompt is copied as you typed it, so when one looks like it holds a secret (`NPM_TOKEN=…`, `--api-key …`, `Bearer …`) the toast says where, in red: check before you send it.
 
 To import one, paste it on Share (or anywhere on a settings tab, when it has several lines) and click **` preview `**. **Settings › Import** shows every setting that would change, as its value now → the shared one, grouped by section; a repository's setup and teardown are shown in full, a line at a time, in red:
 
@@ -279,6 +280,7 @@ Every key is optional: a missing key takes its default. Here is a complete file,
   "accept_trust_prompts": false,
   "resume_agents": true,
   "keep_awake": false,
+  "sleep_idle_minutes": 0,
   "hidden_flows": [],
   "default_flow": "",
   "flow_order": [],
@@ -308,6 +310,7 @@ Every key is optional: a missing key takes its default. Here is a complete file,
   "sound_waiting": "",
   "sound_done": "",
   "sound_subagents": false,
+  "pressure_notice": true,
   "check_updates": true,
   "star_prompt": true,
   "tour": true,
@@ -351,6 +354,7 @@ Every key is optional: a missing key takes its default. Here is a complete file,
 | [`accept_trust_prompts`](#accept_trust_prompts) | boolean | `false` |
 | [`resume_agents`](#resume_agents) | boolean | `true` |
 | [`keep_awake`](#keep_awake) | boolean | `false` |
+| [`sleep_idle_minutes`](#sleep_idle_minutes) | number | `0` |
 | [`recap_agent`](#recap_agent) | string | `""` |
 | [`recap_account`](#recap_account) | string | `""` |
 | [`recap_model`](#recap_model) | string | `""` |
@@ -386,6 +390,7 @@ Every key is optional: a missing key takes its default. Here is a complete file,
 | [`sound_waiting`](#sound_waiting) | string | `""` |
 | [`sound_done`](#sound_done) | string | `""` |
 | [`sound_subagents`](#sound_subagents) | boolean | `false` |
+| [`pressure_notice`](#pressure_notice) | boolean | `true` |
 | [`check_updates`](#check_updates) | boolean | `true` |
 | [`star_prompt`](#star_prompt) | boolean | `true` |
 | [`tour`](#tour) | boolean | `true` |
@@ -403,6 +408,9 @@ Every key is optional: a missing key takes its default. Here is a complete file,
 | [`machines`](#machines-1) | array | `[]` |
 | [`default_memory`](#default_memory) | string | `"4GB"` |
 | [`computer_name`](#computer_name) | string | `""` |
+| [`heavy_memory`](#heavy_memory) | string | `"3GB"` |
+| [`heavy_low_priority`](#heavy_low_priority) | boolean | `true` |
+| [`heavy_flows`](#heavy_flows) | boolean | `true` |
 
 #### `worktrees_dir`
 
@@ -507,6 +515,10 @@ Whether a pane that ran Claude Code, Codex, Gemini CLI, Grok Build, Cursor CLI, 
 #### `keep_awake`
 
 Whether the computer stays awake while an agent is working. Off by default. See [Keep the computer awake](../agents/#keep-the-computer-awake).
+
+#### `sleep_idle_minutes`
+
+How many minutes an agent whose turn is over waits, off screen and with nothing typed into it, before it sleeps on its own and frees its memory; it wakes when you type or send to it. A whole number from `1` to `1440`; `0`, the default, turns it off (agents then sleep only when you ask). `30` is a good start. Time the computer spends asleep does not count. Settings → Agents → **sleep idle agents**. See [Sleeping agents](../agents/#sleeping-agents).
 
 #### `recap_agent`
 
@@ -667,6 +679,10 @@ The file played when an agent finishes, the same way as [`sound_waiting`](#sound
 
 Whether the sound also plays for agents started by another agent (with `cornercase start`, `new-tab` or `split` run in its pane) or by a [flow](../../guides/flows/), the ones the [agents section](../../guides/projects-workspaces-tabs/#the-agents-section) hangs under another. `false` by default: only the agents you started make a sound, and the others still get their toast and notification. An agent whose parent closed, or whose parent's agent is gone, counts as one you started. With [`notify_subagents`](#notify_subagents) `false` the others make no notice at all, so this setting has nothing to play.
 
+#### `pressure_notice`
+
+Whether a toast and a desktop notification say so when this computer's memory or CPU [turns critical](../../guides/projects-workspaces-tabs/#when-the-computer-struggles), naming the pane that weighs most when it is a real part of the load (one core of CPU, a tenth of the memory). `true` by default; `false` keeps the footer's button and the `pressure` events for programs, and drops only the notice.
+
 #### `check_updates`
 
 Whether cornercase asks GitHub for the latest release, when the server starts and then every hour, to offer an [update](../../installation/#update). Only a request for the latest release is sent, and, once a newer one is out, a download of its changelog for the update dialog; nothing about you. Builds made with `cargo run` never check. An explicit check, `cornercase update --check` or a program's [`update-check`](../../guides/scripts-and-agents/#updates-from-a-program), asks GitHub whatever this setting says.
@@ -755,11 +771,23 @@ The other computers your work can run on, in the order **Settings › Machines**
 
 #### `default_memory`
 
-The free memory a start needs when its flow doesn't say its own ([`memory`](../../guides/flows/#the-memory-a-run-needs)): [`--machine auto`](../../guides/machines/#from-a-terminal), the `auto` of a dialog's `run on` row and the [queue](../../guides/queue/#wait-for-room) only pick a computer with that much room, and `flow run --machine NAME` refuses a machine without it. An amount such as `"4GB"`, `"512MB"` or `"1.5GB"`, in powers of 1024; Settings › Machines refuses one it can't read, and a file that holds one counts `4GB`. It isn't part of the settings you [share](#share-your-setup), since it depends on your machines.
+The free memory a start needs when its flow doesn't say its own ([`memory`](../../guides/flows/#the-memory-a-run-needs)): [`--machine auto`](../../guides/machines/#from-a-terminal), the `auto` of a dialog's `run on` row and the [queue](../../guides/queue/#wait-for-room) only pick a computer with that much room, and `flow run --machine NAME` refuses a machine without it. A flow that starts on this computer is checked for it too: the [start dialog](../../guides/flows/#start-a-flow) offers to wait for room, and `flow run` warns. An amount such as `"4GB"`, `"512MB"` or `"1.5GB"`, in powers of 1024; Settings › Machines refuses one it can't read, and a file that holds one counts `4GB`. It isn't part of the settings you [share](#share-your-setup), since it depends on your machines.
 
 #### `computer_name`
 
 What this computer is called beside your machines: its row of Settings › Machines, and the `▭ mac` tag at the end of its rows in the [agents section](../../guides/machines/#its-agents-in-the-agents-section) while a machine is shown. Letters, digits, `.`, `_` and `-`, at most 20 characters, neither `all` nor `auto` (in any case, as for a machine) and not the name of a machine on your list; Settings › Machines and `cornercase config set computer_name` refuse anything else. Empty, the default, uses the computer's own name: on macOS its Computer Name (System Settings › General › About), else its host name; on Linux and Windows its host name; and `this computer` when none can be read. `cornercase machines --json` gives the name in use as `here.name`. It isn't part of the settings you [share](#share-your-setup), since it belongs to this computer.
+
+#### `heavy_memory`
+
+The free memory a command run with [`cornercase heavy`](../../guides/heavy/) needs when its `--memory` doesn't say: it waits until that much is free, after what the commands already running still need. Once it runs, what it really uses counts instead. An amount such as `"3GB"` or `"512MB"`, in powers of 1024; Settings › Machines › Heavy commands refuses one it can't read, and a file that holds one counts `3GB`. It isn't part of the settings you [share](#share-your-setup), since it depends on this computer.
+
+#### `heavy_low_priority`
+
+Whether a command run with [`cornercase heavy`](../../guides/heavy/) that gets a turn runs at a lower CPU priority, below the window, your agents and your shells: `nice` 10 on Linux and macOS, below normal on Windows, inherited by everything it starts. On by default; off keeps the normal priority. A command that runs without a turn (no server) keeps its priority either way. It isn't part of the settings you [share](#share-your-setup).
+
+#### `heavy_flows`
+
+Whether every agent a [flow](../../guides/flows/) starts, its orchestrator included, is told to put [`cornercase heavy`](../../guides/heavy/#flows-tell-their-agents) in front of builds, full test suites and project-wide checks, so that the runs on this computer take turns. On by default, and on for a file without the key; off, the agents a flow starts from then on are told nothing about it. It is read each time an agent starts, so a role started again later follows the setting of that moment. It isn't part of the settings you [share](#share-your-setup).
 
 ### A customised example
 

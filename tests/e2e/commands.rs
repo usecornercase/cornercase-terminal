@@ -970,3 +970,19 @@ fn link_says_which_file_a_click_on_a_printed_path_opens() {
     );
     assert_eq!(nothing, "");
 }
+
+#[test]
+fn agents_sleep_and_wake_say_why_a_pane_is_left_as_it_is() {
+    let app = Harness::start();
+    let pane = app.session.report().shown.pane.expect("a shown pane").to_string();
+
+    let slept = app.session.cli(&["agents", "sleep", "--pane", &pane]);
+    let woken = app.session.cli(&["agents", "wake", "--pane", &pane]);
+
+    assert!(refused(&slept, 1, &format!("pane {pane}: runs no agent")), "{slept:?}");
+    assert!(refused(&woken, 1, &format!("pane {pane}: is not asleep")), "{woken:?}");
+    let rows: serde_json::Value =
+        serde_json::from_str(&app.session.says(&["status", "--panes", "--json"])).expect("rows");
+    let rows = rows["panes"].as_array().expect("the panes");
+    assert!(rows.iter().all(|row| row["asleep"] == false), "{rows:?}");
+}

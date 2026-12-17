@@ -62,6 +62,7 @@ pub(crate) enum Row {
     SoundWaiting,
     SoundDone,
     SoundSubagents,
+    PressureNotice,
     Updates,
     StarPrompt,
     Tour,
@@ -84,6 +85,7 @@ pub(crate) enum Row {
     Trust,
     Resume,
     KeepAwake,
+    SleepIdle,
     Remote,
     Browsers,
     PhoneApp,
@@ -108,6 +110,9 @@ pub(crate) enum Row {
     UpdateMachine(usize),
     AddMachine,
     DefaultMemory,
+    HeavyMemory,
+    HeavyPriority,
+    HeavyFlows,
 }
 
 impl Row {
@@ -130,10 +135,13 @@ impl Row {
             Self::Token(Source::Gitlab) | Self::GitlabUrl => "GitLab",
             Self::Token(_) => "Accounts",
             Self::Tab(_) => "Sources shown",
-            Self::DefaultAgent | Self::Submit | Self::Trust | Self::Resume | Self::KeepAwake => "Agent",
+            Self::DefaultAgent | Self::Submit | Self::Trust | Self::Resume | Self::KeepAwake | Self::SleepIdle => {
+                "Agent"
+            }
             Self::Kind(_) | Self::AddAgent => "How each agent starts",
             Self::Recap(_) => "Recap",
             Self::DefaultMemory => "Free memory",
+            Self::HeavyMemory | Self::HeavyPriority | Self::HeavyFlows => "Heavy commands",
             _ => "",
         }
     }
@@ -153,6 +161,20 @@ impl Row {
         )
     }
 
+    fn in_machines(&self) -> bool {
+        matches!(
+            self,
+            Self::Here
+                | Self::Machine(_)
+                | Self::UpdateMachine(_)
+                | Self::AddMachine
+                | Self::DefaultMemory
+                | Self::HeavyMemory
+                | Self::HeavyPriority
+                | Self::HeavyFlows
+        )
+    }
+
     pub(crate) fn page(&self) -> Page {
         match self {
             Self::Folder
@@ -167,6 +189,7 @@ impl Row {
             | Self::Trust
             | Self::Resume
             | Self::KeepAwake
+            | Self::SleepIdle
             | Self::Kind(_)
             | Self::Recap(_)
             | Self::AddAgent => Page::Agents,
@@ -188,9 +211,7 @@ impl Row {
             | Self::AddAccount(_)
             | Self::System(_)
             | Self::RenameAccount(..) => Page::Accounts,
-            Self::Here | Self::Machine(_) | Self::UpdateMachine(_) | Self::AddMachine | Self::DefaultMemory => {
-                Page::Machines
-            }
+            _ if self.in_machines() => Page::Machines,
             _ => Page::Ui,
         }
     }
@@ -269,7 +290,7 @@ impl Detail {
     }
 }
 
-const LOOK_ROWS: [Row; 30] = [
+const LOOK_ROWS: [Row; 31] = [
     Row::AddAgent,
     Row::Sidebar,
     Row::Tabs,
@@ -294,6 +315,7 @@ const LOOK_ROWS: [Row; 30] = [
     Row::SoundWaiting,
     Row::SoundDone,
     Row::SoundSubagents,
+    Row::PressureNotice,
     Row::Updates,
     Row::StarPrompt,
     Row::Tour,
@@ -480,6 +502,7 @@ pub(crate) struct Settings {
     pub(crate) machines: Vec<Info>,
     pub(crate) on: Option<String>,
     pub(crate) here_memory: Option<crate::machines::memory::MemoryInfo>,
+    pub(crate) here_pressure: crate::pressure::PressureInfo,
     pub(crate) host_name: Option<String>,
     pub(crate) shells: ShellsHere,
     pub(crate) now: SystemTime,
@@ -514,6 +537,7 @@ impl Settings {
             machines: Vec::new(),
             on: None,
             here_memory: None,
+            here_pressure: crate::pressure::PressureInfo::default(),
             host_name: None,
             shells: ShellsHere::default(),
             now: UNIX_EPOCH,
@@ -580,7 +604,7 @@ impl Settings {
         ];
         rows.extend(self.token_rows());
         rows.extend(shown.iter().copied().chain(hidden).map(Row::Tab));
-        rows.extend([Row::DefaultAgent, Row::Submit, Row::Trust, Row::Resume, Row::KeepAwake]);
+        rows.extend([Row::DefaultAgent, Row::Submit, Row::Trust, Row::Resume, Row::KeepAwake, Row::SleepIdle]);
         rows.extend(self.listed_kinds().into_iter().map(Row::Kind));
         rows.extend(self.account_rows());
         rows.extend(LOOK_ROWS);

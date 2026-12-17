@@ -46,7 +46,7 @@ impl App {
             .or_else(|| tab.panes.iter().find_map(|t| self.pane_account(t)));
         let details = self.details(tab.context(), tab.memory(), tab.subagents(), account);
         let by = tab.bot().and_then(|id| self.bot_name_of(id));
-        ui::Details { compacted: self.shows_compaction(tab.compacted()), by, ..details }
+        ui::Details { compacted: self.shows_compaction(tab.compacted()), by, asleep: tab.asleep(), ..details }
     }
 
     pub(super) fn shows_compaction(&self, compacted: bool) -> bool {
@@ -88,6 +88,7 @@ impl App {
             memory: memory.filter(|_| self.config.memory),
             compacted: false,
             by: None,
+            asleep: false,
         }
     }
 
@@ -272,6 +273,7 @@ impl App {
             todo_pending: self.panels.todos.pending() > 0,
             plugin_buttons: self.plugin_faces(),
             queue_waiting: self.panels.queued.queue().waiting().len(),
+            pressure: self.pressure_shown(),
             ..ui::View::default()
         }
     }

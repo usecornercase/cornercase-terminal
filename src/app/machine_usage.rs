@@ -149,7 +149,8 @@ impl Asked for MemoryInfo {
     fn read(value: Value, _: SystemTime) -> serde_json::Result<Self> {
         let listed = serde_json::from_value::<MachineList>(value)?;
         let memory = listed.here.memory.filter(|memory| memory.memory().is_some());
-        memory.ok_or_else(|| serde::de::Error::custom("no memory"))
+        let memory = memory.ok_or_else(|| serde::de::Error::custom("no memory"))?;
+        Ok(MemoryInfo { pressure: Some(listed.here.pressure), ..memory })
     }
 
     fn one(self, machine: MachineRead, _: SystemTime) -> Value {

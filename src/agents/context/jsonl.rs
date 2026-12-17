@@ -31,6 +31,7 @@ pub(in crate::agents) struct Tail {
 pub(in crate::agents) struct Batch {
     pub(crate) reset: bool,
     pub(crate) skipped: bool,
+    pub(crate) headless: bool,
     pub(crate) bytes: Vec<u8>,
 }
 
@@ -59,16 +60,18 @@ impl Tail {
         if reset {
             *self = Self::default();
         }
-        let mut batch = Batch { reset, skipped: false, bytes: Vec::new() };
+        let mut batch = Batch { reset, skipped: false, headless: false, bytes: Vec::new() };
         if self.stamp.is_none() && since.is_some_and(|since| stamp.2 < since) {
             self.skip_to_end(path, info.len())?;
             self.stamp = Some(stamp);
+            batch.headless = info.len() > 0;
             return Ok(batch);
         }
         if self.stamp == Some(stamp) && self.read == info.len() {
             return Ok(batch);
         }
         let start = if self.read == 0 { info.len().saturating_sub(TAIL) } else { self.read };
+        batch.headless = self.read == 0 && start > 0;
         let mut file = File::open(path)?;
         file.seek(SeekFrom::Start(start))?;
         let mut bytes = Vec::new();

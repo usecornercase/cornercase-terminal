@@ -16,6 +16,7 @@ use crate::git;
 use crate::issues::browser::Place;
 use crate::issues::{self, Issue};
 use crate::list::{COMBO_ROWS, Combo};
+use crate::machines::memory::is_auto;
 use crate::project::{Hierarchy, Project, Workspace};
 use crate::queue;
 use crate::queue::form::{Choice, Choices, Control, Form, Room, Step, When};
@@ -645,6 +646,7 @@ fn fill_from_entry(form: &mut Form, entry: &queue::Entry, id: Option<u64>, clock
     fill_routine(form, entry);
     if entry.is_free() {
         form.when = When::Free.combo();
+        form.machine = entry.task.machine.clone().filter(|machine| !is_auto(machine));
         fill_flow(form, entry);
     }
     form.open_in.choose(usize::from(entry.task.place.branch.is_some()));

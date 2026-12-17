@@ -7,7 +7,10 @@ use super::*;
 use crate::cli::Cli;
 use crate::cli::args::{self, Control};
 use crate::control::machines::ThisComputer;
+use crate::machines::memory::MemoryInfo;
 use crate::machines::{Info, State};
+use crate::pressure::{Level, PressureInfo};
+use crate::text::GB;
 
 fn sent(args: &[&str]) -> (Machines, bool) {
     let cli = Cli::try_parse_from(std::iter::once("cornercase").chain(args.iter().copied())).expect("parse");
@@ -141,7 +144,12 @@ mod the_text {
     #[test]
     fn lists_this_computer_then_each_machine_with_its_state_and_why() {
         let list = MachineList {
-            here: ThisComputer { icon: "▭".into(), name: "mac".into(), version: "0.12.225".into(), memory: None },
+            here: ThisComputer {
+                icon: "▭".into(),
+                name: "mac".into(),
+                version: "0.12.225".into(),
+                ..ThisComputer::default()
+            },
             machines: vec![
                 Info {
                     name: "vps".into(),
@@ -176,5 +184,37 @@ mod the_text {
              ○ ◫ pi   pi.lan                  /srv  unreachable · 8 s\n    \
              ssh: connect to host pi.lan port 22: Connection refused\n"
         );
+    }
+
+    #[rstest]
+    #[case::memory_high(Level::High, Level::Normal, "▭ this computer  0.14.26 · memory high\n")]
+    #[case::both_raised(Level::Critical, Level::High, "▭ this computer  0.14.26 · memory critical · cpu high\n")]
+    #[case::normal(Level::Normal, Level::Normal, "▭ this computer  0.14.26\n")]
+    #[case::unknown(Level::Unknown, Level::Unknown, "▭ this computer  0.14.26\n")]
+    fn this_computer_says_a_raised_level(#[case] memory: Level, #[case] cpu: Level, #[case] text: &str) {
+        let here = ThisComputer {
+            icon: "▭".into(),
+            version: "0.14.26".into(),
+            pressure: PressureInfo { memory, cpu },
+            ..ThisComputer::default()
+        };
+        let list = MachineList { here, machines: Vec::new() };
+
+        assert_eq!(list_text(&list, UNIX_EPOCH), text);
+    }
+
+    #[test]
+    fn a_machine_says_its_raised_level_after_its_memory() {
+        let machine = Info {
+            name: "vps".into(),
+            state: State::Linked,
+            version: Some("0.14.26".into()),
+            shown: true,
+            memory: Some(MemoryInfo { total: 32 * GB, available: 8 * GB, ..MemoryInfo::default() }),
+            pressure: Some(PressureInfo { memory: Level::Normal, cpu: Level::Critical }),
+            ..Info::default()
+        };
+
+        assert_eq!(machine.note(UNIX_EPOCH), "linked · 0.14.26 · 8 GB free of 32 GB · cpu critical");
     }
 }

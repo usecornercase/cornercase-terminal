@@ -96,6 +96,8 @@ impl App {
             Command::AgentsClose(close) => self.agents_close_request(asker, &close),
             Command::AgentsReopen(reopen) => self.agents_reopen_request(client, asker, &reopen, area),
             Command::AgentsForget(forget) => self.agents_forget_request(asker, &forget),
+            Command::AgentsSleep(sleep) => self.agents_sleep_request(client, asker, &sleep),
+            Command::AgentsWake(wake) => self.agents_wake_request(asker, &wake),
             Command::Move(moving) => self.move_request(&moving),
             Command::MovePane(moving) => self.move_pane_request(&moving, area),
             Command::Collapse(fold) => self.fold_request("collapse", &fold, true),
@@ -214,6 +216,7 @@ impl App {
             Command::TunnelHold(hold) => self.tunnel_hold_request(client, &hold),
             Command::TunnelOrders(_) => self.tunnel_orders_request(client),
             Command::TunnelFailed(failed) => self.tunnel_failed_request(&failed),
+            Command::Heavy(heavy) => self.heavy_request(asked, heavy),
             other => return ControlFlow::Continue(other),
         })
     }

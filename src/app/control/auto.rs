@@ -156,7 +156,7 @@ impl App {
     pub(in crate::app) fn flow_needs(&self, project: u64, name: &str) -> Result<u64, String> {
         let p = self.projects.project_index(project).ok_or_else(|| none("project", project).message)?;
         let (flow, _) = pick(&self.flow_listing(Some(&self.projects[p].path)), name)?;
-        Ok(flow.memory_needed().unwrap_or_else(|| self.config.default_memory()))
+        Ok(self.memory_of(&flow))
     }
 
     fn auto_go(&mut self, asked: Asked, wanted: Wanted, project: u64) -> Handled {
@@ -236,7 +236,10 @@ impl App {
         };
         let send = Send::FlowRun(run);
         match candidate.verdict(needs) {
-            Verdict::Fits => self.relay_reserving(asked.client, &name, send, (needs, asked.now)),
+            Verdict::Fits => {
+                let handled = self.relay_reserving(asked.client, &name, send, (needs, asked.now))?;
+                self.warn(asked.client, Ok(handled), candidate.warning())
+            }
             Verdict::Short(text) => {
                 self.same_boot(&name, &send)?;
                 Err(Refusal::new(Code::NoRoom, text))

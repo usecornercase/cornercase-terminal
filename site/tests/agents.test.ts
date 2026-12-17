@@ -155,7 +155,7 @@ test('A tab marked as pending review keeps its ● until it is marked as reviewe
   const pick = (label: string) => app.chooseMenu(labels().indexOf(label));
 
   app.openMenu({ x: 1, y: 1 }, target);
-  assert.deepEqual(labels(), ['rename tab', 'mark as pending review', 'view context']);
+  assert.deepEqual(labels(), ['rename tab', 'mark as pending review', 'view context', 'sleep']);
   pick('mark as pending review');
   assert.equal(tabStatus(place.t), 'pending');
   watchPane(place.t.panes[0], 'idle', true, 1);
@@ -177,7 +177,7 @@ test('An agent row in the agents section offers marking its pane', () => {
   watchPane(pane, 'idle', true, 0);
   app.openAgentMenu({ x: 1, y: 1 }, pane.id);
   const labels = app.overlay?.kind === 'menu' ? app.overlay.actions.map((a) => app.menuLabel(a)) : [];
-  assert.deepEqual(labels, ['mark as pending review', 'view context', 'close agent']);
+  assert.deepEqual(labels, ['mark as pending review', 'view context', 'sleep', 'close agent']);
   app.chooseMenu(0);
   assert.equal(tabStatus(app.projects[0].workspaces[0].tabs[0]), 'pending');
   app.destroy();
@@ -458,8 +458,9 @@ test('The agent menu offers view context before close agent, which says it needs
   app.openAgentMenu({ x: 1, y: 1 }, pane);
   if (app.overlay?.kind !== 'menu') return assert.fail('no menu');
   const labels = app.overlay.actions.map((a) => app.menuLabel(a));
-  assert.equal(labels[labels.length - 2], 'view context');
-  app.chooseMenu(labels.length - 2);
+  assert.equal(labels[labels.length - 3], 'view context');
+  assert.equal(labels[labels.length - 2], 'sleep');
+  app.chooseMenu(labels.length - 3);
   app.render();
   assert.ok(app.textAt('the demo\'s agents are not real Claude Code sessions'));
   app.destroy();

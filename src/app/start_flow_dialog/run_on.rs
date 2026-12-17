@@ -6,6 +6,7 @@ use crate::app::issues_dialog::run_on::lacking;
 use crate::app::machine_links::checks::Checked;
 use crate::app::overlay::Overlay;
 use crate::control::FlowRun;
+use crate::flows::Flow;
 use crate::flows::start::{Start, There};
 use crate::flows::store::Listing;
 use crate::log;
@@ -14,7 +15,7 @@ use crate::machines::send::Send;
 use crate::project::Hierarchy;
 
 pub(in crate::app) struct Run {
-    pub(in crate::app) name: String,
+    pub(in crate::app) flow: Box<Flow>,
     pub(in crate::app) task: String,
     pub(in crate::app) branch: String,
     pub(in crate::app) workspace: Option<String>,
@@ -63,9 +64,15 @@ impl App {
         let Some(Overlay::StartFlow { start, .. }) = &mut self.overlay else { return };
         start.set_listing(listing, None);
         start.accounts = accounts;
+        self.follow_start_tight();
     }
 
     pub(in crate::app) fn follow_start_flow_run_on(&mut self) {
+        self.read_start_flow_run_on();
+        self.follow_start_tight();
+    }
+
+    fn read_start_flow_run_on(&mut self) {
         let Some(Overlay::StartFlow { start, .. }) = &self.overlay else { return };
         let project = start.project;
         let mut run_on = RunOn::kept(self.run_on_for(project), start.run_on.as_ref());
@@ -135,7 +142,7 @@ impl App {
         let (issue, source) = start.asked.clone().unzip();
         log::info!("flows", "start on a machine", name = target.name, project = id);
         let flow = FlowRun {
-            name: run.name,
+            name: run.flow.name,
             prompt: run.task,
             worktree: Some(run.branch),
             project: Some(id),

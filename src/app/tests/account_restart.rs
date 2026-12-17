@@ -5,7 +5,10 @@ use crate::accounts;
 use crate::agents::Known;
 use crate::agents::claude::fake::FakeClaude;
 use crate::agents::codex::fake::FakeCodex;
+use crate::app::account_restart::Asked;
 use crate::control::{self as wire, Command, Until};
+use crate::flows::run::{Member, Run};
+use crate::flows::{Flow, Role};
 use crate::test_util::write_executable;
 
 mod menu;
@@ -75,8 +78,8 @@ impl Setup {
 
     fn seat_coder(&mut self, pane: u64) {
         let workspace = self.app.projects[0].workspaces[0].id;
-        let mut run = crate::flows::run::Run::new(workspace, crate::flows::Flow::default(), "fix it".into());
-        run.members.push(crate::flows::run::Member { role: "coder".into(), pane });
+        let mut run = Run::new(workspace, Flow::default(), "fix it".into());
+        run.members.push(Member { role: "coder".into(), pane });
         self.app.runs.push(run);
     }
 
@@ -144,6 +147,30 @@ impl Setup {
         });
     }
 
+    fn server_restarted_with_the_agent_asleep(&mut self, pane: u64) {
+        let folder = self.project.path().canonicalize().expect("the project");
+        self.app.projects.pane_by_mut(pane).expect("the pane").sleep(Some(folder));
+        let state = self.app.state();
+        let (mut back, rx) = new_app(self.config.path().join("config.json"));
+        back.set_accounts_dir(&self.config.path().join("accounts"));
+        back.set_default_homes(&self.config.path().join("homes"));
+        back.relist_accounts();
+        back.config.agent_commands.clone_from(&self.app.config.agent_commands);
+        back.config.active_accounts.clone_from(&self.app.config.active_accounts);
+        assert!(back.restore(&state, AREA), "every tab comes back");
+        (self.app, self.rx) = (back, rx);
+    }
+
+    fn claude_coder(&mut self, pane: u64) -> u64 {
+        let workspace = self.app.projects[0].workspaces[0].id;
+        let coder = Role { name: "coder".into(), agent: "claude".into(), ..Role::default() };
+        let mut run = Run::new(workspace, Flow { roles: vec![coder], ..Flow::default() }, "fix it".into());
+        run.id = 71;
+        run.members.push(Member { role: "coder".into(), pane });
+        self.app.runs.push(run);
+        71
+    }
+
     fn transcript(&self, home: &Path) -> PathBuf {
         let dir = self.project.path().canonicalize().expect("canonical project");
         let encoded: String =
@@ -202,6 +229,54 @@ fn saves_the_new_account(setup: &Setup) {
     assert_eq!(saved.agent.as_ref().map(|agent| agent.conversation.as_str()), Some("s1"));
 }
 
+struct Slept {
+    setup: Setup,
+    pane: u64,
+    source: PathBuf,
+    moved: PathBuf,
+}
+
+fn on_work_beside_personal() -> (Setup, u64, PathBuf) {
+    let mut setup = Setup::new(FakeClaude::ANSWERING);
+    let pane = setup.start_on("work");
+    let personal = setup.add("personal").canonicalize().expect("personal");
+    setup.known();
+    (setup, pane, personal)
+}
+
+fn asleep_on_work_after_a_server_restart() -> Slept {
+    let (mut setup, pane, personal) = on_work_beside_personal();
+    let source = setup.transcript(&setup.config.path().join("accounts/claude/work").canonicalize().expect("work"));
+    let moved = setup.transcript(&personal);
+    setup.server_restarted_with_the_agent_asleep(pane);
+    let pane = setup.app.term().expect("the pane").id;
+    Slept { setup, pane, source, moved }
+}
+
+#[test]
+fn a_sleeping_agent_brought_back_by_a_server_restart_takes_its_conversation_to_the_new_account() {
+    let Slept { mut setup, pane, source, moved } = asleep_on_work_after_a_server_restart();
+
+    assert!(setup.app.projects.pane_by(pane).is_some_and(Term::asleep));
+    setup.app.restart_pane(pane, Known::Claude, "personal").expect("the restart starts");
+    setup.restarted(pane);
+
+    assert_eq!(inode(&moved), inode(&source));
+    setup.typed("restarted: --resume s1");
+}
+
+#[test]
+fn a_sleeping_seat_brought_back_by_a_server_restart_moves_with_its_team() {
+    let Slept { mut setup, pane, source, moved } = asleep_on_work_after_a_server_restart();
+    let run = setup.claude_coder(pane);
+
+    assert_eq!(setup.app.ask_team_account(run, Known::Claude, "personal"), Ok(Asked::Waiting));
+    setup.app.restart_team(run).expect("the team restarts");
+    setup.restarted(pane);
+
+    assert_eq!(inode(&moved), inode(&source));
+}
+
 #[test]
 fn the_agent_s_own_login_takes_it_into_the_default_home() {
     let mut setup = Setup::new(FakeClaude::ANSWERING);
@@ -222,10 +297,7 @@ fn the_agent_s_own_login_takes_it_into_the_default_home() {
 
 #[test]
 fn another_conversation_in_the_way_keeps_the_pane_as_it_was() {
-    let mut setup = Setup::new(FakeClaude::ANSWERING);
-    let pane = setup.start_on("work");
-    let personal = setup.add("personal").canonicalize().expect("personal");
-    setup.known();
+    let (mut setup, pane, personal) = on_work_beside_personal();
     let theirs = setup.transcript(&personal);
     std::fs::create_dir_all(theirs.parent().expect("project folder")).expect("project folder");
     std::fs::write(&theirs, "theirs\n").expect("their transcript");

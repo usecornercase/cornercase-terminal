@@ -26,6 +26,8 @@ const BUG_ICON: &str = " ✗ ";
 
 const RESTART_ICON: &str = " ↻ ";
 
+const WARNING_ICON: &str = " ! ";
+
 const TOAST_MARGIN: u16 = 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,6 +36,7 @@ pub(crate) enum ToastIcon {
     Agent(Status),
     Bug,
     Restart,
+    Warning,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,6 +96,7 @@ pub(super) fn draw_toast(f: &mut Frame, view: &View, toast: Toast) {
         }
         ToastIcon::Bug => Span::styled(BUG_ICON, Style::default().fg(Color::Red).add_modifier(Modifier::BOLD)),
         ToastIcon::Restart => Span::styled(RESTART_ICON, Style::default().fg(Color::Cyan)),
+        ToastIcon::Warning => Span::styled(WARNING_ICON, Style::default().fg(Color::Red).add_modifier(Modifier::BOLD)),
     };
     let border = Style::default().fg(icon.style.fg.unwrap_or(Color::Green));
     f.render_widget(Clear, r);

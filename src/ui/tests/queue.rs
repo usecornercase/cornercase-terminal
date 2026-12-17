@@ -171,6 +171,18 @@ fn renders_the_kinds_of_time_in_an_open_list() {
     insta::assert_snapshot!(shown(f, 100, 24).backend());
 }
 
+#[rstest]
+#[case::any_machine(None, "starts on the machine with room, in turn")]
+#[case::this_computer(Some("this computer"), "starts on this computer when it has room, in turn")]
+#[case::one_machine(Some("vps"), "starts on vps when it has room, in turn")]
+fn an_entry_that_waits_for_room_says_where_it_starts(#[case] machine: Option<&str>, #[case] hint: &str) {
+    let mut f = form("Fix the login form", None);
+    f.when = When::Free.combo();
+    f.machine = machine.map(String::from);
+    let shown = lines(&shown(f, 100, 24));
+    assert!(shown.iter().any(|line| line.contains(hint)), "{shown:?}");
+}
+
 #[test]
 fn a_date_shows_its_day_and_its_clock_and_a_tab_shows_no_branch() {
     let mut f = form("Fix the login form", None);

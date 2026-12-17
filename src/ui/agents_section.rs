@@ -10,7 +10,7 @@ use super::layout::{Areas, Border};
 use super::rows::{MIN_MENU_ROW_WIDTH, draw_close_in};
 use super::rows::{Rows, Tags, draw_hidden, draw_rail, marker, row_close_button};
 use super::sections::draw_section_title;
-use super::theme::status_icon;
+use super::theme::{agent_icon, status_icon};
 use super::widgets::{button_style, dim, draw_band, draw_button, draw_separator, middle};
 use super::workspaces::{DetailLine, Details, Guide, MachineTag, draw_details, draw_guide};
 use super::workspaces::{dim_row, machine_span, seen_note, spin};
@@ -125,7 +125,7 @@ pub(super) fn draw_agent(f: &mut Frame, view: &View, r: Rect, pitch: u16, entry:
     let spin = spin(machine, view.spin);
     let mut line = vec![marker(entry.active), Span::raw(" ".repeat(GUIDE_STEP * entry.depth))];
     if let Some(status) = entry.status {
-        line.extend([status_icon(view.muted, status, spin), Span::raw(" ")]);
+        line.extend([agent_icon(view.muted, status, spin, entry.details.asleep), Span::raw(" ")]);
     }
     let indent = line.iter().map(Span::width).sum::<usize>();
     let close = agent_close(r, pitch);

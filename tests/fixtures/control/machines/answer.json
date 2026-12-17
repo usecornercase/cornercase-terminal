@@ -2,7 +2,11 @@
   "here": {
     "icon": "▭",
     "name": "mac",
-    "version": "0.12.225"
+    "version": "0.12.225",
+    "pressure": {
+      "memory": "high",
+      "cpu": "normal"
+    }
   },
   "machines": [
     {
@@ -16,7 +20,11 @@
       "seen": "2026-10-29T10:00:00.000Z",
       "error": null,
       "updating": false,
-      "problem": null
+      "problem": null,
+      "pressure": {
+        "memory": "normal",
+        "cpu": "critical"
+      }
     },
     {
       "name": "pi",

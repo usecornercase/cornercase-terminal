@@ -14,6 +14,7 @@ use super::theme::status_icon;
 use super::widgets::{
     button_style, button_width, centered, draw_band, draw_button, draw_separator, middle, sidebar_hovered,
 };
+use crate::pressure::{self, Level, Resource};
 use crate::text::{CRUMB_SEPARATOR, truncate_left, truncate_right};
 
 #[cfg(test)]
@@ -63,15 +64,7 @@ pub(super) fn draw_footer(f: &mut Frame, view: &View, areas: &Areas) {
         let style = button_style(view, help, Style::default().fg(view.muted), Color::Cyan);
         draw_button(f, help, "", HELP_LABEL, style);
     }
-    let queue = queue_button(areas.more, view.queue_waiting);
-    let more = more_button(areas.more);
-    if queue.is_empty() {
-        draw_more_button(f, view, more);
-    } else {
-        let style = button_style(view, queue, Style::default().fg(Color::Yellow), Color::Cyan);
-        draw_button(f, queue, "", &queue_label(view.queue_waiting), style);
-        draw_more_button(f, view, Rect { width: queue.x - more.x, ..more });
-    }
+    draw_more_row(f, view, areas.more);
     let worktrees = worktrees_button(areas.worktrees);
     if !worktrees.is_empty() {
         let style = button_style(view, worktrees, Style::default().fg(view.muted), Color::Cyan);
@@ -89,6 +82,24 @@ pub(super) fn draw_footer(f: &mut Frame, view: &View, areas: &Areas) {
         let style = button_style(view, r, Style::default().fg(view.muted), Color::Cyan);
         draw_button(f, r, "", &text, style);
     }
+}
+
+fn draw_more_row(f: &mut Frame, view: &View, row: Rect) {
+    let more = more_button(row);
+    let mut end = more.right();
+    let (pressure, label) = pressure_button(row, view.pressure);
+    if let Some((_, level)) = view.pressure.filter(|_| !pressure.is_empty()) {
+        let style = button_style(view, pressure, Style::default().fg(pressure_colour(level)), Color::Cyan);
+        draw_button(f, pressure, "", &label, style);
+        end = pressure.x;
+    }
+    let queue = queue_button(row, view.queue_waiting, view.pressure);
+    if !queue.is_empty() {
+        let style = button_style(view, queue, Style::default().fg(Color::Yellow), Color::Cyan);
+        draw_button(f, queue, "", &queue_label(view.queue_waiting), style);
+        end = queue.x;
+    }
+    draw_more_button(f, view, Rect { width: end.saturating_sub(more.x), ..more });
 }
 
 pub(crate) fn recap_button(row: Rect) -> Rect {
@@ -141,13 +152,38 @@ pub(crate) fn queue_label(waiting: usize) -> String {
     format!("queue {waiting}")
 }
 
-pub(crate) fn queue_button(more: Rect, waiting: usize) -> Rect {
+pub(crate) fn queue_button(more: Rect, waiting: usize, pressure: Option<(Resource, Level)>) -> Rect {
     let room = more_button(more);
+    let (taken, _) = pressure_button(more, pressure);
+    let room = if taken.is_empty() { room } else { Rect { width: taken.x.saturating_sub(room.x), ..room } };
     let width = button_width(&queue_label(waiting));
     if waiting == 0 || room.width < button_width(MORE_LABEL) + width + 2 {
         return Rect::default();
     }
     Rect { x: room.right() - width, width, ..room }
+}
+
+pub(super) fn pressure_label(resource: Resource, level: Level) -> String {
+    pressure::label(resource, level)
+}
+
+pub(super) fn pressure_colour(level: Level) -> Color {
+    if level == Level::Critical { Color::Red } else { Color::Yellow }
+}
+
+pub(crate) fn pressure_button(more: Rect, pressure: Option<(Resource, Level)>) -> (Rect, String) {
+    let room = more_button(more);
+    pressure
+        .into_iter()
+        .flat_map(|(resource, level)| [pressure::label(resource, level), pressure::short_label(resource, level)])
+        .find(|label| room.width >= button_width(MORE_LABEL) + button_width(label) + 2)
+        .map_or_else(
+            || (Rect::default(), String::new()),
+            |label| {
+                let width = button_width(&label);
+                (Rect { x: room.right() - width, width, ..room }, label)
+            },
+        )
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

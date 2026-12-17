@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use ratatui::Frame;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -157,14 +159,18 @@ pub(crate) fn hit(screen: Rect, form: &Form, pos: Position) -> Option<Hit> {
     })
 }
 
-fn hint(form: &Form) -> &'static str {
-    match form.kind() {
+fn hint(form: &Form) -> Cow<'static, str> {
+    let text = match form.kind() {
         When::At => "today or tomorrow",
         When::Every => "at least 30 minutes apart",
         When::Tomorrow | When::On | When::In | When::Daily | When::Weekdays | When::Weekly => "",
         When::ClaudeReset | When::CodexReset => "read from the plan when you save",
-        When::Free => "starts on the machine with room, in turn",
-    }
+        When::Free => match &form.machine {
+            Some(machine) => return format!("starts on {machine} when it has room, in turn").into(),
+            None => "starts on the machine with room, in turn",
+        },
+    };
+    text.into()
 }
 
 fn draw_labels(f: &mut Frame, view: &View, screen: Rect, form: &Form) {
