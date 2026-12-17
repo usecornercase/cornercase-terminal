@@ -44,7 +44,7 @@ mod imp {
     #[cfg(target_os = "macos")]
     fn cap() -> Option<u64> {
         const OPEN_MAX: u64 = 10_240;
-        Some(per_process().map_or(OPEN_MAX, |most| most.min(OPEN_MAX)))
+        per_process().map(|most| most.min(OPEN_MAX)).or(Some(OPEN_MAX))
     }
 
     #[cfg(not(target_os = "macos"))]
