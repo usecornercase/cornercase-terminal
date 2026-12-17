@@ -143,6 +143,12 @@ Something went wrong inside cornercase itself. It dropped only what it was doing
 
 If the message keeps coming back, or the screen stays blank, the bug happens every time cornercase checks or draws something. Your shells still run, so finish what you're doing, then restart the server with `cornercase kill-server` (it closes them) and start cornercase again, or update once a fix is out.
 
+### Commands fail with "the cornercase server stopped before answering" when many tabs are open
+
+Every shell holds a few files open in the server, so a server with many tabs can reach the system's limit on open files. From then on it turns away new connections: commands such as `cornercase status` fail, while a window that is already open keeps working, and a restart may leave tabs out. [`server.log`](#the-server-log) then has a line with `server: out of open files`.
+
+The server raises its own limit when it starts, as far as the system lets it: to the hard limit (`ulimit -Hn`), and on macOS to at most 10240. The line `server: open files limit=… was=…` near the start of the log shows what it got. If that number is low, raise the hard limit (on Linux in `/etc/security/limits.conf` or your service's `LimitNOFILE`), then restart the server with `cornercase kill-server` and start cornercase again. Put `session.json.bak` back first if tabs were left out (see [My session didn't come back](#my-session-didnt-come-back)).
+
 ### The phone app cannot reach the computer
 
 Check, in this order:

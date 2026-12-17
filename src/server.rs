@@ -278,6 +278,7 @@ pub(crate) fn run() -> Result<()> {
     if let Err(e) = log::start(&paths::log(), level) {
         eprintln!("cornercase server: cannot write its log to {}: {e}", paths::log().display());
     }
+    startup::raise_open_files();
     if let Some(state) = path.parent().filter(|dir| dir.is_absolute())
         && let Err(e) = leave_launch_folder(state)
     {
@@ -322,13 +323,21 @@ fn lock(path: &Path) -> Result<File> {
 }
 
 fn spawn_acceptor(listener: UnixListener, tx: Sender<ServerEvent>) {
-    thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            if tx.send(ServerEvent::Accepted(stream)).is_err() {
-                return;
+    thread::spawn(move || accept_all(&listener, &tx));
+}
+
+fn accept_all(listener: &UnixListener, tx: &Sender<ServerEvent>) {
+    let mut said = None;
+    for stream in listener.incoming() {
+        match stream {
+            Ok(stream) => {
+                if tx.send(ServerEvent::Accepted(stream)).is_err() {
+                    return;
+                }
             }
+            Err(error) => said = startup::refused(&error, said),
         }
-    });
+    }
 }
 
 fn spawn_signal_thread(tx: Sender<ServerEvent>) -> Result<()> {

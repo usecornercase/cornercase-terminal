@@ -146,3 +146,23 @@ fn a_new_install_shows_the_tour_on_its_first_window() {
 
     session.wait_for_file("tour.json", "the tour is marked as offered", |text| text.contains("\"offered\": true"));
 }
+
+#[cfg(unix)]
+#[test]
+fn a_server_started_under_a_low_open_file_limit_raises_it() {
+    let session = Session::new();
+    let bin = env!("CARGO_BIN_EXE_cornercase");
+    let out = session
+        .cold_command_of(std::path::Path::new("/bin/sh"))
+        .args(["-c", r#"ulimit -Sn 256 && exec "$0" start-server"#, bin])
+        .output()
+        .expect("run start-server under a low limit");
+    assert!(out.status.success(), "start-server failed: {out:?}");
+
+    session.wait_for_file("server.log", "the log says the open files limit", |log| log.contains("open files limit="));
+    let log = std::fs::read_to_string(session.dir.join("server.log")).expect("the server log");
+    let line = log.lines().find(|line| line.contains("server: open files")).expect("the open files line");
+    assert!(line.ends_with("was=256"), "{line}");
+    let limit = line.split_whitespace().find_map(|field| field.strip_prefix("limit=")).expect("a limit");
+    assert!(limit == "unlimited" || limit.parse::<u64>().expect("a number") > 256, "{line}");
+}
