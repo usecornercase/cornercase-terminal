@@ -81,6 +81,7 @@ mod imp {
 
     use super::Raised;
 
+    #[expect(clippy::unnecessary_wraps, reason = "the same signature as the Unix imp, which can fail")]
     pub(crate) fn raise() -> io::Result<Option<Raised>> {
         Ok(None)
     }
