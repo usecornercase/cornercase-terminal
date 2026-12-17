@@ -2,6 +2,10 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.32
+
+- Two tests of starting an agent with a mode and a model, and one of opening a file from the changes panel, no longer fail now and then by reading the fake agent's or editor's output before it is fully written. Nothing changes in the app.
+
 ## 0.14.31
 
 - **Let idle agents sleep to free their memory.** **sleep** in a tab's ` ⋯ ` or an agent's row menu ends the agent's process and everything it started (its MCP servers, language servers, background commands), and keeps the pane with its last screen, dimmed, under ` claude is asleep ` and a ` wake ` button. Its row shows `☾` in the colour of the status it had, and the toast says how much memory it freed.
