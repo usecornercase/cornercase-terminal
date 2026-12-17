@@ -167,6 +167,13 @@ fn logging_claude(dir: &Path, args: &[&str]) -> (App, Receiver<AppEvent>, PathBu
 }
 
 #[cfg(unix)]
+fn logged_args(app: &mut App, rx: &Receiver<AppEvent>, log: &Path) -> String {
+    let line = || std::fs::read_to_string(log).ok().filter(|text| text.ends_with('\n'));
+    refreshing(app, rx, "the agent logs its arguments", |_| line().is_some());
+    line().expect("the arguments")
+}
+
+#[cfg(unix)]
 #[test]
 fn start_with_a_mode_and_a_model_types_them_in_place_of_the_settings() {
     let dir = TempDir::new();
@@ -181,8 +188,7 @@ fn start_with_a_mode_and_a_model_types_them_in_place_of_the_settings() {
 
     ask(&mut app, None, Command::StartWith(start));
 
-    refreshing(&mut app, &rx, "the agent starts", |_| log.exists());
-    let typed = std::fs::read_to_string(&log).expect("the arguments");
+    let typed = logged_args(&mut app, &rx, &log);
     assert_eq!(typed.trim(), "--permission-mode plan --model opus --effort high");
 }
 
@@ -195,8 +201,7 @@ fn start_with_the_default_mode_types_the_settings_arguments_without_their_mode()
 
     ask(&mut app, None, Command::StartWith(start));
 
-    refreshing(&mut app, &rx, "the agent starts", |_| log.exists());
-    let typed = std::fs::read_to_string(&log).expect("the arguments");
+    let typed = logged_args(&mut app, &rx, &log);
     assert_eq!(typed.trim(), "--model haiku");
 }
 

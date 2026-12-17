@@ -242,7 +242,10 @@ mod every_project {
             let editor = scripts.path().join("editor");
             let reads = "#!/bin/sh\nIFS= read -r line\nprintf '%s' \"$line\" > got\nIFS= read -r line\n";
             write_executable(&agent, reads);
-            write_executable(&editor, "#!/bin/sh\nprintf '%s\n' \"$PWD\" \"$@\" > editor-got\nIFS= read -r line\n");
+            write_executable(
+                &editor,
+                "#!/bin/sh\nprintf '%s\n' \"$PWD\" \"$@\" > editor-got.tmp && mv editor-got.tmp editor-got\nIFS= read -r line\n",
+            );
             Self { first, second, scripts, agent, editor }
         }
 
