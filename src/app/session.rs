@@ -162,16 +162,22 @@ impl App {
             term.bot = pane.bot.clone().filter(|id| self.panels.bots.by_id(id).is_some());
             term.fold =
                 pane.agent.as_ref().filter(|_| pane.collapsed).map(|agent| By::Conversation(Conversation::of(agent)));
-            let lost = self.account_gone(term.id, pane.agent.as_ref(), &gone);
+            let consumed = reopen && pane.closed.is_some();
+            let exited = consumed
+                .then_some(pane.exited_agent.as_ref())
+                .flatten()
+                .filter(|agent| role.is_some_and(|role| role.agent == agent.kind));
+            let agent = pane.agent.as_ref().or(exited);
+            let lost = self.account_gone(term.id, agent, &gone);
             if apart {
                 log::warning!("server", "a role's worktree is gone, so its agent does not resume", pane = term.id);
                 let name = role.map(|role| role.name.as_str()).unwrap_or_default();
                 let message = format!("the worktree of {name} is gone: it works in the run's worktree now");
                 self.messages.toast = Some(Toast::new(message, ui::ToastIcon::Bug));
-            } else if !lost && !term.asleep() && self.resume(&mut term, pane.agent.as_ref(), role, (run, reopen)) {
+            } else if !lost && !term.asleep() && self.resume(&mut term, agent, role, (run, reopen)) {
                 term.agent.restore(pane.done, pane.pending);
             }
-            if !apart {
+            if !apart && !consumed {
                 term.exited_agent.clone_from(&pane.exited_agent);
             }
             if let Some(old) = pane.id {

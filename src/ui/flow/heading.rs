@@ -16,7 +16,7 @@ use crate::ui::{AccountPill, put};
 const RUNNING: &str = "running";
 const REACHED: &str = "reached its end";
 const LEAD_BUTTON: &str = " orchestrator ";
-const STOP_BUTTON: &str = " stop ";
+const STOP_BUTTON: &str = " stop… ";
 const NOW_BUTTON: &str = " now ";
 const CANCEL_BUTTON: &str = " cancel ";
 const NOT_RUN: &str = "not run since the last change";

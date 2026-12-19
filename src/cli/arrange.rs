@@ -157,7 +157,12 @@ fn closing_lines(closing: &AgentClosing) -> Vec<String> {
     if !closing.keeps.is_empty() {
         lines.push(format!("keeps running: {}", pane_list(&closing.keeps, true)));
     }
-    lines.extend(closing.run.map(|run| format!("flow run {run} ends")));
+    lines.extend(closing.run.map(|run| {
+        format!(
+            "flow run {run} ends; use agents close --workspace {} or --keep to keep it to reopen",
+            closing.workspace
+        )
+    }));
     lines
 }
 

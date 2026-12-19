@@ -45,6 +45,10 @@ pub(super) const DELETE_SUBMIT: &str = "delete";
 
 pub(super) const CLOSE_SUBMIT: &str = "close";
 
+pub(super) const PAUSE_SUBMIT: &str = "pause";
+
+pub(super) const END_RUN_SUBMIT: &str = "end run";
+
 pub(super) const FORCE_REMOVE_SUBMIT: &str = "remove anyway";
 
 pub(super) const DISCARD_SUBMIT: &str = "discard";
@@ -393,6 +397,7 @@ impl Overlay {
             Self::CloseAgents(_) => CLOSE_AGENTS_SUBMIT,
             Self::FlowAccountNow(_) => RESTART_NOW,
             Self::ForgetAgents { .. } => FORGET_SUBMIT,
+            Self::CloseAgent(dialog) if dialog.pause.is_some() => PAUSE_SUBMIT,
             Self::CloseProject { .. }
             | Self::CloseWorkspace { .. }
             | Self::CloseTab { .. }

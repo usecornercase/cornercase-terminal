@@ -111,6 +111,24 @@ fn confirming_asks_again_when_another_agent_joined_the_plan() {
 }
 
 #[test]
+fn confirming_asks_again_when_another_agent_joined_a_listed_tab() {
+    let (mut app, _rx, _dirs) = with_agents();
+    let pane = app.projects[0].workspaces[0].tabs[0].panes[0].id;
+    app.projects.pane_by_mut(pane).expect("the pane").agent.update(Some(Activity::Working), true, Instant::now());
+    close_from_menu(&mut app);
+    let split = app.split_pane(pane, Dir::Right, AREA, false).expect("split").expect("a new pane");
+    let term = app.projects.pane_by_mut(split).expect("the new pane");
+    term.agent.follow(Some("claude"));
+    term.agent.update(Some(Activity::Idle), true, Instant::now());
+    resumable(&mut app, split);
+
+    app.confirm_close_agents();
+
+    assert!(matches!(app.overlay, Some(Overlay::CloseAgents(_))));
+    assert_eq!(tab_count(&app), 3);
+}
+
+#[test]
 fn the_row_shows_a_reopen_tag_that_brings_the_agents_back() {
     let (mut app, rx, _dirs) = with_agents();
     close_from_menu(&mut app);

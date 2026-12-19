@@ -44,6 +44,7 @@ impl Plan {
         let new = |now: &[u64], then: &[u64]| now.iter().any(|id| !then.contains(id));
         self.run != shown.run
             || new(&self.tabs, &shown.tabs)
+            || new(&self.agents, &shown.agents)
             || new(&self.cut, &shown.cut)
             || new(&self.fresh, &shown.fresh)
             || new(&self.others, &shown.others)
@@ -132,7 +133,9 @@ impl App {
     fn starts_over(&self, term: &Term, run: Option<&Run>) -> bool {
         let role = run.and_then(|run| run.flow.role(run.role_of(term.id)?));
         let dir = run.and_then(|run| run.dir.as_deref());
-        term.resume.as_ref().and_then(|agent| self.resume_line(role, agent, dir)).is_none()
+        let exited = term.exited_agent.as_ref();
+        let agent = term.resume.as_ref().or(exited.filter(|agent| role.is_some_and(|role| role.agent == agent.kind)));
+        agent.and_then(|agent| self.resume_line(role, agent, dir)).is_none()
     }
 
     pub(in crate::app) fn close_agents(&mut self, plan: &Plan) {

@@ -1,10 +1,12 @@
 use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
+use ratatui::text::Line;
 
 use super::App;
+use super::closed_agents::Plan as AgentsPlan;
 use super::control::{conflict, none};
 use super::input::wheel;
-use super::overlay::{CLOSE_SUBMIT, Overlay};
+use super::overlay::{CLOSE_SUBMIT, END_RUN_SUBMIT, Overlay, PAUSE_SUBMIT};
 use super::toast::Toast;
 use crate::agents::closing::{self, Closing, Pane};
 use crate::control::contract::{Code, Refusal};
@@ -37,8 +39,14 @@ impl Plan {
 #[derive(Debug)]
 pub(super) struct CloseAgent {
     pub(super) plan: Plan,
+    pub(super) pause: Option<AgentsPlan>,
     pub(super) scroll: usize,
-    pub(super) stop: bool,
+}
+
+impl CloseAgent {
+    fn labels(&self) -> (&'static str, Option<&'static str>) {
+        if self.pause.is_some() { (PAUSE_SUBMIT, Some(END_RUN_SUBMIT)) } else { (CLOSE_SUBMIT, None) }
+    }
 }
 
 impl App {
@@ -88,10 +96,16 @@ impl App {
     }
 
     pub(super) fn ask_stop_run(&mut self, pane: u64) {
-        match self.close_plan(pane, false) {
-            Ok(plan) => self.overlay = Some(Overlay::CloseAgent(Box::new(CloseAgent { plan, scroll: 0, stop: true }))),
+        match self.stop_run_dialog(pane) {
+            Ok(dialog) => self.overlay = Some(Overlay::CloseAgent(Box::new(dialog))),
             Err(refusal) => self.refused_close(&refusal),
         }
+    }
+
+    fn stop_run_dialog(&self, pane: u64) -> Result<CloseAgent, Refusal> {
+        let plan = self.close_plan(pane, false)?;
+        let pause = self.agents_close_plan(plan.place.1)?;
+        Ok(CloseAgent { plan, pause: Some(pause), scroll: 0 })
     }
 
     fn refused_close(&mut self, refusal: &Refusal) {
@@ -101,27 +115,66 @@ impl App {
     }
 
     fn open_close_agent(&mut self, plan: Plan) {
-        self.overlay = Some(Overlay::CloseAgent(Box::new(CloseAgent { plan, scroll: 0, stop: false })));
+        self.overlay = Some(Overlay::CloseAgent(Box::new(CloseAgent { plan, pause: None, scroll: 0 })));
     }
 
     pub(super) fn confirm_close_agent(&mut self) {
         let Some(Overlay::CloseAgent(dialog)) = self.overlay.take() else { return };
-        match self.close_plan(dialog.plan.pane, !dialog.stop) {
-            Err(refusal) => self.refused_close(&refusal),
-            Ok(plan) if plan.grew(&dialog.plan) => {
-                self.overlay = Some(Overlay::CloseAgent(Box::new(CloseAgent { plan, scroll: 0, stop: dialog.stop })));
-            }
-            Ok(plan) => {
-                log::info!(
-                    "agents",
-                    "close agent",
-                    pane = plan.pane,
-                    tabs = plan.closing.tabs.len(),
-                    run = plan.run.is_some()
-                );
-                self.close_tabs(&plan.closing.tabs);
-            }
+        if dialog.pause.is_some() {
+            self.confirm_pause(*dialog);
+        } else {
+            self.confirm_plain_close(&dialog);
         }
+    }
+
+    fn confirm_plain_close(&mut self, dialog: &CloseAgent) {
+        match self.close_plan(dialog.plan.pane, true) {
+            Err(refusal) => self.refused_close(&refusal),
+            Ok(plan) if plan.grew(&dialog.plan) => self.open_close_agent(plan),
+            Ok(plan) => self.close_ending_run(&plan),
+        }
+    }
+
+    fn confirm_pause(&mut self, dialog: CloseAgent) {
+        let Some(shown) = dialog.pause else { return };
+        match self.agents_close_plan(dialog.plan.place.1) {
+            Err(refusal) => self.refused_agents(&refusal),
+            Ok(plan) if plan.grew(&shown) => {
+                let end = self.close_plan(dialog.plan.pane, false).unwrap_or(dialog.plan);
+                self.show_stop_run(end, plan);
+            }
+            Ok(plan) => self.close_agents_with_toast(&plan),
+        }
+    }
+
+    pub(super) fn confirm_end_run(&mut self) {
+        let Some(Overlay::CloseAgent(dialog)) = self.overlay.take() else { return };
+        let dialog = *dialog;
+        if dialog.pause.is_none() {
+            return;
+        }
+        match self.close_plan(dialog.plan.pane, false) {
+            Err(refusal) => self.refused_close(&refusal),
+            Ok(plan) if plan.grew(&dialog.plan) => self.reshow_stop_run(dialog, plan),
+            Ok(plan) => self.close_ending_run(&plan),
+        }
+    }
+
+    fn reshow_stop_run(&mut self, dialog: CloseAgent, plan: Plan) {
+        let pause = self.agents_close_plan(plan.place.1).ok().or(dialog.pause);
+        if let Some(pause) = pause {
+            self.show_stop_run(plan, pause);
+        }
+    }
+
+    fn show_stop_run(&mut self, plan: Plan, pause: AgentsPlan) {
+        let dialog = CloseAgent { plan, pause: Some(pause), scroll: 0 };
+        self.overlay = Some(Overlay::CloseAgent(Box::new(dialog)));
+    }
+
+    fn close_ending_run(&mut self, plan: &Plan) {
+        log::info!("agents", "close agent", pane = plan.pane, tabs = plan.closing.tabs.len(), run = plan.run.is_some());
+        self.close_tabs(&plan.closing.tabs);
     }
 
     pub(in crate::app) fn close_tabs(&mut self, tabs: &[u64]) {
@@ -150,9 +203,14 @@ impl App {
         if ev.kind != MouseEventKind::Down(MouseButton::Left) {
             return;
         }
-        let [submit, cancel] = ui::update_buttons(area, CLOSE_SUBMIT, ui::CANCEL_LABEL);
+        let Some(Overlay::CloseAgent(dialog)) = &self.overlay else { return };
+        let (submit_label, extra_label) = dialog.labels();
+        let [submit, cancel] = ui::update_buttons(area, submit_label, ui::CANCEL_LABEL);
+        let extra = extra_label.map(|label| ui::update_extra(area, submit_label, ui::CANCEL_LABEL, label));
         if submit.contains(pos) {
             self.confirm_close_agent();
+        } else if extra.is_some_and(|r| r.contains(pos)) {
+            self.confirm_end_run();
         } else if cancel.contains(pos) {
             self.overlay = None;
         }
@@ -160,16 +218,26 @@ impl App {
 
     fn scroll_close_agent(&mut self, delta: isize, area: Rect) {
         let Some(Overlay::CloseAgent(dialog)) = &self.overlay else { return };
-        let lines = self.close_agent_notes(&dialog.plan, area).len();
+        let lines = self.dialog_notes(dialog, area).len();
         let scroll = ui::update_scroll(area, lines, dialog.scroll.saturating_add_signed(delta));
         if let Some(Overlay::CloseAgent(dialog)) = &mut self.overlay {
             dialog.scroll = scroll;
         }
     }
 
+    fn dialog_notes(&self, dialog: &CloseAgent, area: Rect) -> Vec<Line<'static>> {
+        match &dialog.pause {
+            Some(pause) => self.stop_run_notes(&dialog.plan, pause, area),
+            None => self.close_agent_notes(&dialog.plan, area),
+        }
+    }
+
     pub(super) fn close_agent_view(&self, dialog: &CloseAgent, area: Rect) -> ui::Overlay {
-        let notes = self.close_agent_notes(&dialog.plan, area);
+        let notes = self.dialog_notes(dialog, area);
         let scroll = ui::update_scroll(area, notes.len(), dialog.scroll);
+        if dialog.pause.is_some() {
+            return Self::stop_run_view(notes, scroll);
+        }
         ui::Overlay::Update(ui::Update {
             title: TITLE,
             message: self.close_agent_heading(&dialog.plan),
@@ -178,6 +246,19 @@ impl App {
             note: None,
             submit: CLOSE_SUBMIT,
             extra: None,
+            cancel: ui::CANCEL_LABEL,
+        })
+    }
+
+    fn stop_run_view(notes: Vec<Line<'static>>, scroll: usize) -> ui::Overlay {
+        ui::Overlay::Update(ui::Update {
+            title: message::STOP_TITLE,
+            message: message::STOP_MESSAGE.to_string(),
+            notes,
+            scroll,
+            note: None,
+            submit: PAUSE_SUBMIT,
+            extra: Some(END_RUN_SUBMIT),
             cancel: ui::CANCEL_LABEL,
         })
     }

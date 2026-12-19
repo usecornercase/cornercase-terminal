@@ -706,77 +706,7 @@ mod team_rows {
     }
 }
 
-mod buttons {
-    use super::*;
-
-    fn press(app: &mut App, text: &str) {
-        let at = spot(app, text);
-        click_in(app, Position::new(at.x + 1, at.y), TALL);
-    }
-
-    #[test]
-    fn the_orchestrator_button_goes_to_its_pane() {
-        let (mut app, _rx, _dir) = team();
-        app.show_flow();
-        let reviewer = pane(&app, "reviewer");
-        app.jump_to_pane(reviewer);
-        press(&mut app, "orchestrator ");
-        assert_eq!(app.term().map(|term| term.id), Some(pane(&app, ORCHESTRATOR)));
-    }
-
-    #[test]
-    fn stop_asks_before_closing_the_team() {
-        let (mut app, _rx, _dir) = team();
-        give_agents(&mut app);
-        app.show_flow();
-        press(&mut app, " stop ");
-        let Some(Overlay::CloseAgent(dialog)) = &app.overlay else { panic!("no confirmation") };
-        assert_eq!(dialog.plan.pane, pane(&app, ORCHESTRATOR));
-        assert!(dialog.plan.run.is_some());
-    }
-
-    #[test]
-    fn stop_works_before_any_agent_reports_status() {
-        let (mut app, _rx, _dir) = team();
-        app.show_flow();
-        press(&mut app, " stop ");
-        let Some(Overlay::CloseAgent(dialog)) = &app.overlay else { panic!("no confirmation") };
-        assert_eq!(dialog.plan.pane, pane(&app, ORCHESTRATOR));
-        send_key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
-        app.refresh(Instant::now());
-        assert!(app.runs.all().is_empty());
-    }
-
-    #[test]
-    fn stop_confirmed_closes_every_member_and_the_panel_goes() {
-        let (mut app, _rx, _dir) = team();
-        give_agents(&mut app);
-        app.show_flow();
-        press(&mut app, " stop ");
-        send_key(&mut app, KeyCode::Enter, KeyModifiers::NONE);
-        app.refresh(Instant::now());
-        assert!(app.runs.all().is_empty());
-        assert!(!app.has_run());
-    }
-
-    #[test]
-    fn stop_picks_the_first_member_whose_pane_is_still_there() {
-        let (mut app, rx, _dir) = team();
-        give_agents(&mut app);
-        let orchestrator = pane(&app, ORCHESTRATOR);
-        let at = app.projects.tab_of_pane(orchestrator).expect("its tab");
-        app.close_tab(at);
-        wait_until_within("the tab is gone", Duration::from_secs(10), || {
-            drain(&mut app, &rx);
-            app.refresh(Instant::now());
-            app.projects.pane_by(orchestrator).is_none()
-        });
-        app.show_flow();
-        press(&mut app, " stop ");
-        let Some(Overlay::CloseAgent(dialog)) = &app.overlay else { panic!("no confirmation") };
-        assert_eq!(dialog.plan.pane, pane(&app, "coder"));
-    }
-}
+mod buttons;
 
 mod history {
     use super::*;

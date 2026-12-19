@@ -511,7 +511,7 @@ test('the Flow panel shows file sizes, and open folder and stop need a real corn
   app.pointerUp();
   assert.match(app.toast?.text ?? '', /the demo opens no other apps/);
   app.advance(7000);
-  const stop = app.textAt(' stop ');
+  const stop = app.textAt(' stop… ');
   assert.ok(stop);
   app.pointerDown(stop.x + 1, stop.y, 0);
   app.pointerUp();

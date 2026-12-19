@@ -3,12 +3,20 @@ use ratatui::text::Line;
 
 use super::Plan;
 use crate::app::App;
+use crate::app::closed_agents::Plan as AgentsPlan;
 use crate::app::worktrees_dialog::wrap;
 use crate::project::{Hierarchy, Tab};
 use crate::term::Term;
 use crate::ui;
 
 const INDENT: &str = "  ";
+
+pub(super) const STOP_TITLE: &str = "Pause or end run";
+
+pub(super) const STOP_MESSAGE: &str = concat!(
+    "Pausing keeps the run: ▶ on the workspace resumes saved conversations; missing or non-resumable roles ",
+    "start a new one. Ending the run closes its team for good: it cannot be reopened."
+);
 
 impl App {
     pub(super) fn close_agent_heading(&self, plan: &Plan) -> String {
@@ -32,6 +40,64 @@ impl App {
         let elsewhere = self.closing_children(plan, &plan.closing.elsewhere, false);
         lines.extend(section("Child agents started elsewhere keep running:", elsewhere));
         wrap(lines, ui::update_notes(area).width)
+    }
+
+    pub(super) fn stop_run_notes(&self, end: &Plan, pause: &AgentsPlan, area: Rect) -> Vec<Line<'static>> {
+        let mut lines = self.close_agents_turn_notes(pause, "closing");
+        lines.extend(section("Also stops:", self.stop_run_stops(end, pause)));
+        lines
+            .extend(section("Child agents that close with it:", self.closing_children(end, &end.closing.inside, true)));
+        let elsewhere = self.closing_children(end, &end.closing.elsewhere, false);
+        lines.extend(section("Child agents started elsewhere keep running:", elsewhere));
+        wrap(lines, ui::update_notes(area).width)
+    }
+
+    fn stop_run_stops(&self, end: &Plan, pause: &AgentsPlan) -> Vec<String> {
+        let mut seen = Vec::new();
+        let mut stops = Vec::new();
+        for &pane in end.stops.iter().chain(&pause.agents).chain(&pause.others) {
+            if seen.contains(&pane) {
+                continue;
+            }
+            seen.push(pane);
+            if let Some(item) = self.stop_run_stop(end, pause, pane) {
+                stops.push(item);
+            }
+        }
+        stops
+    }
+
+    fn stop_run_stop(&self, end: &Plan, pause: &AgentsPlan, pane: u64) -> Option<String> {
+        if self.stop_run_main(end, pane) {
+            return None;
+        }
+        let term = self.projects.pane_by(pane)?;
+        let at = self.projects.tab_of_pane(pane)?;
+        let tab = self.projects.tab(at);
+        let lead = self.projects.tab_of_pane(end.pane).map(|at| self.projects.tab(at).id);
+        let place = if Some(tab.id) == lead {
+            "in the same tab".to_string()
+        } else {
+            format!("in the tab {}", tab.label(&self.config))
+        };
+        let line = format!("{}, {place}", self.closing_pane(term));
+        let in_pause = pause.agents.contains(&pane) || pause.others.contains(&pane);
+        let in_end = end.stops.contains(&pane);
+        let line = match (in_pause, in_end) {
+            (true, false) => format!("{line} (pausing only)"),
+            (false, true) => format!("{line} (end run only)"),
+            _ => line,
+        };
+        Some(line)
+    }
+
+    fn stop_run_main(&self, end: &Plan, pane: u64) -> bool {
+        let team = self.run_of(end.place.1).is_some_and(|run| run.members.iter().any(|member| member.pane == pane));
+        let child = self
+            .projects
+            .pane_by(pane)
+            .is_some_and(|term| term.agent.status().is_some() && end.closing.inside.contains(&pane));
+        team || child || pane == end.pane
     }
 
     pub(in crate::app) fn closing_agent_name(&self, term: &Term) -> String {
