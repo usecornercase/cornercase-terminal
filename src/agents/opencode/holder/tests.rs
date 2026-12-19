@@ -61,6 +61,19 @@ fn a_registered_pid_that_is_not_opencode_is_ignored() {
 
 #[cfg(unix)]
 #[test]
+fn a_registered_pid_that_is_another_window_is_ignored() {
+    let (fake, project) = (FakeOpencode::new(), TempDir::new());
+    let window = fake.window(project.path());
+    drop(fake.service(project.path()));
+    let other = fake.start(project.path());
+    let registration = fake.dir.path().join("state/opencode/service.json");
+    std::fs::write(registration, format!(r#"{{"pid":{}}}"#, other.pid())).expect("register another window");
+
+    assert_eq!(held(window.pid()), None);
+}
+
+#[cfg(unix)]
+#[test]
 fn a_standalone_window_is_the_parent_of_the_server_that_holds_the_database() {
     let (fake, launched, project) = (FakeOpencode::new(), TempDir::new(), TempDir::new());
     let window = fake.standalone(launched.path(), project.path());

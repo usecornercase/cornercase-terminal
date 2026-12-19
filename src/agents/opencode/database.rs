@@ -139,12 +139,11 @@ pub(in crate::agents) fn look(pid: i32, since: SystemTime, models: &mut Models) 
     let connection = open(&held.database).ok()?;
     let since = i64::try_from(since.duration_since(UNIX_EPOCH).ok()?.as_millis()).ok()?;
     let Some((tables, id)) = session(&connection, &cwd, since).ok()? else { return Some(Session::default()) };
-    let file = models_file(held.holder);
     let session = match tables {
-        Tables::V1 => read(&messages(&connection, &id)?, models, file.as_deref()),
+        Tables::V1 => read(&messages(&connection, &id)?, models, models_file(held.holder).as_deref()),
         Tables::V2 => {
             let (messages, counted) = v2::read(&connection, &id)?;
-            shown(&messages, counted, models, file.as_deref())
+            shown(&messages, counted, models, None)
         }
     };
     Some(Session { place: Some(Place { database: held.database, id }), ..session })

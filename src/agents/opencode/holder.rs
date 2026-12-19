@@ -41,7 +41,7 @@ fn of_service(family: &[i32]) -> Option<Held> {
     }
     let file = File::open(registration(client)?).ok()?;
     let Registration { pid: holder } = serde_json::from_reader(BufReader::new(file)).ok()?;
-    let database = is_opencode(holder).then(|| database(holder))??;
+    let database = (is_opencode(holder) && has_arg(holder, "serve")).then(|| database(holder))??;
     Some(Held { client, holder, database })
 }
 
