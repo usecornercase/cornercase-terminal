@@ -20,3 +20,14 @@ opencode's footer shows `<tokens> (<percent>)` from the newest assistant message
 `bot-compacted.jsonl` is a turn continued with `--session` on macOS (2026-11-19, the free model `opencode/big-pickle`) that compacted before answering. The first turn asked for a 1,200-word story; the resumed one asked for the keeper's name, with compaction forced by `OPENCODE_CONFIG_CONTENT='{"provider":{"opencode":{"models":{"big-pickle":{"limit":{"context":18000,"input":16000,"output":2000}}}}}}'` (`limit.input` must be set: the model's own entry has one, and overriding `context` alone changes nothing). Its seven lines are as opencode printed them: a step whose text is the compaction summary and which finishes with `reason: "stop"`, a `synthetic` text marked `metadata.compaction_continue`, then the real step and its answer. Replaced: the session id (the one the other bot fixtures use), the message and part ids, and the summary, cut to its first lines.
 
 Files under `1.18.35/`.
+
+## opencode 2.6.1
+
+Real rows of one session (macOS, 2026-12-19, a scratch folder), one JSON object per message with its `session_message` id, `type` and `data`, and the `data` of its `session_part` rows in `parts`. Replaced: the ids and the reasoning's and summary's text. Left out: the credential's id, the provider's native data and the snapshots.
+
+- `schema.sql`: the `project`, `session_v2`, `session_message`, `session_part` and `session_inbox` tables and their indexes, in WAL mode.
+- `turn.jsonl`: a prompt, a step that ran a tool (`finish: "tool-calls"`), the step that answered (`finish: "stop"`) and the `idle` row that ends the turn.
+- `working.jsonl`: a prompt and a step in progress, as its row read meanwhile: no `time.completed`, `finish` or `tokens`.
+- `compaction.jsonl`: `/compact`: a `compaction` row with `status: "completed"`, and its `idle` row.
+
+Files under `2.6.1/`.

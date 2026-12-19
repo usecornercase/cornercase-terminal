@@ -127,17 +127,6 @@ fn messages_that_cannot_be_read_are_skipped() {
     assert_eq!(Models::new().read(&[REPLY, "{broken", "[]"]).context, Some(shown("DeepSeek V4 Pro", Some(12))));
 }
 
-#[rstest]
-#[case::default("/home/a/.local/share/opencode/opencode.db", None, true)]
-#[case::a_channel("/home/a/.local/share/opencode/opencode-beta-2.db", None, true)]
-#[case::its_write_ahead_log("/home/a/.local/share/opencode/opencode.db-wal", None, false)]
-#[case::another_database("/home/a/.local/share/other/app.db", None, false)]
-#[case::configured("/srv/state/agent.sqlite", Some("agent.sqlite"), true)]
-#[case::not_the_configured_one("/home/a/.local/share/opencode/opencode.db", Some("agent.sqlite"), false)]
-fn the_database_is_known_by_its_name(#[case] path: &str, #[case] named: Option<&str>, #[case] expected: bool) {
-    assert_eq!(is_database(Path::new(path), named), expected);
-}
-
 #[cfg(unix)]
 struct Running {
     opencode: Sleeper,
@@ -398,21 +387,5 @@ mod counting_records {
         );
         ledger.apply("a", since(), records);
         assert_eq!(sum(ledger.take()).1.out, 0);
-    }
-}
-
-#[cfg(windows)]
-mod on_windows {
-    use super::*;
-    use crate::test_util::{holding, wait_until};
-
-    #[test]
-    fn finds_the_database_a_process_holds() {
-        let dir = TempDir::new();
-        let path = dir.path().join("opencode.db");
-        let opencode = holding(&path, &[]);
-        let expected = Some((opencode.pid(), path.canonicalize().expect("canonical database")));
-
-        wait_until("the database is found", || database(opencode.pid()) == expected);
     }
 }

@@ -2,6 +2,11 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.35
+
+- **The conversation of an opencode 2 agent can be read again.** opencode 2 keeps its sessions in other tables and behind a background service, so cornercase found no conversation: `cornercase read --messages` and `--last-message` failed, the phone app showed an empty chat, and `cornercase send --enter` said `not confirmed` for a prompt opencode had taken. All of them work now, also with `opencode --standalone`, and opencode 1 works as before.
+- An opencode 2 tab shows its model's id on its second line, without a percentage: opencode 2 no longer keeps its list of models where cornercase can read it.
+
 ## 0.14.34
 
 - **The Flow panel's ` stop… ` asks whether to pause or end a run.** **pause** closes the workspace's agents as **close agents** does, keeping the run whole so the workspace's **`▶`** resumes it and every role whose saved conversation can resume; missing or non-resumable roles start a new conversation. **end run** closes the team for good as **close agent** does, so it cannot be reopened. The dialog names both outcomes, the turns it cuts, the roles that start over and what else stops (marking what only one choice stops), and asks again if new agents joined meanwhile.
