@@ -100,7 +100,9 @@ fn a_run_member_closes_its_team_and_names_the_run() {
     let stops = panes(&closed.stops);
     assert!(stops.contains(&lead) && stops.contains(&coder) && !stops.contains(&kid), "{stops:?}");
     assert_eq!(panes(&closed.keeps), [kid]);
-    assert_eq!(closed.warning.as_deref(), Some("the flow run ended; use agents close or --keep to keep it to reopen"));
+    let warning =
+        format!("the flow run ended; use agents close --workspace {} or --keep to keep it to reopen", closed.workspace);
+    assert_eq!(closed.warning.as_deref(), Some(warning.as_str()));
     assert!(path_of(&s, "coder").exists());
 }
 

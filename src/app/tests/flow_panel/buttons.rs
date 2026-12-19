@@ -1,5 +1,7 @@
 use super::*;
+use crate::agents::parent::Parent;
 use crate::app::overlay::{END_RUN_SUBMIT, PAUSE_SUBMIT};
+use crate::project::split::Dir;
 
 fn press(app: &mut App, text: &str) {
     let at = spot(app, text);
@@ -60,13 +62,16 @@ fn stop_offers_pause_and_end_run_with_their_outcomes() {
     assert_eq!((update.submit, update.extra), (PAUSE_SUBMIT, Some(END_RUN_SUBMIT)));
     assert_eq!(
         update.message,
-        "Pausing keeps the run: ▶ on the workspace resumes every role in its conversation. \
-         Ending the run closes its team for good: it cannot be reopened."
+        "Pausing keeps the run: ▶ on the workspace resumes saved conversations; missing or non-resumable roles \
+         start a new one. Ending the run closes its team for good: it cannot be reopened."
     );
     let drawn = screen(&mut app);
     assert!(
         drawn.contains("Pausing keeps the run")
+            && drawn.contains("resumes saved")
+            && drawn.contains("conversations; missing or non-resumable")
             && drawn.contains("Ending the run closes")
+            && drawn.contains("cannot be reopened")
             && drawn.contains(" end run ")
             && drawn.contains(" pause "),
         "{drawn}"
@@ -154,11 +159,34 @@ fn pause_names_another_agent_tab_it_would_close() {
     app.show_flow();
     press(&mut app, " stop… ");
     let text = dialog_text(&app);
-    assert!(text.contains("Also stops:") && text.contains("claude, in the tab other"), "{text}");
+    assert!(text.contains("Also stops:") && text.contains("claude, in the tab other (pausing only)"), "{text}");
     choose(&mut app, PAUSE_SUBMIT);
     pump_until(&mut app, &rx, "the other tab goes", |a| {
         a.projects[0].workspaces[0].tabs.iter().all(|tab| tab.id != tab_id)
     });
+}
+
+#[test]
+fn end_run_and_pause_disclose_their_collateral_panes() {
+    let (mut app, _rx, _dir) = team();
+    give_agents(&mut app);
+    let orchestrator = pane(&app, ORCHESTRATOR);
+    let split = app.split_pane(orchestrator, Dir::Right, AREA, false).expect("split").expect("a pane");
+    let term = app.projects.pane_by_mut(split).expect("the split pane");
+    term.agent.follow(Some("claude"));
+    term.agent.update(Some(Activity::Idle), true, Instant::now());
+    term.resume = Some(AgentState { kind: "claude".into(), conversation: "c-other".into(), mode: None, account: None });
+    let child = app.push_tab(workspace_at(&app, 0, 0), AREA, Some("child".into())).expect("a child tab");
+    let child_pane = app.projects[0].workspaces[0].tabs[child.index()].panes[0].id;
+    app.projects.pane_by_mut(child_pane).expect("the child pane").parent = Some(Parent::pane(orchestrator));
+    app.show_flow();
+    press(&mut app, " stop… ");
+    let text = dialog_text(&app);
+    assert!(
+        text.contains("claude, in the same tab")
+            && text.contains("a shell at its prompt, in the tab child (end run only)"),
+        "{text}"
+    );
 }
 
 #[test]

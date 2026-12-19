@@ -4,8 +4,8 @@ Every pull request that changes the app adds a section here for its new version.
 
 ## 0.14.34
 
-- **The Flow panel's ` stop… ` asks whether to pause or end a run.** **pause** closes the workspace's agents as **close agents** does, keeping the run whole so the workspace's **`▶`** resumes every role in its conversation; **end run** closes the team for good as **close agent** does, so it cannot be reopened. The dialog names both outcomes, the turns it cuts, the roles that start over and what else stops, and asks again if new agents joined meanwhile.
-- **`cornercase close --agent` says when a flow run ends**: its check text and a warning on stderr (and in `--json`) point at `agents close` and `--keep`, and the CLI help and the old-server refusal say so too.
+- **The Flow panel's ` stop… ` asks whether to pause or end a run.** **pause** closes the workspace's agents as **close agents** does, keeping the run whole so the workspace's **`▶`** resumes it and every role whose saved conversation can resume; missing or non-resumable roles start a new conversation. **end run** closes the team for good as **close agent** does, so it cannot be reopened. The dialog names both outcomes, the turns it cuts, the roles that start over and what else stops (marking what only one choice stops), and asks again if new agents joined meanwhile.
+- **`cornercase close --agent` says when a flow run ends**: its check text and a warning on stderr (and in `--json`) point at `agents close --workspace` and `--keep`, and the CLI help and the old-server refusal say so too.
 
 ## 0.14.33
 

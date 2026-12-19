@@ -87,6 +87,32 @@ fn a_role_closed_earlier_comes_back_fresh_in_a_tab_named_after_it() {
 }
 
 #[test]
+fn pausing_and_reopening_resumes_a_role_whose_agent_had_exited() {
+    let (mut app, rx, _dir) = team();
+    commands_on_sh(&mut app);
+    let id = workspace(&app);
+    let coder = app.runs.all()[0].pane_of("coder").expect("a coder");
+    let kind = app.runs.all()[0].flow.role("coder").expect("the role").agent.clone();
+    let mut exited = resume_state("c-exited");
+    exited.kind.clone_from(&kind);
+    let term = app.projects.pane_by_mut(coder).expect("the pane");
+    term.agent.follow(None);
+    term.exited_agent = Some(exited);
+    let plan = app.agents_close_plan(id).expect("a plan");
+    assert!(!plan.fresh.contains(&coder), "the exited conversation can resume");
+    app.close_agents(&plan);
+    pump_until(&mut app, &rx, "the tabs go", |a| a.projects[0].workspaces[0].tabs.len() == 1);
+
+    let reopened: AgentsReopened = parsed(ok(&mut app, "agents-reopen", &json!({"workspace": id})));
+
+    let coder = reopened.panes.iter().find(|pane| pane.role.as_deref() == Some("coder")).expect("the coder");
+    assert!(coder.resumes);
+    let term = pane(&app, coder.pane);
+    assert_eq!(term.resume.as_ref().map(|agent| agent.conversation.as_str()), Some("c-exited"));
+    assert!(term.exited_agent.is_none());
+}
+
+#[test]
 fn a_new_run_is_refused_while_the_agents_are_closed_and_accepted_after_forgetting() {
     let (mut app, _rx, _dir, id) = team_closed();
 
