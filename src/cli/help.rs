@@ -158,11 +158,13 @@ worktrees of a flow's roles that go with it, the teardown), and stops nothing. -
 the dialog's unlock and remove does; changes still need --force.
 --agent closes the agent in --pane as its close agent in the window does, without asking: its tab
 and the tabs of the agents it started in the same workspace, at any depth. For a member of a flow
-run, its whole team closes and the run ends. Agents it started elsewhere keep running. Nothing is
-removed from disk, a worktree and its branch stay (close --workspace ID --remove-worktree removes
-a worktree). With --check it only says what would stop and keep running. --keep keeps what it
-closes with the workspace's closed agents, as agents close does: agents reopen brings it back and
-agents forget drops it; without it the agent is closed for good. --tabs and --stops take the lists
+run, its whole team closes and the run ends for good (use agents close, or --keep, to keep the run
+to reopen later). Agents it started elsewhere keep running. Nothing is removed from disk, a
+worktree and its branch stay (close --workspace ID --remove-worktree removes a worktree). With
+--check it only says what would stop and keep running. --keep keeps what it closes with the
+workspace's closed agents, as agents close does: agents reopen brings it back (a flow's team with
+its run) and agents forget drops it; without it the agent is closed for good, and a flow run ends.
+--tabs and --stops take the lists
 of --check --json: if the agent started something since, it is refused and nothing closes.
 --boot BOOT says which run of the server the id is from: `boot` in `status --json`, or in a machine's
 entry there. Ids last one run, so a server that restarted since refuses, nothing closes, and the

@@ -100,7 +100,20 @@ fn a_run_member_closes_its_team_and_names_the_run() {
     let stops = panes(&closed.stops);
     assert!(stops.contains(&lead) && stops.contains(&coder) && !stops.contains(&kid), "{stops:?}");
     assert_eq!(panes(&closed.keeps), [kid]);
+    assert_eq!(closed.warning.as_deref(), Some("the flow run ended; use agents close or --keep to keep it to reopen"));
     assert!(path_of(&s, "coder").exists());
+}
+
+#[test]
+fn keeping_the_run_closes_the_team_without_the_warning() {
+    let mut s = with(&["wt", "coder"]);
+    let (_, coder, _) = team(&mut s);
+    let request = wire::CloseAgent { pane: coder, keep: true, ..wire::CloseAgent::default() };
+
+    let closed = closing(now(&mut s.app, None, Command::CloseAgent(request)));
+
+    assert!(closed.closed && closed.run.is_some());
+    assert_eq!(closed.warning, None);
 }
 
 mod bounded {

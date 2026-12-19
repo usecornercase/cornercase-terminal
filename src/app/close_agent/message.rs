@@ -3,12 +3,20 @@ use ratatui::text::Line;
 
 use super::Plan;
 use crate::app::App;
+use crate::app::closed_agents::Plan as AgentsPlan;
 use crate::app::worktrees_dialog::wrap;
 use crate::project::{Hierarchy, Tab};
 use crate::term::Term;
 use crate::ui;
 
 const INDENT: &str = "  ";
+
+pub(super) const STOP_TITLE: &str = "Pause or end run";
+
+pub(super) const STOP_MESSAGE: &str = concat!(
+    "Pausing keeps the run: ▶ on the workspace resumes every role in its conversation. ",
+    "Ending the run closes its team for good: it cannot be reopened."
+);
 
 impl App {
     pub(super) fn close_agent_heading(&self, plan: &Plan) -> String {
@@ -32,6 +40,33 @@ impl App {
         let elsewhere = self.closing_children(plan, &plan.closing.elsewhere, false);
         lines.extend(section("Child agents started elsewhere keep running:", elsewhere));
         wrap(lines, ui::update_notes(area).width)
+    }
+
+    pub(super) fn stop_run_notes(&self, end: &Plan, pause: &AgentsPlan, area: Rect) -> Vec<Line<'static>> {
+        let mut lines = self.close_agents_turn_notes(pause, "closing");
+        lines.extend(section("Also stops:", self.pause_stops(end, pause)));
+        lines
+            .extend(section("Child agents that close with it:", self.closing_children(end, &end.closing.inside, true)));
+        let elsewhere = self.closing_children(end, &end.closing.elsewhere, false);
+        lines.extend(section("Child agents started elsewhere keep running:", elsewhere));
+        wrap(lines, ui::update_notes(area).width)
+    }
+
+    fn pause_stops(&self, end: &Plan, pause: &AgentsPlan) -> Vec<String> {
+        let extra = pause.agents.iter().filter_map(|&pane| self.pause_extra_agent(pane, end));
+        let mut stops: Vec<String> = extra.collect();
+        stops.extend(self.closing_others(pause));
+        stops
+    }
+
+    fn pause_extra_agent(&self, pane: u64, end: &Plan) -> Option<String> {
+        let term = self.projects.pane_by(pane)?;
+        let at = self.projects.tab_of_pane(pane)?;
+        let tab = self.projects.tab(at);
+        if end.closing.tabs.contains(&tab.id) {
+            return None;
+        }
+        Some(format!("{}, in the tab {}", self.closing_pane(term), tab.label(&self.config)))
     }
 
     pub(in crate::app) fn closing_agent_name(&self, term: &Term) -> String {

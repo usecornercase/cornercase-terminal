@@ -9,7 +9,7 @@ expression: t.backend()
 "                                                          "
 "                                       run 0 · 0 messages "
 "           ─────────────── ─────────────── ────────────── "
-"           not started                              stop  "
+"           not started                             stop…  "
 "                  ╭─ orchestrator ────────────╮           "
 "                  │ claude                    │           "
 "                  ╰───────────────────────────╯           "

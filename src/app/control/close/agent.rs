@@ -16,6 +16,9 @@ impl App {
             self.close_planned_agent(&plan, ask.keep);
             answer.closed = true;
             answer.closed_agents = self.agents.closed.count(plan.place.1);
+            if plan.run.is_some() && !ask.keep {
+                answer.warning = Some("the flow run ended; use agents close or --keep to keep it to reopen".into());
+            }
         }
         Ok(Some(json(&answer)))
     }

@@ -839,7 +839,7 @@ mod panel {
     #[rstest]
     #[case::a_team_row("security", Some(Hit::Role("security".into())))]
     #[case::the_orchestrator_button("orchestrator ", Some(Hit::Role(ORCHESTRATOR.into())))]
-    #[case::the_stop_button(" stop ", Some(Hit::Stop))]
+    #[case::the_stop_button(" stop… ", Some(Hit::Stop))]
     #[case::a_message("#2", Some(Hit::Message(2)))]
     #[case::the_folder_button("open folder", Some(Hit::Folder))]
     #[case::a_file("coder-1.md", Some(Hit::File(0)))]
@@ -880,7 +880,7 @@ mod panel {
     #[test]
     fn the_buttons_get_their_own_row_when_the_summary_is_long() {
         let view = full(false);
-        let (wide, narrow) = (at(&view, WIDER, " stop "), at(&view, NARROW, " stop "));
+        let (wide, narrow) = (at(&view, WIDER, " stop… "), at(&view, NARROW, " stop… "));
         assert_eq!(narrow.y, at(&view, NARROW, "stage 2 of 3").y + 1);
         assert_eq!(wide.y, at(&view, WIDER, "stage 2 of 3").y);
     }

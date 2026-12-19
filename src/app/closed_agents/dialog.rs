@@ -137,12 +137,16 @@ impl App {
 
     fn close_agents_notes(&self, dialog: &CloseAgents, area: Rect) -> Vec<Line<'static>> {
         let plan = &dialog.plan;
+        let mut lines = self.close_agents_turn_notes(plan, "closing");
+        lines.extend(section("Also stops:", self.closing_others(plan)));
+        wrap(lines, ui::update_notes(area).width)
+    }
+
+    pub(in crate::app) fn close_agents_turn_notes(&self, plan: &Plan, doing: &str) -> Vec<Line<'static>> {
         let name = |id: &u64| self.closed_name(plan, *id);
         let cut: Vec<String> = plan.cut.iter().map(name).collect();
         let fresh: Vec<String> = plan.fresh.iter().map(name).collect();
-        let mut lines = turn_notes(&cut, &fresh, "closing");
-        lines.extend(section("Also stops:", self.closing_others(plan)));
-        wrap(lines, ui::update_notes(area).width)
+        turn_notes(&cut, &fresh, doing)
     }
 
     fn closed_name(&self, plan: &Plan, pane: u64) -> String {
@@ -151,7 +155,7 @@ impl App {
         role.map(str::to_string).or_else(|| term.map(|term| self.closing_agent_name(term))).unwrap_or_default()
     }
 
-    fn closing_others(&self, plan: &Plan) -> Vec<String> {
+    pub(in crate::app) fn closing_others(&self, plan: &Plan) -> Vec<String> {
         let tabs = plan.tabs.iter().filter_map(|&id| self.projects.tab_index(id)).map(|at| self.projects.tab(at));
         tabs.flat_map(|tab| self.tab_others(plan, tab)).collect()
     }

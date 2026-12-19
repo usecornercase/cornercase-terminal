@@ -80,7 +80,7 @@ function restarted(app: App): void {
 test('the Flow panel heading has one account button per agent with accounts, under its buttons', () => {
   const app = demo();
   const pill = app.textAt(' claude: System ▾ ');
-  const stop = app.textAt(' stop ');
+  const stop = app.textAt(' stop… ');
   const place = app.textAt('payments ›');
   assert.ok(pill && stop && place);
   assert.equal(pill.y, stop.y + 1);

@@ -36,7 +36,7 @@ pub(crate) struct CloseArgs {
     #[arg(
         long,
         conflicts_with_all = ["tab", "workspace", "worktree", "project"],
-        help = "Close the agent in --pane with what it started there, as its close agent in the window does; nothing is removed from disk"
+        help = "Close the agent in --pane with what it started there, as its close agent in the window does; a flow run ends unless --keep; nothing is removed from disk"
     )]
     pub(crate) agent: bool,
     #[arg(
@@ -64,7 +64,7 @@ pub(crate) struct CloseArgs {
         long,
         requires = "agent",
         conflicts_with_all = ["remove_worktree", "check"],
-        help = "With --agent, keep what it closes with the workspace's closed agents, so agents reopen brings it back"
+        help = "With --agent, keep what it closes with the workspace's closed agents, so agents reopen brings it back, with its flow run"
     )]
     pub(crate) keep: bool,
     #[arg(

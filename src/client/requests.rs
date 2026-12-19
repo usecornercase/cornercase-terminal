@@ -106,7 +106,10 @@ pub(crate) fn use_close_agent_tabs() -> Result<()> {
 }
 
 pub(crate) fn use_close_agent_keep() -> Result<()> {
-    require("close-agent-keep", "cannot keep an agent it closes: it would close it for good")
+    require(
+        "close-agent-keep",
+        "cannot keep an agent it closes: it would close it for good and end a flow run (use agents close to keep it)",
+    )
 }
 
 pub(crate) fn use_close_agent_bound() -> Result<()> {

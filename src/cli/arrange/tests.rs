@@ -254,7 +254,7 @@ mod agent_text {
                 "pane 7  -  workspace 7",
                 "closes: tabs 4; nothing is removed from disk",
                 "stops: pane 7",
-                "flow run 3 ends"
+                "flow run 3 ends; use agents close or --keep to keep it to reopen"
             ]
         );
     }
