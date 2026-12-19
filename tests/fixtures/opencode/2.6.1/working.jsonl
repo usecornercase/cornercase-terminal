@@ -1,0 +1,2 @@
+{"id":"msg_000004","type":"user","data":{"time":{"created":1797691707267},"text":"Run 'sleep 4' in the shell, then reply: slept","files":[],"agents":[]},"parts":[]}
+{"id":"msg_000005","type":"assistant","data":{"time":{"created":1797691707297,"firstToken":1797691707875,"streamed":1797691708017},"agent":"build","model":{"id":"deepseek/deepseek-v4.1-flash-1214","providerID":"openrouter","variant":"max"},"content":[]},"parts":[{"type":"reasoning","text":"Thinking about it.","time":{"created":1797691707876,"completed":1797691708015}}]}

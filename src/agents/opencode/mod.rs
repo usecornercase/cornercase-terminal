@@ -112,6 +112,7 @@ impl Reader {
 
 pub(in crate::agents) mod database;
 pub(in crate::agents) mod headless;
+mod holder;
 
 #[cfg(test)]
 pub(crate) mod fake;

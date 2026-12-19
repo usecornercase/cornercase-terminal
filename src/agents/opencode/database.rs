@@ -4,19 +4,19 @@ use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use rusqlite::{Connection, OpenFlags, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::Deserialize;
 use serde_json::Value;
 
 use crate::agents::context::counting::{Record, Usage};
-use crate::agents::context::discovery::{folder, named, variable};
+use crate::agents::context::discovery::{folder, variable};
 use crate::agents::context::message::{self, Each, Role, Said, Spoken};
 use crate::agents::context::{Compaction, Context, percent};
+use crate::agents::opencode::{NAME, holder};
 use crate::error::{self, Error};
 use crate::time::Stamp;
 use crate::{paths, process};
 
-const NAME: &str = "opencode";
 const BUSY_FOR: Duration = Duration::from_millis(100);
 const MESSAGES: i64 = 200;
 
@@ -34,6 +34,21 @@ pub(in crate::agents) struct Session {
 pub(in crate::agents) struct Place {
     pub(crate) database: PathBuf,
     pub(crate) id: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Tables {
+    V1,
+    V2,
+}
+
+impl Tables {
+    fn session(self) -> &'static str {
+        match self {
+            Self::V1 => "session",
+            Self::V2 => "session_v2",
+        }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -116,17 +131,23 @@ fn ids_in(path: &Path) -> Vec<String> {
 }
 
 pub(in crate::agents) fn look(pid: i32, since: SystemTime, models: &mut Models) -> Option<Session> {
-    let (holder, database) = database(pid)?;
-    let cwd = folder(holder)?;
-    if shared(holder, &database, &cwd) {
+    let held = holder::held(pid)?;
+    let cwd = folder(held.client)?;
+    if holder::shared(pid, &held, &cwd) {
         return None;
     }
-    let connection = open(&database).ok()?;
+    let connection = open(&held.database).ok()?;
     let since = i64::try_from(since.duration_since(UNIX_EPOCH).ok()?.as_millis()).ok()?;
-    let Some(id) = session(&connection, &cwd, since).ok()? else { return Some(Session::default()) };
-    let messages = messages(&connection, &id)?;
-    let session = read(&messages, models, models_file(holder).as_deref());
-    Some(Session { place: Some(Place { database, id }), ..session })
+    let Some((tables, id)) = session(&connection, &cwd, since).ok()? else { return Some(Session::default()) };
+    let file = models_file(held.holder);
+    let session = match tables {
+        Tables::V1 => read(&messages(&connection, &id)?, models, file.as_deref()),
+        Tables::V2 => {
+            let (messages, counted) = v2::read(&connection, &id)?;
+            shown(&messages, counted, models, file.as_deref())
+        }
+    };
+    Some(Session { place: Some(Place { database: held.database, id }), ..session })
 }
 
 fn open(database: &Path) -> rusqlite::Result<Connection> {
@@ -134,46 +155,6 @@ fn open(database: &Path) -> rusqlite::Result<Connection> {
         Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
     connection.busy_timeout(BUSY_FOR)?;
     Ok(connection)
-}
-
-fn database(pid: i32) -> Option<(i32, PathBuf)> {
-    std::iter::once(pid).chain(process::descendants(pid).into_iter().filter(|&child| is_opencode(child))).find_map(
-        |candidate| {
-            let named = configured(candidate);
-            let found = process::open_files(candidate).into_iter().find(|path| is_database(path, named.as_deref()))?;
-            Some((candidate, found))
-        },
-    )
-}
-
-fn configured(pid: i32) -> Option<String> {
-    let env = process::env(pid);
-    let value = variable(&env, "OPENCODE_DB")?;
-    Path::new(value).file_name()?.to_str().map(str::to_string)
-}
-
-fn is_database(path: &Path, named: Option<&str>) -> bool {
-    let Some(name) = path.file_name().and_then(|n| n.to_str()) else { return false };
-    named.map_or_else(
-        || name.starts_with(NAME) && Path::new(name).extension().is_some_and(|e| e == "db"),
-        |named| name == named,
-    )
-}
-
-fn is_opencode(pid: i32) -> bool {
-    named(&process::args(pid), NAME)
-}
-
-fn shared(holder: i32, database: &Path, cwd: &Path) -> bool {
-    let others = process::all();
-    let family = process::descendants(holder);
-    others.into_iter().any(|other| {
-        other != holder
-            && !family.contains(&other)
-            && is_opencode(other)
-            && folder(other).as_deref() == Some(cwd)
-            && process::open_files(other).iter().any(|path| path == database)
-    })
 }
 
 fn models_file(pid: i32) -> Option<PathBuf> {
@@ -186,16 +167,54 @@ fn models_file(pid: i32) -> Option<PathBuf> {
     if path.is_absolute() { Some(path) } else { Some(process::cwd(pid)?.join(path)) }
 }
 
-fn session(connection: &Connection, cwd: &Path, since: i64) -> rusqlite::Result<Option<String>> {
-    let mut statement = connection.prepare(
-        "SELECT id, directory FROM session WHERE parent_id IS NULL AND time_archived IS NULL \
+fn exists(connection: &Connection, table: &str) -> rusqlite::Result<bool> {
+    connection.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1")?.exists(params![table])
+}
+
+fn sessions(connection: &Connection) -> rusqlite::Result<Vec<Tables>> {
+    let mut found = Vec::new();
+    for tables in [Tables::V1, Tables::V2] {
+        if exists(connection, tables.session())? {
+            found.push(tables);
+        }
+    }
+    if found.is_empty() { Err(rusqlite::Error::QueryReturnedNoRows) } else { Ok(found) }
+}
+
+fn session(connection: &Connection, cwd: &Path, since: i64) -> rusqlite::Result<Option<(Tables, String)>> {
+    let mut newest = None;
+    for tables in sessions(connection)? {
+        newest = newest.max(session_in(connection, tables, cwd, since)?.map(|(updated, id)| (updated, tables, id)));
+    }
+    Ok(newest.map(|(_, tables, id)| (tables, id)))
+}
+
+fn session_in(
+    connection: &Connection,
+    tables: Tables,
+    cwd: &Path,
+    since: i64,
+) -> rusqlite::Result<Option<(i64, String)>> {
+    let mut statement = connection.prepare(&format!(
+        "SELECT time_updated, id, directory FROM {} WHERE parent_id IS NULL AND time_archived IS NULL \
          AND time_updated >= ?1 ORDER BY time_updated DESC",
-    )?;
-    let rows: Vec<(String, String)> =
-        statement.query_map(params![since], |row| Ok((row.get(0)?, row.get(1)?)))?.collect::<Result<_, _>>()?;
-    Ok(rows
-        .into_iter()
-        .find_map(|(id, directory)| (Path::new(&directory).canonicalize().ok().as_deref() == Some(cwd)).then_some(id)))
+        tables.session()
+    ))?;
+    let rows: Vec<(i64, String, String)> = statement
+        .query_map(params![since], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+        .collect::<Result<_, _>>()?;
+    let here = |directory: &str| Path::new(directory).canonicalize().ok().as_deref() == Some(cwd);
+    Ok(rows.into_iter().find_map(|(updated, id, directory)| here(&directory).then_some((updated, id))))
+}
+
+fn tables_of(connection: &Connection, session: &str) -> rusqlite::Result<Tables> {
+    let mut newest = None;
+    for tables in sessions(connection)? {
+        let select = format!("SELECT time_updated FROM {} WHERE id = ?1", tables.session());
+        let updated: Option<i64> = connection.query_row(&select, params![session], |row| row.get(0)).optional()?;
+        newest = newest.max(updated.map(|updated| (updated, tables)));
+    }
+    Ok(newest.map_or(Tables::V1, |(_, tables)| tables))
 }
 
 fn messages(connection: &Connection, id: &str) -> Option<Vec<String>> {
@@ -228,7 +247,7 @@ struct Picked {
     model: Option<String>,
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
 struct Times {
     created: Option<u64>,
     completed: Option<u64>,
@@ -248,6 +267,17 @@ struct Tokens {
 struct Cache {
     read: u64,
     write: u64,
+}
+
+impl Tokens {
+    fn counted(&self) -> crate::agents::stats::Tokens {
+        crate::agents::stats::Tokens {
+            input: self.input,
+            out: self.output.saturating_add(self.reasoning),
+            cache_read: self.cache.read,
+            cache_write: self.cache.write,
+        }
+    }
 }
 
 impl Message {
@@ -286,6 +316,22 @@ struct Part {
     synthetic: Option<bool>,
 }
 
+impl Part {
+    fn said(self) -> Option<String> {
+        self.text.filter(|_| self.kind.as_deref() == Some("text") && self.synthetic != Some(true))
+    }
+}
+
+fn at(ms: u64) -> Option<SystemTime> {
+    UNIX_EPOCH.checked_add(Duration::from_millis(ms))
+}
+
+fn spoken(role: Role, texts: Vec<String>, time: Option<Times>) -> Option<Spoken> {
+    let text = message::joined(texts)?;
+    let written = time.and_then(|time| at(time.completed.or(time.created)?)).map(|at| Stamp(at).to_string());
+    Some(Spoken { role, said: Said { text, written } })
+}
+
 pub(in crate::agents) fn last_message(database: &Path, session: &str) -> error::Result<Option<Said>> {
     let mut found = None;
     said_all(database, session, &mut |spoken| {
@@ -296,33 +342,37 @@ pub(in crate::agents) fn last_message(database: &Path, session: &str) -> error::
 }
 
 pub(in crate::agents) fn said_all(database: &Path, session: &str, each: Each) -> error::Result<()> {
-    let failed = |e: rusqlite::Error| Error::Record { path: database.to_path_buf(), cause: e.to_string() };
-    let connection = open(database).map_err(failed)?;
-    let mut messages = connection
-        .prepare("SELECT id, data FROM message WHERE session_id = ?1 ORDER BY time_created DESC, id DESC")
-        .map_err(failed)?;
-    let mut parts = connection.prepare("SELECT data FROM part WHERE message_id = ?1 ORDER BY id").map_err(failed)?;
-    let mut rows = messages.query(params![session]).map_err(failed)?;
-    while let Some(row) = rows.next().map_err(failed)? {
-        let (id, data): (String, String) = (row.get(0).map_err(failed)?, row.get(1).map_err(failed)?);
+    said_in(database, session, each).map_err(|e| Error::Record { path: database.to_path_buf(), cause: e.to_string() })
+}
+
+fn said_in(database: &Path, session: &str, each: Each) -> rusqlite::Result<()> {
+    let connection = open(database)?;
+    match tables_of(&connection, session)? {
+        Tables::V1 => said_in_v1(&connection, session, each),
+        Tables::V2 => v2::said_all(&connection, session, each),
+    }
+}
+
+fn said_in_v1(connection: &Connection, session: &str, each: Each) -> rusqlite::Result<()> {
+    let mut messages =
+        connection.prepare("SELECT id, data FROM message WHERE session_id = ?1 ORDER BY time_created DESC, id DESC")?;
+    let mut parts = connection.prepare("SELECT data FROM part WHERE message_id = ?1 ORDER BY id")?;
+    let mut rows = messages.query(params![session])?;
+    while let Some(row) = rows.next()? {
+        let (id, data): (String, String) = (row.get(0)?, row.get(1)?);
         let said: Value = serde_json::from_str(&data).unwrap_or_default();
         let role = match said["role"].as_str() {
             Some("user") => Role::Prompt,
             Some("assistant") if said["summary"] != true => Role::Reply,
             _ => continue,
         };
-        let texts: Vec<String> = parts
-            .query_map(params![id], |row| row.get::<_, String>(0))
-            .map_err(failed)?
+        let texts = parts
+            .query_map(params![id], |row| row.get::<_, String>(0))?
             .flatten()
             .filter_map(|data| serde_json::from_str::<Part>(&data).ok())
-            .filter(|part| part.kind.as_deref() == Some("text") && part.synthetic != Some(true))
-            .filter_map(|part| part.text)
+            .filter_map(Part::said)
             .collect();
-        let Some(text) = message::joined(texts) else { continue };
-        let time = said["time"]["completed"].as_u64().or_else(|| said["time"]["created"].as_u64());
-        let written = time.map(|ms| Stamp(UNIX_EPOCH + Duration::from_millis(ms)).to_string());
-        if !each(Spoken { role, said: Said { text, written } }) {
+        if spoken(role, texts, Times::deserialize(&said["time"]).ok()).is_some_and(|spoken| !each(spoken)) {
             break;
         }
     }
@@ -331,6 +381,11 @@ pub(in crate::agents) fn said_all(database: &Path, session: &str, each: Each) ->
 
 fn read(newest_first: &[String], models: &mut Models, file: Option<&Path>) -> Session {
     let messages: Vec<Message> = newest_first.iter().filter_map(|data| serde_json::from_str(data).ok()).collect();
+    let counted = newest_first.iter().rev().filter_map(|data| counted(data)).collect();
+    shown(&messages, counted, models, file)
+}
+
+fn shown(messages: &[Message], counted: Vec<Record>, models: &mut Models, file: Option<&Path>) -> Session {
     let turn = messages
         .iter()
         .find(|m| matches!(m.role.as_deref(), Some("user" | "assistant")))
@@ -351,8 +406,7 @@ fn read(newest_first: &[String], models: &mut Models, file: Option<&Path>) -> Se
         .filter_map(|m| m.time.as_ref()?.created)
         .max()
         .and_then(|created| UNIX_EPOCH.checked_add(Duration::from_millis(created)));
-    let counted = newest_first.iter().rev().filter_map(|data| counted(data)).collect();
-    Session { turn, context, compaction: compaction(&messages), prompted, place: None, counted }
+    Session { turn, context, compaction: compaction(messages), prompted, place: None, counted }
 }
 
 fn compaction(newest_first: &[Message]) -> Compaction {
@@ -381,6 +435,8 @@ fn counted(data: &str) -> Option<Record> {
     };
     Some(Record { at: UNIX_EPOCH.checked_add(Duration::from_millis(ms))?, id, usage })
 }
+
+mod v2;
 
 #[cfg(test)]
 mod tests;

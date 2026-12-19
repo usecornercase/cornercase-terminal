@@ -1,0 +1,2 @@
+{"id":"msg_000009","type":"compaction","data":{"time":{"created":1797691715000},"status":"completed","reason":"manual","model":{"id":"deepseek/deepseek-v4.1-flash-1214","providerID":"openrouter","variant":"max"},"summary":"Goal: read a file.","cost":0.000330804,"tokens":{"input":706,"output":187,"reasoning":136,"cache":{"read":10368,"write":0}}},"parts":[]}
+{"id":"msg_000010","type":"idle","data":{"time":{"created":1797691716404},"outcome":"succeeded"},"parts":[]}

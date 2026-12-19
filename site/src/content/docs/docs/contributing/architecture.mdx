@@ -122,7 +122,7 @@ Each holds a model and its own I/O jobs, and never uses `app` or `ui`.
 | `agents/claude/` | Agent rules, reader, session status and terminal title (`mod.rs`), transcript and configured window rules (`transcript.rs`), last message (`message.rs`), what it waits for (`awaited.rs`), input box and survey (`screen.rs`), plan probe (`usage.rs`) and test fake (`fake.rs`). |
 | `agents/codex/` | Agent rules, reader and terminal title (`mod.rs`), rollout discovery and incremental parsing (`rollout.rs`), last message (`message.rs`), plan probe (`usage.rs`) and test fake (`fake.rs`). |
 | `agents/gemini/` | Agent rules, reader and dynamic terminal title (`mod.rs`), session discovery, JSONL message updates, context and last message (`session.rs`), and test fake (`fake.rs`). |
-| `agents/opencode/` | Agent rules, reader and turn status (`mod.rs`), SQLite database discovery and parsing, context and last message (`database.rs`), and test fake (`fake.rs`). |
+| `agents/opencode/` | Agent rules, reader and turn status (`mod.rs`), the process that holds its SQLite database (`holder.rs`), its parsing, context and last message (`database.rs`, and `database/v2.rs` for opencode 2), and test fake (`fake.rs`). |
 | `agents/usage/` | Shared plan-probe runner, answer reading and dialog state, one section per supported agent. |
 | `agents/stats.rs` | Local per-agent work counts, hourly buckets, windows, heatmap, private storage and share links. |
 | `agents/launch.rs` | Starting an agent in a new tab, as a pure state machine. |
