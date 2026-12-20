@@ -1,0 +1,52 @@
+---
+import Icon from '../Icon.astro';
+
+const phone = { name: 'iPhone 15', width: 393, height: 852, density: 3 };
+---
+
+<div class="w-dockpage js-page-browser">
+  <header class="w-dockhead"><Icon name="globe" size={16} class="accent" /><b>Browser</b><Icon name="x" size={14} class="w-dockhead__x" /></header>
+  <div class="w-browserbar">
+    <Icon name="arrow-left" size={14} class="faint" />
+    <Icon name="arrow-right" size={14} class="faint" />
+    <Icon name="rotate-cw" size={14} class="js-reload" />
+    <div class="w-address"><span>http://localhost:5173/</span><Icon name="external-link" size={11} class="faint" /></div>
+    <span class="w-tool js-tool-device"><Icon name="monitor-smartphone" size={15} /></span>
+    <span class="w-tool js-tool-pick"><Icon name="mouse-pointer-click" size={15} /></span>
+    <span class="w-tool"><Icon name="camera" size={15} /></span>
+    <span class="w-tool"><Icon name="bot" size={15} /></span>
+    <span class="w-tool"><Icon name="panel-bottom" size={15} /></span>
+    <span class="w-tool"><Icon name="plus" size={15} /></span>
+  </div>
+  <div class="w-devicebar js-device">
+    <Icon name="smartphone" size={13} class="accent" />
+    <span class="soft">{phone.name}</span>
+    <span class="faint">{phone.width} × {phone.height}</span>
+    <span class="faint">{phone.density}×</span>
+    <span class="w-tool"><Icon name="rotate-cw-square" size={12} /></span>
+    <span class="w-tool"><Icon name="x" size={12} /></span>
+  </div>
+  <div class="w-viewport js-viewport">
+    <div class="w-site js-site" style={`--phone: ${phone.width} / ${phone.height}`}>
+      <div class="w-site__page">
+        <h4>Checkout</h4>
+        <ul>
+          <li>Linen shirt <span>× 1</span></li>
+          <li>Canvas tote <span>× 2</span></li>
+          <li>Gift card <span>× 1</span></li>
+        </ul>
+        <div class="w-site__total"><span>Total</span><span>$148.00</span></div>
+        <div class="w-site__pay js-pay">Pay now</div>
+      </div>
+      <div class="w-pickbox js-pickbox"><span class="w-pickbox__tip"><b>button.pay</b> 552 × 46</span></div>
+    </div>
+    <div class="w-reloaded js-reloaded"><Icon name="refresh-cw" size={11} class="accent" /> Reloaded: claude finished</div>
+    <div class="w-banner js-pickbanner"><Icon name="mouse-pointer-click" size={14} class="accent" /> Click an element to pick it <span class="w-btn w-btn--sm">Cancel</span></div>
+    <div class="w-picked js-picked">
+      <div class="w-picked__head"><Icon name="mouse-pointer-click" size={14} class="accent" /><span class="w-picked__heading">&lt;button&gt; button.pay</span><Icon name="x" size={14} class="faint" /></div>
+      <div class="w-picked__detail">Checkout · src/checkout.tsx:14</div>
+      <div class="w-picked__field"><span class="w-picked__text js-picked-text"></span><i class="w-caret"></i><span class="w-picked__hint">What should change?</span></div>
+      <div class="w-picked__foot"><span class="w-chipbtn"><Icon name="bot" size={12} class="accent" /> claude · Dark mode for the checkout</span><span class="w-btn w-btn--sm w-btn--primary js-picked-send"><Icon name="send" size={11} /> Send to agent</span></div>
+    </div>
+  </div>
+</div>

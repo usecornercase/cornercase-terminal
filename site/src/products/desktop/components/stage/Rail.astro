@@ -1,0 +1,17 @@
+---
+import Icon from '../Icon.astro';
+
+const docked = ['git-compare', 'folder-tree', 'list-checks', 'history', 'globe', 'waypoints'];
+const sheets = ['search', 'circle-dot', 'calendar-clock', 'workflow'];
+const bottom = ['circle-help', 'settings'];
+---
+
+<nav class="w-card w-rail" data-layer="rail" aria-hidden="true">
+  <span class="w-rail__i"><Icon name="bot-message-square" size={18} /></span>
+  <span class="w-rail__rule"></span>
+  {docked.map((name) => <span class:list={['w-rail__i', `js-rail-${name}`]}><Icon name={name} size={18} /></span>)}
+  <span class="w-rail__rule"></span>
+  {sheets.map((name) => <span class="w-rail__i"><Icon name={name} size={18} /></span>)}
+  <span class="w-rail__gap"></span>
+  {bottom.map((name) => <span class="w-rail__i"><Icon name={name} size={18} /></span>)}
+</nav>

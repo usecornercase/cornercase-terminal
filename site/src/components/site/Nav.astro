@@ -1,36 +1,50 @@
 ---
+import { DISCORD, product as productOf, PRODUCTS, type ProductId } from '../../data/products';
 import { LOCALES, home, localeOf, locales, words } from '../../i18n';
+import '../../styles/tokens.css';
 import Mark from './Mark.astro';
 
 interface Props {
   standalone?: boolean;
+  product?: ProductId;
+  cta?: { label: string; href: string };
 }
 
-const { standalone = false } = Astro.props;
+const { standalone = false, product = 'terminal', cta } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const locale = localeOf(Astro.url);
 const t = words(Astro.url);
-const repo = 'https://github.com/usecornercase/cornercase-terminal';
-const discord = 'https://discord.gg/aYqCa4xC4R';
-const anchor = (id: string) => (standalone ? `${home(locale)}#${id}` : `#${id}`);
+const here = productOf(product);
+const terminal = product === 'terminal';
+const docsLang = locale === 'en' ? undefined : 'en';
+const pathOf = (id: ProductId) => (id === 'terminal' ? home(terminal ? locale : 'en') : `${base}${productOf(id).path}`);
+const anchor = (id: string) => (terminal && !standalone ? `#${id}` : `${pathOf('terminal')}#${id}`);
+const action = cta ?? { label: t.nav.install, href: anchor('install') };
+const suffix = here.name.replace(/^cornercase\s*/, '');
 ---
 
 <header class="nav" data-standalone={standalone ? '' : undefined}>
   <div class="wrap inner">
-    <a class="brand" href={home(locale)} aria-label={t.home}>
+    <a class="brand" href={pathOf(product)} aria-label={t.home}>
       <Mark size={24} />
-      <span>cornercase</span>
+      <span>cornercase{suffix && <em>{suffix}</em>}</span>
     </a>
     <nav class="links" aria-label={t.nav.label}>
-      <a href={anchor('demo')} data-nav="demo">{t.nav.demo}</a>
-      <a href={anchor('features')} data-nav="features">{t.nav.features}</a>
-      <a href={anchor('why')} data-nav="why">{t.nav.why}</a>
-      <a href={anchor('flows')} data-nav="flows">{t.nav.flows}</a>
-      <a href={`${base}/plugins/`} hreflang={locale === 'en' ? undefined : 'en'}>{t.nav.plugins}</a>
-      <a href={`${base}/docs/`} hreflang={locale === 'en' ? undefined : 'en'}>{t.nav.docs}</a>
+      <span class="products" role="group" aria-label={t.nav.products}>
+        {
+          PRODUCTS.map((p) => (
+            <a href={pathOf(p.id)} aria-current={p.id === product ? 'page' : undefined} data-product={p.id}>
+              {t.nav[p.id]}
+            </a>
+          ))
+        }
+      </span>
+      <a href={anchor('flows')} data-nav="flows" class="aside">{t.nav.flows}</a>
+      <a href={`${base}/plugins/`} hreflang={docsLang} class="aside">{t.nav.plugins}</a>
+      <a href={`${base}/docs/`} hreflang={docsLang} class="aside">{t.nav.docs}</a>
     </nav>
     <div class="actions">
-      <nav class="langs" aria-label={t.nav.language}>
+      {terminal && <nav class="langs" aria-label={t.nav.language}>
         {
           locales.map((l) => (
             <a
@@ -44,15 +58,15 @@ const anchor = (id: string) => (standalone ? `${home(locale)}#${id}` : `#${id}`)
             </a>
           ))
         }
-      </nav>
-      <a class="discord" href={discord} aria-label={t.nav.discord} title="Discord">
+      </nav>}
+      <a class="discord" href={DISCORD} aria-label={t.nav.discord} title="Discord">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"></path></svg>
       </a>
-      <a class="gh" href={repo} aria-label={t.nav.github} data-label={t.nav.stars}>
+      <a class="gh" href={here.repo} data-repo={here.repo.replace('https://github.com/', '')} aria-label={t.nav.github} data-label={t.nav.stars}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path></svg>
         <span class="stars" data-stars>GitHub</span>
       </a>
-      <a class="btn btn-primary install" href={anchor('install')}>{t.nav.install}</a>
+      <a class="cta install" href={action.href}>{action.label}</a>
     </div>
   </div>
 </header>
@@ -60,7 +74,8 @@ const anchor = (id: string) => (standalone ? `${home(locale)}#${id}` : `#${id}`)
 <script>
   const standalone = document.querySelector('.nav')?.hasAttribute('data-standalone');
   const el = document.querySelector<HTMLElement>('[data-stars]');
-  const key = 'cornercase-stars';
+  const repo = el?.parentElement?.dataset.repo ?? 'usecornercase/cornercase-terminal';
+  const key = `cornercase-stars:${repo}`;
   const show = (n: number) => {
     if (!el || !Number.isFinite(n) || n < 25) return;
     el.textContent = n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(n);
@@ -73,7 +88,7 @@ const anchor = (id: string) => (standalone ? `${home(locale)}#${id}` : `#${id}`)
   } catch {}
   if (cached) show(Number(cached));
   else if (!standalone) {
-    fetch('https://api.github.com/repos/usecornercase/cornercase-terminal')
+    fetch(`https://api.github.com/repos/${repo}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { stargazers_count?: number } | null) => {
         if (typeof data?.stargazers_count !== 'number') return;
@@ -88,6 +103,8 @@ const anchor = (id: string) => (standalone ? `${home(locale)}#${id}` : `#${id}`)
 
 <style>
   .nav {
+    --nav-gutter: clamp(20px, 4vw, 48px);
+    font-family: var(--font);
     position: sticky;
     top: 0;
     z-index: 50;
@@ -112,6 +129,10 @@ const anchor = (id: string) => (standalone ? `${home(locale)}#${id}` : `#${id}`)
   }
 
   .inner {
+    width: 100%;
+    max-width: calc(1280px + var(--nav-gutter) * 2);
+    margin-inline: auto;
+    padding-inline: var(--nav-gutter);
     display: flex;
     align-items: center;
     gap: 24px;
@@ -131,10 +152,41 @@ const anchor = (id: string) => (standalone ? `${home(locale)}#${id}` : `#${id}`)
     letter-spacing: -0.03em;
   }
 
+  .brand em {
+    margin-left: 0.28em;
+    color: var(--brand-ink);
+    font-style: normal;
+    font-weight: 560;
+  }
+
   .links {
     display: flex;
+    align-items: center;
     gap: 2px;
     margin-left: auto;
+  }
+
+  .products {
+    display: flex;
+    gap: 2px;
+    margin-right: 10px;
+    padding: 3px;
+    border: 1px solid var(--line);
+    background: rgb(255 255 255 / 0.03);
+  }
+
+  .products a {
+    padding: 5px 12px;
+  }
+
+  .products a::after {
+    display: none;
+  }
+
+  .products a[aria-current] {
+    color: var(--text);
+    background: var(--brand-soft);
+    box-shadow: inset 0 -2px 0 var(--brand);
   }
 
   .links a {
@@ -242,50 +294,74 @@ const anchor = (id: string) => (standalone ? `${home(locale)}#${id}` : `#${id}`)
     height: 18px;
   }
 
-  .actions .install {
-    --h: 38px;
+  .cta {
+    display: inline-flex;
+    align-items: center;
+    height: 38px;
     padding: 0 16px;
+    background: var(--brand);
+    color: var(--on-brand);
     font-size: 14.5px;
+    font-weight: 620;
+    white-space: nowrap;
+    text-decoration: none;
+    transition: background 0.15s ease;
   }
 
-  @media (max-width: 1240px) {
-    .links a:nth-child(1),
-    .links a:nth-child(3) {
+  .cta:hover {
+    background: var(--brand-hover);
+  }
+
+  @media (max-width: 1180px) {
+    .links .aside:nth-of-type(1),
+    .links .aside:nth-of-type(2) {
       display: none;
     }
   }
 
   @media (max-width: 1000px) {
-    .links a:nth-child(2),
-    .links a:nth-child(4) {
+    .links .aside {
       display: none;
     }
   }
 
-  @media (max-width: 760px) {
-    .links a:nth-child(5) {
+  @media (max-width: 860px) {
+    .brand em {
       display: none;
     }
   }
 
   @media (max-width: 600px) {
     .inner {
-      gap: 10px;
+      gap: 8px;
       height: 58px;
     }
 
-    .brand {
-      font-size: 17px;
-      gap: 9px;
-    }
-
-    .links {
+    .brand span {
       display: none;
     }
 
+    .links {
+      flex: 1;
+      min-width: 0;
+      margin-left: 0;
+    }
+
+    .products {
+      flex: 1;
+      margin-right: 0;
+      padding: 2px;
+    }
+
+    .products a {
+      flex: 1;
+      padding: 6px 4px;
+      font-size: 13.5px;
+      text-align: center;
+    }
+
     .actions {
-      margin-left: auto;
-      gap: 6px;
+      gap: 4px;
     }
 
     .langs {
@@ -293,59 +369,15 @@ const anchor = (id: string) => (standalone ? `${home(locale)}#${id}` : `#${id}`)
     }
 
     .langs a {
-      padding: 6px 4px;
-      font-size: 12.5px;
-    }
-
-    .discord {
-      display: none;
-    }
-
-    .actions .install {
-      --h: 34px;
-      padding: 0 12px;
-      font-size: 14px;
-    }
-
-    .gh {
-      height: 34px;
-    }
-  }
-
-  @media (max-width: 420px) {
-    .gh {
-      justify-content: center;
-      width: 34px;
-      padding: 0;
-    }
-
-    .gh .stars {
-      display: none;
-    }
-  }
-
-  @media (max-width: 400px) {
-    .gh {
-      display: none;
-    }
-  }
-
-  @media (max-width: 359px) {
-    .inner {
-      gap: 8px;
-    }
-
-    .brand {
-      gap: 7px;
-      font-size: 15.5px;
-    }
-
-    .langs a {
       padding: 6px 3px;
+      font-size: 12px;
     }
 
-    .actions .install {
-      padding: 0 10px;
+    .discord,
+    .gh,
+    .cta {
+      display: none;
     }
   }
+
 </style>

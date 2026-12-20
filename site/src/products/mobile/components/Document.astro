@@ -1,0 +1,35 @@
+---
+import '@fontsource-variable/archivo/wdth.css';
+import '../styles/prose.css';
+import Footer from '../../../components/site/Footer.astro';
+import Nav from '../../../components/site/Nav.astro';
+
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{title} · cornercase remote</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href={`${base}/favicon.svg`} type="image/svg+xml" />
+    <meta name="theme-color" content="#0b0c0e" />
+    <meta name="color-scheme" content="dark" />
+  </head>
+  <body class="doc">
+    <a class="skip" href="#main">Skip to content</a>
+    <Nav product="mobile" standalone cta={{ label: 'Get the app', href: `${base}/mobile/#get` }} />
+    <main id="main" class="prose">
+      <slot />
+    </main>
+    <Footer product="mobile" />
+  </body>
+</html>

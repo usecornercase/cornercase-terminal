@@ -1,34 +1,49 @@
 ---
+import { DISCORD, product as productOf, PRODUCTS, type ProductId } from '../../data/products';
 import { home, localeOf, words } from '../../i18n';
-import InstallBox from './InstallBox.astro';
+import InstallBox from '../landing/InstallBox.astro';
+import '../../styles/tokens.css';
 import Mark from './Mark.astro';
 
 interface Props {
   standalone?: boolean;
+  product?: ProductId;
 }
 
-const { standalone = false } = Astro.props;
+const { standalone: alone = false, product = 'terminal' } = Astro.props;
+const standalone = alone || product !== 'terminal';
+const here = productOf(product);
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
-const repo = 'https://github.com/usecornercase/cornercase-terminal';
-const discord = 'https://discord.gg/aYqCa4xC4R';
+const repo = here.repo;
+const discord = DISCORD;
 const locale = localeOf(Astro.url);
 const t = words(Astro.url);
 const docsLang = locale === 'en' ? undefined : 'en';
-const anchor = (id: string) => (standalone ? `${home(locale)}#${id}` : `#${id}`);
-const columns: [string, [string, string, string?][]][] = [
+const terminalHome = home(product === 'terminal' ? locale : 'en');
+const anchor = (id: string) => (standalone ? `${terminalHome}#${id}` : `#${id}`);
+const sections: [string, [string, string, string?][]] = [
+  t.footer.product,
   [
-    t.footer.product,
-    [
-      [t.nav.demo, anchor('demo')],
-      [t.nav.features, anchor('features')],
-      [t.nav.why, anchor('why')],
-      [t.nav.flows, anchor('flows')],
-      [t.nav.more, anchor('more')],
-      [t.nav.phone, anchor('phone')],
-      [t.nav.speed, anchor('speed')],
-      [t.nav.install, anchor('install')],
-    ],
+    [t.nav.demo, anchor('demo')],
+    [t.nav.features, anchor('features')],
+    [t.nav.why, anchor('why')],
+    [t.nav.flows, anchor('flows')],
+    [t.nav.more, anchor('more')],
+    [t.nav.phone, anchor('phone')],
+    [t.nav.speed, anchor('speed')],
+    [t.nav.install, anchor('install')],
+  ],
+];
+const columns: [string, [string, string, string?][]][] = [
+  ...(product === 'terminal' ? [sections] : []),
+  [
+    t.footer.products,
+    PRODUCTS.map((p) => [
+      `${t.nav[p.id]} · ${p.name}`,
+      p.id === 'terminal' ? terminalHome : `${base}${p.path}`,
+      p.id === 'terminal' ? undefined : docsLang,
+    ]),
   ],
   [
     t.footer.docs,
@@ -74,9 +89,9 @@ const columns: [string, [string, string, string?][]][] = [
       </div>
       )
     }
-    <div class="grid">
+    <div class="grid" style={`--cols: ${columns.length}`}>
       <div class="brand">
-        <a class="logo" href={home(locale)} aria-label={t.home}>
+        <a class="logo" href={terminalHome} aria-label={t.home}>
           <Mark size={24} />
           cornercase
         </a>
@@ -99,7 +114,7 @@ const columns: [string, [string, string, string?][]][] = [
     </div>
     <div class="legal">
       <span>© 2026 {t.footer.authors} · <a href={`${repo}/blob/main/LICENSE-MIT`}>MIT</a> {t.footer.or} <a href={`${repo}/blob/main/LICENSE-APACHE`}>Apache-2.0</a></span>
-      <span>{t.footer.built}</span>
+      <span>{Astro.slots.has('note') ? <slot name="note" /> : t.footer.built}</span>
     </div>
     {!standalone && <p class="marks">{t.footer.marks}</p>}
   </div>
@@ -108,6 +123,7 @@ const columns: [string, [string, string, string?][]][] = [
 <style>
   .footer {
     position: relative;
+    z-index: 3;
     padding: clamp(80px, 10vw, 152px) 0 40px;
     background: var(--bg);
     overflow: hidden;
@@ -207,7 +223,7 @@ const columns: [string, [string, string, string?][]][] = [
 
   .grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1.6fr) repeat(var(--cols, 3), minmax(0, 1fr));
     gap: 32px;
     margin-top: clamp(96px, 10vw, 152px);
     padding-top: 40px;

@@ -1,0 +1,495 @@
+@import './base.css';
+
+.field {
+  display: none;
+}
+
+.motion .field {
+  display: block;
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100lvh;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.hero {
+  position: relative;
+  z-index: 1;
+}
+
+.hero__pin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  padding: 120px var(--gutter) 56px;
+  text-align: center;
+}
+
+.hero__title {
+  font-size: min(8.6vw, 16vh);
+  font-stretch: 125%;
+  line-height: 0.94;
+  letter-spacing: -0.035em;
+}
+
+.hero__line {
+  display: block;
+  white-space: nowrap;
+}
+
+.hero__word {
+  display: inline-block;
+  margin-right: 0.24em;
+  white-space: nowrap;
+}
+
+.hero__word:last-child {
+  margin-right: 0;
+}
+
+.hero__ch {
+  display: inline-block;
+  will-change: transform, opacity;
+}
+
+.hero__pitch {
+  max-width: 44ch;
+  color: var(--soft);
+  font-size: clamp(17px, 1.5vw, 21px);
+  line-height: 1.42;
+  transition:
+    opacity 0.9s var(--expo) 0.2s,
+    transform 1.1s var(--expo) 0.2s;
+}
+
+.hero__pitch a {
+  color: var(--text);
+  text-decoration-color: var(--brand-light);
+  text-underline-offset: 3px;
+}
+
+.hero__cta {
+  margin: -12px 0;
+  transition:
+    opacity 0.9s var(--expo) 0.3s,
+    transform 1.1s var(--expo) 0.3s;
+}
+
+.hero__note {
+  color: var(--soft);
+  font-size: 15px;
+  text-shadow:
+    0 0 18px var(--glass),
+    0 0 6px var(--glass);
+  transition:
+    opacity 0.9s var(--expo) 0.4s,
+    transform 1.1s var(--expo) 0.4s;
+}
+
+.hero__still {
+  margin-top: 28px;
+}
+
+main {
+  position: relative;
+  z-index: 3;
+}
+
+.ch {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 56px;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 72px var(--gutter);
+}
+
+.ch--right {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.ch--right .ch__pin {
+  order: 2;
+}
+
+.cap {
+  max-width: 620px;
+}
+
+.cap h2 {
+  font-size: clamp(38px, 4.3vw, 72px);
+}
+
+.cap__line {
+  display: block;
+}
+
+.cap p {
+  margin-top: 18px;
+  color: var(--soft);
+  font-size: clamp(17px, 1.35vw, 20px);
+  line-height: 1.45;
+}
+
+.cap .cap__keys {
+  display: flex;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.needs,
+.get {
+  position: relative;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: clamp(90px, 14vh, 140px) var(--gutter) 40px;
+}
+
+.needs__head {
+  display: grid;
+  gap: 18px;
+  max-width: 720px;
+}
+
+.needs h2 {
+  font-size: clamp(40px, 5vw, 80px);
+}
+
+.needs__head p {
+  color: var(--soft);
+  font-size: clamp(17px, 1.4vw, 21px);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 48px;
+}
+
+.fact,
+.need {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 26px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--raised) 72%, transparent);
+  box-shadow: inset 0 0 0 1px var(--border);
+  backdrop-filter: blur(18px);
+}
+
+.need {
+  margin-top: 14px;
+}
+
+.fact h3,
+.need h3 {
+  font-size: clamp(22px, 2vw, 28px);
+}
+
+.fact p,
+.need p {
+  color: var(--soft);
+  font-size: 16px;
+}
+
+.need b {
+  color: var(--text);
+}
+
+.fact a {
+  justify-self: start;
+  color: var(--accent);
+  font-size: 16px;
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+
+.get {
+  padding-bottom: 96px;
+}
+
+.get__head {
+  display: grid;
+  justify-items: center;
+  gap: 22px;
+  text-align: center;
+}
+
+.get__mark .mark {
+  width: 44px;
+  height: 44px;
+}
+
+.get h2 {
+  font-size: clamp(40px, 7vw, 112px);
+  font-stretch: 125%;
+  line-height: 0.96;
+}
+
+.get__line {
+  display: block;
+}
+
+.get__text {
+  max-width: 50ch;
+  color: var(--soft);
+  font-size: clamp(17px, 1.4vw, 21px);
+}
+
+.stage {
+  display: none;
+}
+
+.motion .stage {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  perspective: 1600px;
+  --phone: 400px;
+}
+
+.stage .phone {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+
+.stage .phone__screen img {
+  will-change: transform, opacity;
+}
+
+.stage__glow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--phone) * 1.6);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--brand) 50%, transparent), transparent);
+  filter: blur(40px);
+  will-change: transform, opacity;
+}
+
+.motion .hero {
+  height: 230lvh;
+}
+
+.motion .hero__pin {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  justify-content: flex-start;
+  padding-top: clamp(84px, 12.5vh, 132px);
+  gap: clamp(14px, 2.3vh, 24px);
+  overflow: hidden;
+}
+
+.motion .hero__title {
+  text-wrap: nowrap;
+}
+
+.motion .hero__still,
+.motion .ch__still {
+  display: none;
+}
+
+.motion .ch {
+  display: block;
+  max-width: none;
+  height: 200lvh;
+  padding: 0;
+  scroll-margin-top: -34lvh;
+}
+
+.motion .ch__pin {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.motion .cap {
+  position: absolute;
+  top: 50%;
+  width: clamp(330px, 31vw, 500px);
+  max-width: none;
+  pointer-events: auto;
+  opacity: 0;
+}
+
+.motion .ch--left .cap {
+  left: var(--gutter);
+}
+
+.motion .ch--right .cap {
+  right: var(--gutter);
+}
+
+.motion .cap__line {
+  white-space: nowrap;
+}
+
+.intro .hero__ch,
+.intro .stage {
+  opacity: 0;
+}
+
+.intro [data-hero-rise] {
+  opacity: 0;
+  transform: translateY(26px);
+}
+
+@media (max-width: 980px) {
+  .hero__title {
+    font-size: min(11.2vw, 15vh);
+  }
+
+  .ch,
+  .ch--right {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    gap: 32px;
+  }
+
+  .ch--right .ch__pin {
+    order: 0;
+  }
+
+  .ch__pin {
+    justify-self: stretch;
+  }
+
+  .cap h2 {
+    font-size: clamp(27px, 7.4vw, 44px);
+  }
+
+  .cap p {
+    margin-top: 9px;
+    font-size: 15px;
+    line-height: 1.38;
+  }
+
+  .cap .cap__keys {
+    font-size: 13px;
+  }
+
+  .motion .cap,
+  .motion .ch--left .cap,
+  .motion .ch--right .cap {
+    left: 16px;
+    right: 16px;
+    top: auto;
+    bottom: 16px;
+    width: auto;
+    padding: 18px;
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--glass) 84%, transparent);
+    box-shadow:
+      inset 0 0 0 1px var(--border),
+      0 20px 50px color-mix(in srgb, black 50%, transparent);
+    backdrop-filter: blur(20px) saturate(1.4);
+  }
+
+  .facts {
+    grid-template-columns: 1fr;
+  }
+
+  .fact,
+  .need {
+    padding: 18px;
+  }
+}
+
+@media (max-width: 640px) {
+  .hero__pin {
+    padding-top: 100px;
+  }
+}
+
+@media (max-height: 640px) {
+  .motion .hero__note {
+    display: none;
+  }
+}
+
+.motion .hero__pin {
+  position: relative;
+}
+
+.motion .hero__pin::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: min(1700px, 136vw);
+  height: 92vh;
+  transform: translateX(-50%);
+  background: radial-gradient(closest-side, rgb(9 10 13 / 0.9) 34%, rgb(9 10 13 / 0.66) 64%, transparent);
+  pointer-events: none;
+  transition: opacity 1.2s ease-out;
+}
+
+.intro .hero__pin::before {
+  opacity: 0;
+}
+
+.motion .hero__pin > * {
+  position: relative;
+}
+
+.motion .ch__pin::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: min(760px, 62vw);
+  pointer-events: none;
+}
+
+.motion .ch--left .ch__pin::before {
+  left: 0;
+  background: linear-gradient(90deg, rgb(9 10 13 / 0.94) 38%, rgb(9 10 13 / 0.66) 68%, transparent);
+}
+
+.motion .ch--right .ch__pin::before {
+  right: 0;
+  background: linear-gradient(270deg, rgb(9 10 13 / 0.94) 38%, rgb(9 10 13 / 0.66) 68%, transparent);
+}
+
+.motion .ch__pin > * {
+  position: relative;
+}
+
+.motion .get::before,
+.motion .needs::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 10%;
+  height: min(80vh, 760px);
+  background: radial-gradient(closest-side, rgb(9 10 13 / 0.86) 40%, rgb(9 10 13 / 0.5) 72%, transparent);
+  pointer-events: none;
+}
+
+.motion .needs {
+  position: relative;
+}
+
+.motion .get > *,
+.motion .needs > * {
+  position: relative;
+}

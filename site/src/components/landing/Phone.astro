@@ -13,7 +13,7 @@ const badges: Record<Locale, string> = { en: appStoreEn, es: appStoreEs, 'pt-br'
 const plays: Record<Locale, string> = { en: googlePlayEn, es: googlePlayEs, 'pt-br': googlePlayPtBr };
 const store = 'https://apps.apple.com/app/id6835431973';
 const play = 'https://play.google.com/store/apps/details?id=dev.usecornercase.mobile';
-const site = 'https://usecornercase.github.io/cornercase-mobile/';
+const site = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/mobile/`;
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const docs = (path: string) => `${base}/docs/${path}`;
