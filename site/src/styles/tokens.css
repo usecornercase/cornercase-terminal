@@ -1,0 +1,40 @@
+:root {
+  --text: #eceef1;
+  --text-2: #b6bcc4;
+  --text-3: #8b929b;
+  --line: #262a30;
+  --brand: #005fff;
+  --brand-hover: #0050d8;
+  --on-brand: #f7f8fa;
+  --font: 'Archivo Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --bg: #0b0c0e;
+  --bg-2: #101215;
+  --surface: #15171b;
+  --surface-2: #1d2025;
+  --line-2: #383d45;
+  --brand-soft: rgb(0 95 255 / 0.18);
+  --brand-ink: #74a3ff;
+  --wide: 112%;
+  --wrap: 1280px;
+}
+
+.mark {
+  display: block;
+  flex: none;
+}
+
+.mark .c {
+  fill: var(--brand);
+}
+
+.mark .k {
+  fill: currentColor;
+}
+
+.wrap {
+  width: 100%;
+  max-width: calc(var(--wrap) + var(--gutter) * 2);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}

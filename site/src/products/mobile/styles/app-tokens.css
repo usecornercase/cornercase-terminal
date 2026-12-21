@@ -1,0 +1,70 @@
+:root {
+  --glass: #0b0c0e;
+  --raised: #1d2025;
+  --surface: #2a2e354d;
+  --panel: #ffffff0a;
+  --field: #0506088c;
+  --veil: #0a0b109e;
+  --border: #ffffff17;
+  --edge: #ffffff2b;
+  --hover: #ffffff0f;
+  --selected: #ffffff1a;
+  --menu: #15171b;
+
+  --text: #eceef1;
+  --soft: #b6bcc4;
+  --muted: #8b929b;
+  --faint: #6b727c;
+
+  --brand: #005fff;
+  --brand-hover: #0050d8;
+  --brand-light: #2b7bff;
+  --on-brand: #f7f8fa;
+  --accent: #74a3ff;
+  --accent-soft: #005fff2e;
+  --selection: #005fff47;
+
+  --working: #f5d76e;
+  --waiting: #ff8700;
+  --done: #58e6a0;
+  --failed: #ff6b8b;
+  --merged: #875fff;
+  --merged-text: #a587ff;
+
+  --diff-added: #58e6a01a;
+  --diff-added-strong: #58e6a052;
+  --diff-removed: #ff6b8b1a;
+  --diff-removed-strong: #ff6b8b52;
+
+  --radius-chip: 5px;
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-sheet: 16px;
+
+  --gap: 8px;
+  --inset: 12px;
+  --inset-wide: 16px;
+  --inset-card: 28px;
+
+  --rail: calc(72px + env(safe-area-inset-left));
+  --sidebar: calc(260px + env(safe-area-inset-left));
+  --nav: 0px;
+  --side: clamp(320px, 36vw, 420px);
+  --column: 760px;
+  --form: 520px;
+  --pane-left: 0px;
+  --pane-width: 100vw;
+  --pane-safe-left: env(safe-area-inset-left);
+  --gutter: max(var(--inset-wide), calc((var(--pane-width) - var(--column)) / 2));
+  --gutter-form: max(var(--inset-wide), calc((var(--pane-width) - var(--form)) / 2));
+
+  --font-ui: system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+
+  --enter: 180ms;
+  --sheet-in: 280ms;
+  --sheet-out: 200ms;
+  --leave: 120ms;
+  --pop: 110ms;
+  --pulse: 1400ms;
+}

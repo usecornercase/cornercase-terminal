@@ -26,20 +26,21 @@ test('the phone section and the guide lead to the same app', () => {
   const guide = readFileSync('src/content/docs/docs/guides/phone.mdx', 'utf8');
   for (const text of [phone, guide]) {
     assert.ok(text.includes('https://apps.apple.com/app/id6835431973'), 'no App Store link');
-    assert.ok(text.includes('https://usecornercase.github.io/cornercase-mobile/'), "no link to the app's site");
     assert.ok(text.includes('https://play.google.com/store/apps/details?id=dev.usecornercase.mobile'), 'no Google Play link');
   }
   assert.ok(guide.split('\n').includes('## The phone app'), 'the heading the landing links was renamed');
+  assert.ok(phone.includes('}/mobile/`'), "no link to the app's page");
+  assert.ok(guide.includes("[The app's site](../../../mobile/)"), "no link to the app's page");
   assert.ok(phone.includes('guides/phone/#the-phone-app'));
 });
 
 test('the landing credits the marks of the badges it shows', () => {
-  assert.ok(readFileSync(`${dir}/Footer.astro`, 'utf8').includes('t.footer.marks'));
+  assert.ok(readFileSync('src/components/site/Footer.astro', 'utf8').includes('t.footer.marks'));
   assert.ok(en.page.footer.marks.includes('Apple Inc.') && en.page.footer.marks.includes('Google LLC'));
 });
 
 test('the footer links the phone app between More and Speed and keeps the marks off the standalone footer', () => {
-  const text = readFileSync(`${dir}/Footer.astro`, 'utf8');
+  const text = readFileSync('src/components/site/Footer.astro', 'utf8');
   const at = ['t.nav.more,', 't.nav.phone,', 't.nav.speed,'].map((s) => text.indexOf(s));
   assert.ok(at.every((i) => i >= 0));
   assert.deepEqual(at, [...at].sort((a, b) => a - b));

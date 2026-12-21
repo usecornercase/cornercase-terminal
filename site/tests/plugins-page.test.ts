@@ -103,7 +103,7 @@ test('duplicate plugins never render, and a card left with none is dropped by th
   assert.equal(built.repos, 1);
 });
 
-const footer = readFileSync('src/components/landing/Footer.astro', 'utf8');
+const footer = readFileSync('src/components/site/Footer.astro', 'utf8');
 
 test('the standalone footer leaves out the landing\'s call to action, and the landing keeps it', () => {
   assert.match(footer, /!standalone && \(\s*<div class="cta">/);

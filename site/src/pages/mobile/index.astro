@@ -1,0 +1,194 @@
+---
+import '@fontsource-variable/archivo/wdth.css';
+import '../../products/mobile/styles/landing.css';
+import { getImage } from 'astro:assets';
+import archivo from '@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2?url';
+import Footer from '../../components/site/Footer.astro';
+import Mark from '../../components/site/Mark.astro';
+import Nav from '../../components/site/Nav.astro';
+import { product } from '../../data/products';
+import appStore from '../../products/mobile/assets/app-store-badge.svg';
+import googlePlay from '../../products/mobile/assets/google-play-badge.png';
+
+const screens = import.meta.glob<{ default: ImageMetadata }>('../../products/mobile/screens/*.png', { eager: true });
+const shot: Record<string, { src: string }> = {};
+for (const [path, image] of Object.entries(screens)) {
+  const name = path.split('/').pop()?.replace('.png', '') ?? '';
+  shot[name] = await getImage({ src: image.default, width: 660, format: 'webp' });
+}
+
+const REPO = product('mobile').repo;
+const title = 'cornercase remote · Your coding agents, in your pocket';
+const description =
+  'See which agents need you, answer their questions and start new work from your iPhone, while they keep running on your computer.';
+const origin = (Astro.site?.toString() ?? '').replace(/\/$/, '');
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const site = `${origin}${base}/mobile`;
+---
+
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={`${site}/`} />
+    <link rel="icon" href={`${base}/favicon.svg`} type="image/svg+xml" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href={archivo} />
+    <meta name="theme-color" content="#0b0c0e" />
+    <meta name="color-scheme" content="dark" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={`${site}/`} />
+    <meta property="og:image" content={`${origin}${base}/mobile-og.png`} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script is:inline>
+      (function () {
+        var root = document.documentElement;
+        root.classList.add('js');
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches || innerHeight < 480) return;
+        root.classList.add('motion', 'intro');
+        setTimeout(function () {
+          if (!root.dataset.alive) root.classList.remove('motion', 'intro');
+        }, 4000);
+      })();
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <canvas class="field" data-field aria-hidden="true"></canvas>
+    <Nav product="mobile" cta={{ label: 'Get the app', href: '#get' }} />
+<section class="hero" id="hero" data-section="hero">
+  <div class="hero__pin">
+    <h1 class="hero__title" data-hero-title><span class="hero__line">Your agents.</span> <span class="hero__line">In your pocket.</span></h1>
+    <p class="hero__pitch" data-hero-rise>Cornercase remote follows, answers and starts the coding agents that <a href={`${base}/`}>cornercase</a> runs on your computer, from your phone.</p>
+    <div class="hero__cta badges" data-hero-rise>
+        <a class="store" href="https://apps.apple.com/app/id6835431973"><img src={appStore.src} alt="Download on the App Store" width="144" height="48"></a>
+        <a class="store" href="https://play.google.com/store/apps/details?id=dev.usecornercase.mobile"><img src={googlePlay.src} alt="Get it on Google Play" width="161" height="48"></a>
+    </div>
+    <p class="hero__note" data-hero-rise>Free. No account, no sign-in. It needs cornercase on your computer.</p>
+    <figure class="phone hero__still"><div class="phone__screen"><img src={shot["01-board"].src} width="660" height="1434" loading="lazy" decoding="async" alt="The board: a demo machine's agents under Waiting, Done and Working, each with its workspace and how long it has been there."></div></figure>
+  </div>
+</section>
+<div class="stage" data-stage aria-hidden="true">
+  <div class="stage__glow" data-stage-glow></div>
+  <div class="phone" data-phone>
+    <div class="phone__screen">
+        <img data-screen src={shot["01-board"].src} width="660" height="1434" alt="" loading="lazy" decoding="async">
+        <img data-screen src={shot["02-chat"].src} width="660" height="1434" alt="" loading="lazy" decoding="async">
+        <img data-screen src={shot["03-menu"].src} width="660" height="1434" alt="" loading="lazy" decoding="async">
+        <img data-screen src={shot["04-pull-request"].src} width="660" height="1434" alt="" loading="lazy" decoding="async">
+        <img data-screen src={shot["05-recap"].src} width="660" height="1434" alt="" loading="lazy" decoding="async">
+        <img data-screen src={shot["06-usage"].src} width="660" height="1434" alt="" loading="lazy" decoding="async">
+    </div>
+  </div>
+</div>
+<main id="main">
+      <section class="ch ch--left" id="board" data-section="board">
+        <div class="ch__pin">
+          <div class="cap" data-cap>
+            <h2 data-title><span class="cap__line">See who</span> <span class="cap__line">needs you.</span></h2>
+            <p>Every agent of your projects on one board, with its status and for how long it has been in it. The ones that need you come first, and the agents they started fold under them. The board updates live.</p>
+          </div>
+        </div>
+        <figure class="phone ch__still"><div class="phone__screen"><img src={shot["01-board"].src} width="660" height="1434" loading="lazy" decoding="async" alt="The board: a demo machine's agents under Waiting, Done and Working, each with its workspace and how long it has been there."></div></figure>
+      </section>
+      <section class="ch ch--right" id="chat" data-section="chat">
+        <div class="ch__pin">
+          <div class="cap" data-cap>
+            <h2 data-title><span class="cap__line">Answer</span> <span class="cap__line">an agent.</span></h2>
+            <p>Tap an agent to read its conversation and its last message, see what it is doing right now, and answer it. When it asks a question, its options show as buttons, and a row of keys sends what a prompt needs.</p>
+        <p class="cap__keys"><span class="keys"><kbd>Enter</kbd><kbd>Tab</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>Esc</kbd><kbd>Ctrl-C</kbd></span></p>
+          </div>
+        </div>
+        <figure class="phone ch__still"><div class="phone__screen"><img src={shot["02-chat"].src} width="660" height="1434" loading="lazy" decoding="async" alt="An agent's screen: its last message and a question, with three options as buttons and a row of keys under them."></div></figure>
+      </section>
+      <section class="ch ch--left" id="menu" data-section="menu">
+        <div class="ch__pin">
+          <div class="cap" data-cap>
+            <h2 data-title><span class="cap__line">Find</span> <span class="cap__line">your way.</span></h2>
+            <p>A side menu switches machines and opens Agents, Bots, Recap, Scheduled, TODO and Usage, with a count beside each. On an iPad or a tablet it stays open as a sidebar. The live terminal and the workspace's changes and files are a tap away from each agent.</p>
+          </div>
+        </div>
+        <figure class="phone ch__still"><div class="phone__screen"><img src={shot["03-menu"].src} width="660" height="1434" loading="lazy" decoding="async" alt="The side menu: the demo machine, Agents, Bots, Recap, Scheduled and TODO with their counts, and each account's usage at the foot."></div></figure>
+      </section>
+      <section class="ch ch--right" id="pull-request" data-section="pull-request">
+        <div class="ch__pin">
+          <div class="cap" data-cap>
+            <h2 data-title><span class="cap__line">Follow</span> <span class="cap__line">the pull</span> <span class="cap__line">request.</span></h2>
+            <p>Follow the workspace's pull request and its checks, read each diff and mark it viewed, and browse its files, as cornercase's changes panel does.</p>
+          </div>
+        </div>
+        <figure class="phone ch__still"><div class="phone__screen"><img src={shot["04-pull-request"].src} width="660" height="1434" loading="lazy" decoding="async" alt="A workspace's pull request: its number, title and branch, and its checks, three passed and one running."></div></figure>
+      </section>
+      <section class="ch ch--left" id="recap" data-section="recap">
+        <div class="ch__pin">
+          <div class="cap" data-cap>
+            <h2 data-title><span class="cap__line">Catch up.</span></h2>
+            <p>Read what your agents did, for now, yesterday and this week: who needs you, what is in progress and what is done. Follow cornercase's queue and its routines, and start an agent now or later.</p>
+          </div>
+        </div>
+        <figure class="phone ch__still"><div class="phone__screen"><img src={shot["05-recap"].src} width="660" height="1434" loading="lazy" decoding="async" alt="Recap: what needs you, what is in progress and what was done today, each line naming its workspace and agent."></div></figure>
+      </section>
+      <section class="ch ch--right" id="usage" data-section="usage">
+        <div class="ch__pin">
+          <div class="cap" data-cap>
+            <h2 data-title><span class="cap__line">Watch</span> <span class="cap__line">the limits.</span></h2>
+            <p>See each account's plan limits, for one machine or for all of them, in green, orange from 75 % and red from 90 %, as in cornercase, and how full an agent's context is.</p>
+          </div>
+        </div>
+        <figure class="phone ch__still"><div class="phone__screen"><img src={shot["06-usage"].src} width="660" height="1434" loading="lazy" decoding="async" alt="Usage: each account's session and weekly limits as bars, one week at 81 % in orange."></div></figure>
+      </section>
+  <section class="needs" id="needs" data-section="needs">
+    <div class="needs__head" data-rise>
+      <h2>What it needs.</h2>
+      <p>The agents keep running in cornercase on your computer. The app follows them from your phone.</p>
+    </div>
+    <div class="facts">
+      <div class="fact" data-rise>
+        <h3>cornercase on your computer</h3>
+        <p>cornercase 0.14.13 or later, running on your computer (Linux or macOS).</p>
+        <a href={`${base}/`}>Install cornercase</a>
+      </div>
+      <div class="fact" data-rise>
+        <h3>A phone that can reach it</h3>
+        <p>On the same network as the computer, or with both on your Tailscale network.</p>
+      </div>
+      <div class="fact" data-rise>
+        <h3>No account</h3>
+        <p>No account and no sign-in. The app collects nothing and talks only to the machines you pair it with.</p>
+        <a href={`${base}/mobile/privacy/`}>Privacy policy</a>
+      </div>
+    </div>
+    <div class="need" data-rise>
+      <h3>Pair it with your computer</h3>
+      <p>In cornercase on your computer, open Settings › Remote › Phone app, then scan its QR code from the app's Machines screen, or paste the code.</p>
+    </div>
+    <div class="need" data-rise>
+      <h3>Try it without a computer</h3>
+      <p>Tap <b>Try a demo</b> on the first screen to open a demo machine simulated on the phone, marked DEMO, with sample agents to read, message, answer, start and close. It uses no network and saves nothing.</p>
+    </div>
+  </section>
+  <section class="get" id="get" data-section="get">
+    <div class="get__head">
+      <span class="get__mark" data-rise><Mark size={56} /></span>
+      <h2 data-rise data-stretch><span class="get__line">Put your agents</span> <span class="get__line">in your pocket.</span></h2>
+      <p class="get__text" data-rise>Free and open source, MIT or Apache-2.0. For iPhone on iOS 15 or later, and Android 7.0 or later.</p>
+      <div class="get__cta badges badges--big" data-rise>
+        <a class="store" href="https://apps.apple.com/app/id6835431973"><img src={appStore.src} alt="Download on the App Store" width="168" height="56"></a>
+        <a class="store" href="https://play.google.com/store/apps/details?id=dev.usecornercase.mobile"><img src={googlePlay.src} alt="Get it on Google Play" width="188" height="56"></a>
+      </div>
+      <p class="apk" data-rise><a href={`${REPO}/releases/latest`}>Android without Google Play: download the APK from GitHub</a> <span>It installs outside the store: the first time, Android asks you to allow installing apps from your browser.</span></p>
+    </div>
+  </section>
+</main>
+    <Footer product="mobile">
+      <Fragment slot="note"><a href={`${base}/mobile/privacy/`}>Privacy</a> · <a href={`${base}/mobile/support/`}>Support</a> · Apple, iPhone and App Store are trademarks of Apple Inc. Google Play is a trademark of Google LLC.</Fragment>
+    </Footer>
+    <script>
+      import '../../products/mobile/main';
+    </script>
+  </body>
+</html>
