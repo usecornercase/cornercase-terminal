@@ -102,7 +102,7 @@ h3 {
   top: -60px;
   z-index: 100;
   padding: 8px 14px;
-  border-radius: 8px;
+  border-radius: 0;
   background: var(--brand);
   color: var(--on-brand);
   font-weight: 600;

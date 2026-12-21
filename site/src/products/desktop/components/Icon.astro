@@ -1,4 +1,6 @@
 ---
+import { nextId } from '../lib/ids';
+
 interface Props {
   name: string;
   size?: number;
@@ -12,12 +14,13 @@ const files = import.meta.glob<string>('../icons/files/*.svg', { query: '?raw', 
 const { name, size = 16, class: className, file = false } = Astro.props;
 const source = file ? files[`../icons/files/${name}.svg`] : icons[`../icons/ui/${name}.svg`];
 if (!source) throw new Error(`no icon named ${name}`);
+const cut = source.includes('id="cut"') ? nextId(`cut-${name}`) : '';
 const inner = source
   .replace(/<!--[\s\S]*?-->/g, '')
   .replace(/<svg[\s\S]*?>/, '')
   .replace('</svg>', '')
-  .replaceAll('id="cut"', `id="cut-${name}"`)
-  .replaceAll('url(#cut)', `url(#cut-${name})`);
+  .replaceAll('id="cut"', `id="${cut}"`)
+  .replaceAll('url(#cut)', `url(#${cut})`);
 const open = source.match(/<svg[\s\S]*?>/)?.[0] ?? '';
 const box = open.match(/viewBox="([^"]+)"/)?.[1] ?? '0 0 24 24';
 const fill = open.match(/\bfill="([^"]+)"/)?.[1] ?? 'currentColor';

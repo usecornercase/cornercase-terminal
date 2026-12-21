@@ -1,8 +1,6 @@
 export const REPO = 'https://github.com/usecornercase/cornercase-gpui';
 export const RELEASES = `${REPO}/releases/latest`;
 export const DOWNLOAD = `${REPO}/releases/latest/download`;
-export const CORNERCASE = 'https://usecornercase.dev';
-export const DOCS = `${CORNERCASE}/docs/installation/`;
 export const DISCORD = 'https://discord.gg/aYqCa4xC4R';
 
 export const FILES = {

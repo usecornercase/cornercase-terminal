@@ -1243,9 +1243,9 @@ html:not(.motion) .sheets__list {
   color: var(--text);
 }
 
-.js .install__line:not(.is-on),
-html:not(.js) .install__ways,
-html:not(.js) .install__copy {
+.install.is-live .install__line:not(.is-on),
+.install:not(.is-live) .install__ways,
+.install:not(.is-live) .install__copy {
   display: none;
 }
 
@@ -1255,16 +1255,16 @@ html:not(.js) .install__copy {
   font-size: 14px;
 }
 
-.js .install__name {
+.install.is-live .install__name {
   display: none;
 }
 
-html:not(.js) .install__line {
+.install:not(.is-live) .install__line {
   flex-wrap: wrap;
   margin-bottom: 8px;
 }
 
-html:not(.js) .install__line code {
+.install:not(.is-live) .install__line code {
   flex-basis: 70%;
 }
 

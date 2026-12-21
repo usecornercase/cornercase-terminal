@@ -10,6 +10,7 @@ export class Ambient {
   private readonly life: Life;
   private debt = 0;
   private lost = false;
+  private broken = false;
   private burst: boolean;
   private width = 0;
   private height = 0;
@@ -27,10 +28,14 @@ export class Ambient {
       this.lost = true;
     });
     canvas.addEventListener('webglcontextrestored', () => {
-      field.restore();
-      this.lost = false;
-      this.width = 0;
-      this.size();
+      try {
+        field.restore();
+        this.lost = false;
+        this.width = 0;
+        this.size();
+      } catch {
+        this.broken = true;
+      }
     });
     void document.fonts.ready.then(() => {
       if (!this.lost) field.refreshGlyphs();
@@ -74,6 +79,7 @@ export class Ambient {
   }
 
   frame(dt: number, time: number, velocity: number, height: number): boolean {
+    if (this.broken) throw new Error('the field could not be restored');
     const was = this.burst;
     if (!this.burst) this.intro(time);
     this.life.tick(dt, velocity, Math.max(1, height));

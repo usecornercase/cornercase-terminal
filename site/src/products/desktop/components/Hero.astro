@@ -26,7 +26,7 @@ const lines = ['All your agents.', 'One window.'];
         ))
       }
     </h1>
-    <p class="hero__pitch" data-hero-rise>A native window for <a href="https://usecornercase.dev">cornercase</a>, the terminal multiplexer for running coding agents in parallel. Drawn on the GPU with GPUI, on macOS, Linux and Windows.</p>
+    <p class="hero__pitch" data-hero-rise>A native window for <a href={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/`}>cornercase</a>, the terminal multiplexer for running coding agents in parallel. Drawn on the GPU with GPUI, on macOS, Linux and Windows.</p>
     <div class="hero__cta" data-hero-rise>
       <a class="btn btn--primary" href={RELEASES} data-download data-magnet><Icon name="download" size={17} /> <span data-download-label>Download</span></a>
       <a class="btn" href={REPO} data-magnet>View on GitHub</a>

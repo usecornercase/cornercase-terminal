@@ -38,6 +38,7 @@ class Page {
     addEventListener(
       'pointermove',
       (event) => {
+        if (this.stopped) return
         this.hero.pointer(event.clientX, event.clientY)
         this.ambient?.pointer(event.clientX, event.clientY)
       },

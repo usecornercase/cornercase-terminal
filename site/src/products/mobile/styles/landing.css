@@ -179,7 +179,7 @@ main {
   align-content: start;
   gap: 10px;
   padding: 26px;
-  border-radius: 18px;
+  border-radius: 0;
   background: color-mix(in srgb, var(--raised) 72%, transparent);
   box-shadow: inset 0 0 0 1px var(--border);
   backdrop-filter: blur(18px);
@@ -395,7 +395,7 @@ main {
     bottom: 16px;
     width: auto;
     padding: 18px;
-    border-radius: 18px;
+    border-radius: 0;
     background: color-mix(in srgb, var(--glass) 84%, transparent);
     box-shadow:
       inset 0 0 0 1px var(--border),
@@ -467,10 +467,6 @@ main {
 .motion .ch--right .ch__pin::before {
   right: 0;
   background: linear-gradient(270deg, rgb(9 10 13 / 0.94) 38%, rgb(9 10 13 / 0.66) 68%, transparent);
-}
-
-.motion .ch__pin > * {
-  position: relative;
 }
 
 .motion .get::before,

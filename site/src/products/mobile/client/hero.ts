@@ -41,7 +41,7 @@ function split(line: HTMLElement): HTMLElement[] {
 export class Hero {
   private readonly letters: Letter[]
   private readonly rises: HTMLElement[]
-  private shownAt = -1
+  private shownAt: number | null = null
   private pointerX = -9999
   private pointerY = -9999
 
@@ -74,7 +74,7 @@ export class Hero {
   }
 
   update(time: number, dt: number, progress: number): void {
-    if (this.shownAt < 0) return
+    if (this.shownAt === null) return
     const since = time - this.shownAt
     this.fadeRest(progress, since)
     if (progress >= 1) return

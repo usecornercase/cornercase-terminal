@@ -53,6 +53,7 @@ function installBox(): void {
     });
   });
   for (const line of lines) copyButton(line, status);
+  box.classList.add('is-live');
 }
 
 interface Release {
