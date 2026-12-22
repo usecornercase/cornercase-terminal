@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use super::Flow;
 use crate::error::{Error, Result};
+use crate::os::open_files;
 use crate::persist;
 
 pub(crate) const EXTENSION: &str = "toml";
@@ -100,6 +101,14 @@ impl Listing {
 
     pub(crate) fn is_default(&self, saved: &Saved) -> bool {
         is_default(&self.flows, self.default.as_deref(), saved)
+    }
+
+    pub(crate) fn unread(&self, name: &str) -> Option<String> {
+        if self.named(name).next().is_some() || self.deleted(name).is_some() {
+            return None;
+        }
+        let (dir, reason) = self.unlisted.first()?;
+        Some(format!("cannot look for the flow `{}`: {} cannot be read ({reason})", name.trim(), dir.display()))
     }
 }
 
@@ -272,12 +281,34 @@ fn read_entries(
 ) {
     let added = listing.broken.len();
     for path in flow_files(dir, entries, listing) {
-        match read(&path) {
-            Ok(flow) => listing.flows.push(Saved { flow, origin: origin(path) }),
-            Err(e) => listing.broken.push((path, e.to_string())),
-        }
+        let text = std::fs::read_to_string(&path);
+        read_flow(dir, (path, text), origin, listing);
     }
     listing.broken[added..].sort_by(|(a, _), (b, _)| a.cmp(b));
+}
+
+fn read_flow(
+    dir: &Path,
+    (path, text): (PathBuf, std::io::Result<String>),
+    origin: fn(PathBuf) -> Origin,
+    listing: &mut Listing,
+) {
+    let read = text.map_err(|error| {
+        if open_files::exhausted(&error) {
+            unlist(dir, &error, listing);
+        }
+        error.to_string()
+    });
+    match read.and_then(|text| parse(&text)) {
+        Ok(flow) => listing.flows.push(Saved { flow, origin: origin(path) }),
+        Err(reason) => listing.broken.push((path.clone(), Error::FlowFile { path, reason }.to_string())),
+    }
+}
+
+fn unlist(dir: &Path, error: &std::io::Error, listing: &mut Listing) {
+    if !listing.unlisted.iter().any(|(unlisted, _)| unlisted == dir) {
+        listing.unlisted.push((dir.to_path_buf(), error.to_string()));
+    }
 }
 
 fn flow_files(
@@ -289,10 +320,8 @@ fn flow_files(
     for entry in entries {
         match entry {
             Ok(path) if path.extension().is_some_and(|ext| ext == EXTENSION) => paths.extend(flow_file(path, listing)),
-            Err(error) if !listing.unlisted.iter().any(|(unlisted, _)| unlisted == dir) => {
-                listing.unlisted.push((dir.to_path_buf(), error.to_string()));
-            }
-            Ok(_) | Err(_) => {}
+            Err(error) => unlist(dir, &error, listing),
+            Ok(_) => {}
         }
     }
     paths.sort();

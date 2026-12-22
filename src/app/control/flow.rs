@@ -419,6 +419,9 @@ fn lookup(listing: &Listing, name: &str) -> Result<(Saved, Option<String>), Stri
             flow.name.trim()
         ));
     }
+    if let Some(unread) = listing.unread(name) {
+        return Err(unread);
+    }
     let found: Vec<&Saved> = listing.named(name).collect();
     let Some(first) = found.first() else {
         let names: Vec<&str> = listing.flows.iter().map(|saved| saved.flow.name.as_str()).collect();

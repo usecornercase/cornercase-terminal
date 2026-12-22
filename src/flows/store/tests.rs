@@ -124,6 +124,45 @@ mod listing {
     }
 
     #[test]
+    fn a_flow_file_read_out_of_file_handles_leaves_its_folder_unlisted() {
+        let dir = TempDir::new();
+        let path = dir.path().join("mine.toml");
+        let mut listing = Listing::default();
+
+        read_flow(dir.path(), (path.clone(), Err(open_files::too_many())), Origin::User, &mut listing);
+
+        assert_eq!(listing.broken.iter().map(|(path, _)| path).collect::<Vec<_>>(), [&path]);
+        assert_eq!(listing.unlisted.iter().map(|(dir, _)| dir.as_path()).collect::<Vec<_>>(), [dir.path()]);
+    }
+
+    #[test]
+    fn a_flow_file_that_is_not_a_flow_leaves_its_folder_listed() {
+        let dir = TempDir::new();
+        let mut listing = Listing::default();
+
+        read_flow(dir.path(), (dir.path().join("a.toml"), Ok("not a flow".into())), Origin::User, &mut listing);
+
+        assert_eq!(listing.broken.len(), 1);
+        assert!(listing.unlisted.is_empty(), "{listing:?}");
+    }
+
+    #[test]
+    fn a_flow_not_found_in_a_listing_that_could_not_read_a_folder_is_unread_not_missing() {
+        let mut listing = Listing {
+            flows: vec![Saved { flow: named("Duo"), origin: Origin::BuiltIn }],
+            unlisted: vec![(PathBuf::from("flows"), "Too many open files".into())],
+            ..Listing::default()
+        };
+
+        let unread = listing.unread(" Mine ").expect("unread");
+
+        assert_eq!(unread, "cannot look for the flow `Mine`: flows cannot be read (Too many open files)");
+        assert_eq!(listing.unread("duo"), None);
+        listing.unlisted.clear();
+        assert_eq!(listing.unread("Mine"), None);
+    }
+
+    #[test]
     fn a_folder_not_made_yet_is_no_error() {
         let dir = TempDir::new();
         let mut listing = Listing::default();

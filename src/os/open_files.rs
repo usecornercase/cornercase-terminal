@@ -1,3 +1,5 @@
+#[cfg(test)]
+pub(crate) use imp::too_many;
 pub(crate) use imp::{exhausted, raise};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,6 +41,11 @@ mod imp {
     pub(crate) fn exhausted(error: &io::Error) -> bool {
         let code = error.raw_os_error();
         code == Some(Errno::MFILE.raw_os_error()) || code == Some(Errno::NFILE.raw_os_error())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn too_many() -> io::Error {
+        io::Error::from_raw_os_error(Errno::MFILE.raw_os_error())
     }
 
     #[cfg(target_os = "macos")]
@@ -89,6 +96,11 @@ mod imp {
     pub(crate) fn exhausted(error: &io::Error) -> bool {
         let code = error.raw_os_error();
         code == Some(WSAEMFILE) || code == i32::try_from(ERROR_TOO_MANY_OPEN_FILES).ok()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn too_many() -> io::Error {
+        io::Error::from_raw_os_error(WSAEMFILE)
     }
 }
 

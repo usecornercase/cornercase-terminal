@@ -4,9 +4,11 @@ use super::queued_start;
 use crate::agents;
 use crate::app::App;
 use crate::app::control::Handled;
+use crate::app::control::flow::pick;
 use crate::app::machine_memory::REFRESH;
 use crate::app::notifications::{Message, MessageKind};
 use crate::control::{FlowRun, Start};
+use crate::flows::Flow;
 use crate::log;
 use crate::machines::HERE;
 use crate::machines::memory::{self, Candidate, Left, Picked, Taken, is_auto, is_here};
@@ -29,9 +31,23 @@ struct Wait {
     pressure: Vec<Pressed>,
 }
 
+struct Need {
+    memory: u64,
+    flow: Option<(Flow, Option<String>)>,
+}
+
+enum Unmet {
+    Unread(String),
+    Refused(String),
+}
+
 impl Wait {
     fn behind(head: u64) -> Self {
         Self { why: format!("behind queued agent {head}"), needs: None, pressure: Vec::new() }
+    }
+
+    fn unread(why: String) -> Self {
+        Self { why, needs: None, pressure: Vec::new() }
     }
 
     fn of(picked: &Picked, project: &str, needs: u64) -> Self {
@@ -99,39 +115,50 @@ impl App {
         let entry = self.panels.queued.queue().entry(id).cloned().ok_or_else(|| queue::missing(id))?;
         let (p, _) = self.queue_place(&entry.task.place)?;
         let project = self.projects[p].id;
-        let needs = self.entry_memory(&entry, p).unwrap_or_else(|_| self.config.default_memory());
+        let need =
+            self.entry_need(&entry, p).unwrap_or_else(|_| Need { memory: self.config.default_memory(), flow: None });
         let candidates = self.free_candidates(&entry, project, now);
         let calm: Vec<Candidate> = candidates.iter().cloned().map(|c| c.under(PressureInfo::default())).collect();
         let there = match (memory::pick(0, &candidates), memory::pick(0, &calm)) {
             (Picked::Fits(best), _) | (_, Picked::Fits(best)) => best.name,
             _ => None,
         };
-        self.start_waiting(&entry, (there.as_deref(), project), (now, needs))
+        self.start_waiting(&entry, (there.as_deref(), project), (now, need))
     }
 
     fn free_turn(&mut self, id: u64, now: Instant) -> Result<Turn, String> {
         let entry = self.panels.queued.queue().entry(id).cloned().ok_or_else(|| queue::missing(id))?;
         let (p, _) = self.queue_place(&entry.task.place)?;
         let project = self.projects[p].id;
-        let needs = self.entry_memory(&entry, p)?;
+        let need = match self.entry_need(&entry, p) {
+            Ok(need) => need,
+            Err(Unmet::Unread(why)) => return Ok(Turn::Waits(Wait::unread(why))),
+            Err(Unmet::Refused(reason)) => return Err(reason),
+        };
+        let needs = need.memory;
         match memory::pick(needs, &self.free_candidates(&entry, project, now)) {
             Picked::Fits(best) => {
-                self.start_waiting(&entry, (best.name.as_deref(), project), (now, needs))?;
+                self.start_waiting(&entry, (best.name.as_deref(), project), (now, need))?;
                 Ok(Turn::Started)
             }
             nowhere @ Picked::Nowhere { .. }
                 if nowhere.unread() && entry.task.machine.as_deref().is_some_and(is_here) =>
             {
-                self.start_waiting(&entry, (None, project), (now, needs))?;
+                self.start_waiting(&entry, (None, project), (now, need))?;
                 Ok(Turn::Started)
             }
             nowhere @ Picked::Nowhere { .. } => Ok(Turn::Waits(Wait::of(&nowhere, &self.project_name(project), needs))),
         }
     }
 
-    fn entry_memory(&self, entry: &Entry, p: usize) -> Result<u64, String> {
-        let Some(name) = &entry.task.flow else { return Ok(self.config.default_memory()) };
-        self.flow_needs(self.projects[p].id, name)
+    fn entry_need(&self, entry: &Entry, p: usize) -> Result<Need, Unmet> {
+        let Some(name) = &entry.task.flow else { return Ok(Need { memory: self.config.default_memory(), flow: None }) };
+        let listing = self.flow_listing(Some(&self.projects[p].path));
+        if let Some(why) = listing.unread(name) {
+            return Err(Unmet::Unread(why));
+        }
+        let flow = pick(&listing, name).map_err(Unmet::Refused)?;
+        Ok(Need { memory: self.memory_of(&flow.0), flow: Some(flow) })
     }
 
     fn free_candidates(&self, entry: &Entry, project: u64, now: Instant) -> Vec<Candidate> {
@@ -153,11 +180,12 @@ impl App {
         &mut self,
         entry: &Entry,
         (there, project): (Option<&str>, u64),
-        (now, needs): (Instant, u64),
+        (now, need): (Instant, Need),
     ) -> Result<(), String> {
         log::info!("queue", "starts after waiting for room", entry = entry.id, machine = there.unwrap_or(HERE));
+        let needs = need.memory;
         let Some(name) = there else {
-            self.start_free_here(entry, now)?;
+            self.start_free_here(entry, now, need.flow)?;
             if entry.task.flow.is_none() {
                 self.reserve_agent(None, needs, now);
             }
@@ -180,11 +208,20 @@ impl App {
         Ok(answer)
     }
 
-    fn start_free_here(&mut self, entry: &Entry, now: Instant) -> Result<(), String> {
+    fn start_free_here(
+        &mut self,
+        entry: &Entry,
+        now: Instant,
+        read: Option<(Flow, Option<String>)>,
+    ) -> Result<(), String> {
         let (p, at) = self.queue_place(&entry.task.place)?;
         if let Some(name) = &entry.task.flow {
+            let flow = match read {
+                Some(flow) => flow,
+                None => self.queued_flow(p, name)?,
+            };
             let branch = entry.task.place.branch.clone().unwrap_or_default();
-            return self.run_queued_flow(entry, p, name, (branch, entry.task.fresh));
+            return self.run_queued_flow(entry, p, flow, (branch, entry.task.fresh));
         }
         if !agents::installed(&entry.task.program) {
             return Err(format!("{} is not installed", entry.task.agent));
