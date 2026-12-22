@@ -2,6 +2,11 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.36
+
+- **A flow of your own queued with `--when-free` (or ` when there is room `) no longer fails as "there is no flow named".** The queue looks the flow up again each time it checks for room, and when your flows folder could not be read at that moment (for instance when the server had run out of open files), it saw only the built-in flows and gave up on the run. Now the entry keeps waiting, says `cannot look for the flow … cannot be read (…)` as why it waits, and starts with its flow once the folder reads again.
+- **Any command that names a flow says when your flows could not be read**, rather than that the flow does not exist: `flow run`, `flow export` and the others answer `cannot look for the flow …: <folder> cannot be read (<reason>)`.
+
 ## 0.14.35
 
 - **The conversation of an opencode 2 agent can be read again.** opencode 2 keeps its sessions in other tables and behind a background service, so cornercase found no conversation: `cornercase read --messages` and `--last-message` failed, the phone app showed an empty chat, and `cornercase send --enter` said `not confirmed` for a prompt opencode had taken. All of them work now, also with `opencode --standalone`, and opencode 1 works as before.
