@@ -146,20 +146,38 @@ mod listing {
         assert!(listing.unlisted.is_empty(), "{listing:?}");
     }
 
-    #[test]
-    fn a_flow_not_found_in_a_listing_that_could_not_read_a_folder_is_unread_not_missing() {
-        let mut listing = Listing {
+    fn unlisted(yours: bool) -> Listing {
+        Listing {
             flows: vec![Saved { flow: named("Duo"), origin: Origin::BuiltIn }],
             unlisted: vec![(PathBuf::from("flows"), "Too many open files".into())],
+            yours: yours.then(|| PathBuf::from("flows")),
             ..Listing::default()
-        };
+        }
+    }
+
+    #[test]
+    fn a_flow_not_found_in_a_listing_that_could_not_read_a_folder_is_unread_not_missing() {
+        let mut listing = unlisted(false);
 
         let unread = listing.unread(" Mine ").expect("unread");
 
         assert_eq!(unread, "cannot look for the flow `Mine`: flows cannot be read (Too many open files)");
-        assert_eq!(listing.unread("duo"), None);
         listing.unlisted.clear();
         assert_eq!(listing.unread("Mine"), None);
+    }
+
+    #[test]
+    fn a_built_in_flow_is_trusted_only_while_your_folder_reads() {
+        assert_eq!(unlisted(false).unread("duo"), None);
+        assert!(unlisted(true).unread("duo").is_some(), "your folder may hold your own Duo");
+    }
+
+    #[test]
+    fn your_own_flow_is_found_whatever_could_not_be_read() {
+        let mut listing = unlisted(true);
+        listing.flows.push(Saved { flow: named("Duo"), origin: Origin::User(PathBuf::from("flows/duo.toml")) });
+
+        assert_eq!(listing.unread("Duo"), None);
     }
 
     #[test]

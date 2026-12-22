@@ -69,6 +69,7 @@ pub(crate) struct Listing {
     pub(crate) unlisted: Vec<(PathBuf, String)>,
     pub(crate) builtins: Vec<String>,
     pub(crate) default: Option<String>,
+    pub(crate) yours: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -104,10 +105,12 @@ impl Listing {
     }
 
     pub(crate) fn unread(&self, name: &str) -> Option<String> {
-        if self.named(name).next().is_some() || self.deleted(name).is_some() {
+        if self.named(name).any(|saved| matches!(saved.origin, Origin::User(_))) {
             return None;
         }
-        let (dir, reason) = self.unlisted.first()?;
+        let yours = self.unlisted.iter().find(|(dir, _)| self.yours.as_deref() == Some(dir.as_path()));
+        let found = self.named(name).next().is_some() || self.deleted(name).is_some();
+        let (dir, reason) = if found { yours } else { yours.or_else(|| self.unlisted.first()) }?;
         Some(format!("cannot look for the flow `{}`: {} cannot be read ({reason})", name.trim(), dir.display()))
     }
 }
@@ -226,6 +229,7 @@ pub(crate) fn list(builtins: Vec<Flow>, chosen: Chosen, user: &Path, project: Op
     let mut listing = Listing {
         builtins: builtins.iter().map(|flow| flow.name.clone()).collect(),
         flows: builtins.into_iter().map(|flow| Saved { flow, origin: Origin::BuiltIn }).collect(),
+        yours: Some(user.to_path_buf()),
         ..Listing::default()
     };
     read_dir(user, Origin::User, &mut listing);

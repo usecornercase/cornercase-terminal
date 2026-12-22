@@ -5,7 +5,7 @@ Every pull request that changes the app adds a section here for its new version.
 ## 0.14.36
 
 - **A flow of your own queued with `--when-free` (or ` when there is room `) no longer fails as "there is no flow named".** The queue looks the flow up again each time it checks for room, and when your flows folder could not be read at that moment (for instance when the server had run out of open files), it saw only the built-in flows and gave up on the run. Now the entry keeps waiting, says `cannot look for the flow … cannot be read (…)` as why it waits, and starts with its flow once the folder reads again.
-- **Any command that names a flow says when your flows could not be read**, rather than that the flow does not exist: `flow run`, `flow export` and the others answer `cannot look for the flow …: <folder> cannot be read (<reason>)`.
+- **`flow run` (on an issue too, and with `--machine auto`) and `flow export` say when your flows could not be read**, rather than that the flow does not exist: `cannot look for the flow …: <folder> cannot be read (<reason>)`. While your own folder cannot be read they say so for a built-in flow too, since a flow of yours of the same name would replace it.
 
 ## 0.14.35
 
