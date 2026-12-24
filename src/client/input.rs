@@ -59,6 +59,7 @@ pub(super) enum Decoded {
 #[derive(Default)]
 pub(crate) struct Parser {
     pending: Vec<u8>,
+    doubled: bool,
     since: Option<Instant>,
     replies_until: Option<Instant>,
     failures: u64,
@@ -70,7 +71,7 @@ impl Parser {
     }
 
     pub(crate) fn feed(&mut self, bytes: &[u8], full: bool, emit: &mut impl FnMut(Input) -> bool) -> bool {
-        self.feed_with(bytes, full, emit, &mut parse::parse_event)
+        self.typed_after_all(emit) && self.feed_with(bytes, full, emit, &mut parse::parse_event)
     }
 
     fn feed_with(
@@ -81,17 +82,43 @@ impl Parser {
         decode: &mut Decode<'_>,
     ) -> bool {
         for (at, &byte) in bytes.iter().enumerate() {
-            let starts = byte == 0x1b && (at == 0 || matches!(bytes[at + 1..], [b'[', _, ..]));
-            if starts && self.pending == b"\x1b" && !self.escape(emit) {
+            if !self.after_escape(byte, at == 0, emit) {
                 return false;
             }
-            let more = at + 1 < bytes.len() || full;
+            let more = at + 1 < bytes.len() || full || self.doubled;
             let Some(remainder) = self.feed_byte(byte, more, emit, decode) else { return false };
             if !remainder.is_empty() && !self.feed_with(&remainder, full, emit, decode) {
                 return false;
             }
         }
         true
+    }
+
+    fn after_escape(&mut self, byte: u8, separate: bool, emit: &mut impl FnMut(Input) -> bool) -> bool {
+        if self.doubled && self.pending == b"\x1b" && byte == b'[' {
+            return true;
+        }
+        let doubled = std::mem::take(&mut self.doubled);
+        if self.pending != b"\x1b" {
+            return true;
+        }
+        if doubled {
+            self.reset();
+        } else if byte == 0x1b {
+            let goes_on = self.escape(emit);
+            self.doubled = !separate;
+            return goes_on;
+        }
+        true
+    }
+
+    fn typed_after_all(&mut self, emit: &mut impl FnMut(Input) -> bool) -> bool {
+        if !(self.doubled && self.since.is_some_and(|since| since.elapsed() >= ESC_WAIT)) {
+            return true;
+        }
+        let typed = self.pending.split_off(1);
+        self.reset();
+        self.feed(&typed, false, emit)
     }
 
     fn escape(&mut self, emit: &mut impl FnMut(Input) -> bool) -> bool {
@@ -207,6 +234,9 @@ impl Parser {
     }
 
     pub(crate) fn idle(&mut self, emit: &mut impl FnMut(Input) -> bool) -> bool {
+        if self.doubled {
+            return self.typed_after_all(emit);
+        }
         if self.since.is_some_and(|since| since.elapsed() >= ESC_WAIT) && self.pending == b"\x1b" {
             return self.escape(emit);
         }
@@ -231,7 +261,7 @@ impl Parser {
     }
 
     fn wait(&self) -> Duration {
-        let hold = if self.pending == b"\x1b" || reply_prefix(&self.pending) {
+        let hold = if self.doubled || self.pending == b"\x1b" || reply_prefix(&self.pending) {
             ESC_WAIT
         } else if reply(&self.pending).is_some() {
             REPLY_WAIT
@@ -243,6 +273,7 @@ impl Parser {
 
     pub(super) fn reset(&mut self) {
         self.pending.clear();
+        self.doubled = false;
         self.since = None;
     }
 }

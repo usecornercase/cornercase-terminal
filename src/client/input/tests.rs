@@ -235,7 +235,60 @@ fn escape_right_before_a_sequence_in_the_same_read_is_a_key_of_its_own(#[case] b
 #[case::a_letter(b"\x1b\x1bx", 'x')]
 #[case::a_bracket(b"\x1b\x1b[", '[')]
 fn escape_twice_before_a_key_in_the_same_read_is_still_one_escape(#[case] bytes: &[u8], #[case] next: char) {
-    assert_eq!(events(bytes), [Event::Key(KeyCode::Esc.into()), key(next)]);
+    let mut parser = Parser::default();
+    let mut received = Vec::new();
+    let mut emit = |event| {
+        received.push(event);
+        true
+    };
+    parser.feed(bytes, false, &mut emit);
+    parser.since = Instant::now().checked_sub(ESC_WAIT);
+    parser.idle(&mut emit);
+
+    assert_eq!(received, [Event::Key(KeyCode::Esc.into()), key(next)]);
+}
+
+#[test]
+fn a_bracket_typed_long_after_escape_twice_in_one_read_is_a_key() {
+    let mut parser = Parser::default();
+    let mut received = Vec::new();
+    let mut emit = |event| {
+        received.push(event);
+        true
+    };
+    parser.feed(b"\x1b\x1b", false, &mut emit);
+    parser.since = Instant::now().checked_sub(ESC_WAIT);
+    parser.feed(b"[", false, &mut emit);
+    parser.feed(b"x", false, &mut emit);
+
+    assert_eq!(received, [Event::Key(KeyCode::Esc.into()), key('['), key('x')]);
+}
+
+#[test]
+fn what_may_follow_escape_twice_bounds_the_next_poll_too() {
+    let mut parser = Parser::default();
+    parser.feed(b"\x1b\x1b[", false, &mut |_| true);
+    parser.since = Instant::now().checked_sub(ESC_WAIT);
+
+    assert_eq!(parser.wait(), Duration::ZERO);
+}
+
+#[rstest]
+#[case::short_reads(false)]
+#[case::full_reads(true)]
+fn an_answer_right_after_escape_is_read_wherever_the_read_ends(#[case] full: bool) {
+    let stream = b"\x1b\x1b[0n";
+    for at in 1..stream.len() {
+        let mut parser = Parser::default();
+        let mut received = Vec::new();
+        let mut emit = |input| {
+            received.push(input);
+            true
+        };
+        parser.feed(&stream[..at], full, &mut emit);
+        parser.feed(&stream[at..], false, &mut emit);
+        assert_eq!(received, [Input::Event(Event::Key(KeyCode::Esc.into())), Input::Shown], "split at {at}");
+    }
 }
 
 #[rstest]
