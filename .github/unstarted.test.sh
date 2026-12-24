@@ -1,0 +1,85 @@
+#!/bin/sh
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(mktemp -d)
+trap 'rm -rf "$root"' EXIT
+export FAKE="$root" PAUSE=0
+mkdir "$root/bin"
+export PATH="$root/bin:$PATH"
+
+cat >"$root/bin/gh" <<'GH'
+#!/bin/sh
+set -eu
+if [ -e "$FAKE/failures" ]; then
+    sed -i.bak 1d "$FAKE/failures"
+    [ -s "$FAKE/failures" ] || rm "$FAKE/failures"
+    exit 1
+fi
+case "$1 $2" in
+    "run view" | "run list") file="$FAKE/$2" ;;
+    "run rerun")
+        echo "$*" >>"$FAKE/reruns"
+        exit
+        ;;
+esac
+while [ "$1" != --jq ]; do shift; done
+query=$2
+if [ "$file" = "$FAKE/view" ] && [ "${query#*headBranch}" = "$query" ] && [ -s "$FAKE/next" ]; then
+    head -n 1 "$FAKE/next" >"$file"
+    sed -i.bak 1d "$FAKE/next"
+fi
+jq -r "$query" "$file"
+GH
+chmod +x "$root/bin/gh"
+
+job() { printf '{"status":"%s","conclusion":"%s","steps":%s}' "$1" "$2" "$3"; }
+run() {
+    printf '{"event":"pull_request","headBranch":"topic","status":"%s","conclusion":"%s","attempt":%s,"jobs":[%s,%s]}\n' \
+        "$1" "$2" "$3" "$(job completed success '[{}]')" "$4"
+}
+
+never=$(job completed cancelled '[]')
+broken=$(job completed failure '[{}]')
+waiting=$(job queued "" '[]')
+running=$(job in_progress "" '[{}]')
+failures=0
+
+expect() {
+    name=$1 reruns=$2 said=$3
+    : >"$root/reruns"
+    cat >"$root/next"
+    out=$("$here/unstarted.sh" 42 2>&1) || out="exit $?: $out"
+    count=$(grep -cx 'run rerun 42 --failed' "$root/reruns" || true)
+    case "$out" in *"$said"*) ;; *) count="$count, and said: $out" ;; esac
+    if [ "$count" = "$reruns" ]; then
+        echo "ok: $name"
+    else
+        failures=$((failures + 1))
+        echo "FAILED: $name: $reruns re-runs expected, got $count"
+    fi
+}
+
+echo '[{"databaseId":42}]' >"$root/list"
+{
+    run completed failure 1 "$never"
+    run queued "" 2 "$waiting"
+    run in_progress "" 2 "$running"
+} | expect "a job no runner took runs again and is left alone once it starts" 1 started
+{
+    run completed failure 1 "$never"
+    run completed failure 2 "$never"
+    run completed success 3 "$(job completed success '[{}]')"
+} | expect "it runs again as often as no runner takes it" 2 ended
+run completed failure 5 "$never" | expect "it stops at the fifth attempt" 0 "in 5 attempts"
+echo once >"$root/failures"
+run completed success 1 "$never" | expect "a look GitHub does not answer is tried again" 0 ended
+printf 'once\ntwice\n' >"$root/failures"
+run completed success 1 "$never" | expect "but only once" 0 "exit 1"
+run completed failure 1 "$broken" | expect "a job that failed in a step is left alone" 0 ended
+run completed failure 1 "$never,$broken" | expect "so is one that never started beside it" 0 ended
+run completed cancelled 1 "$never" | expect "a run a newer push cancelled is left alone" 0 ended
+echo '[{"databaseId":43}]' >"$root/list"
+run completed failure 1 "$never" | expect "a run with a newer one is left alone" 0 "newer run"
+
+[ "$failures" = 0 ]
