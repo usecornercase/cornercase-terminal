@@ -19,6 +19,22 @@ pub(crate) const MAX_ENTERS: u8 = 5;
 const MAX_TRUSTS: u8 = 8;
 const MARKERS: [&str; 5] = ["❯", "›", ">", "▸", "→"];
 const MENU_REACH: usize = 6;
+const PROMPT_ROWS: usize = 3;
+const SETPGID: &str = ":childsetpgid(";
+const NOT_PERMITTED: &str = "):Operationnotpermitted";
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Pace {
+    pub(crate) shell: Duration,
+    pub(crate) agent: Duration,
+    pub(crate) submit: Duration,
+}
+
+impl Default for Pace {
+    fn default() -> Self {
+        Self { shell: SHELL_QUIET, agent: AGENT_QUIET, submit: SUBMIT_QUIET }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Spec {
@@ -74,6 +90,7 @@ pub(crate) struct Launch {
     output: Option<Instant>,
     trusts: u8,
     trusted_screen: Option<String>,
+    line: String,
     echo: String,
     undrawn: bool,
     parked: Option<Parked>,
@@ -94,6 +111,8 @@ pub(crate) struct Reaction {
 }
 
 pub(crate) struct Seen<'a> {
+    pub(crate) pace: Pace,
+    pub(crate) read: Option<Instant>,
     pub(crate) shell_in_foreground: bool,
     pub(crate) bracketed_paste: bool,
     pub(crate) agent: Option<Known>,
@@ -149,6 +168,7 @@ impl Launch {
             output: None,
             trusts: 0,
             trusted_screen: None,
+            line: String::new(),
             echo: String::new(),
             undrawn: false,
             parked: None,
@@ -271,7 +291,7 @@ impl Launch {
     }
 
     fn step_submit(&mut self, now: Instant, seen: &Seen) -> Step {
-        if self.quiet(now) < SUBMIT_QUIET && now.duration_since(self.since) < SUBMIT_LATEST {
+        if self.quiet(now) < seen.pace.submit && now.duration_since(self.since) < SUBMIT_LATEST {
             return Step::Wait;
         }
         if self.confirm.is_none() || seen.reaction.status.is_none() || !self.confirms(seen) {
@@ -303,7 +323,7 @@ impl Launch {
     }
 
     fn step_shell(&mut self, now: Instant, seen: &mut Seen) -> Step {
-        let ready = self.output.is_some_and(|at| now.duration_since(at) >= SHELL_QUIET)
+        let ready = self.output.is_some_and(|at| now.duration_since(at) >= seen.pace.shell)
             || now.duration_since(self.since) >= SHELL_LATEST;
         if !ready {
             return Step::Wait;
@@ -315,7 +335,8 @@ impl Launch {
             Ok(line) => line,
             Err(refusal) => return Step::Refuse(refusal),
         };
-        self.echo = without_whitespace(&(seen.screen)()) + &without_whitespace(&line);
+        self.line = without_whitespace(&line);
+        self.echo = without_whitespace(&(seen.screen)()) + &self.line;
         self.command_at = Some(now);
         self.next(Stage::Agent, now);
         Step::Write(format!("{line}\r").into_bytes())
@@ -323,11 +344,12 @@ impl Launch {
 
     fn step_agent(&mut self, now: Instant, seen: &mut Seen) -> Step {
         let latest = now.duration_since(self.since) >= AGENT_LATEST;
-        if (self.quiet(now) < AGENT_QUIET || self.undrawn) && !latest {
+        let read = seen.read.is_some_and(|at| at >= self.output.unwrap_or(self.since));
+        if (self.quiet(now) < seen.pace.agent || self.undrawn || !read) && !latest {
             return Step::Wait;
         }
         let screen = (seen.screen)();
-        if !latest && only_echo(&screen, &self.echo) {
+        if !latest && only_echo(&screen, &self.echo, &self.line) {
             self.undrawn = true;
             return Step::Wait;
         }
@@ -420,9 +442,22 @@ fn asks_to_trust(screen: &str, seen: &Seen) -> bool {
     claude::screen::adds_directory(screen) || (!past_questions && (seen.trust_prompt)(screen))
 }
 
-fn only_echo(screen: &str, echo: &str) -> bool {
-    let shown = without_whitespace(screen);
-    echo.starts_with(&shown) || echo.ends_with(&shown)
+fn only_echo(screen: &str, echo: &str, line: &str) -> bool {
+    let mut rows: Vec<String> = screen.lines().map(without_whitespace).filter(|row| !row.is_empty()).collect();
+    let complaint = rows.iter().rposition(|row| row.contains(SETPGID));
+    if let Some(at) = complaint.filter(|&at| rows[at..].concat().ends_with(NOT_PERMITTED)) {
+        rows.truncate(at);
+    }
+    let shown = rows.concat();
+    echo.starts_with(&shown) || echo.ends_with(&shown) || late_prompt(&rows, echo, line)
+}
+
+fn late_prompt(rows: &[String], echo: &str, line: &str) -> bool {
+    let Some(last) = (0..rows.len()).rev().find(|&row| rows[row..].concat().ends_with(line)) else { return false };
+    let before = echo.strip_suffix(line).unwrap_or(echo);
+    (last.saturating_sub(PROMPT_ROWS - 1)..=last)
+        .map(|row| rows[..row].concat())
+        .any(|above| before.ends_with(&above) || echo.ends_with(&above))
 }
 
 fn option_text(line: &str) -> &str {
