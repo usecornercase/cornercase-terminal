@@ -28,10 +28,20 @@ fn an_answer_to_a_link_that_is_gone_is_not_the_new_one_s() {
 fn an_answer_that_never_came_to_a_link_that_is_gone_does_not_take_the_new_one_s() {
     let before = Instant::now();
     let mut asked = asked(&[(2, 1)], before);
-    let now = before + THEME_QUERY_TIMEOUT;
+    let now = before + LONGEST;
     asked.add(1, 2, now);
 
     assert!(asked.answered(2, now));
+}
+
+#[test]
+fn an_answer_the_line_held_back_is_still_that_of_the_link_that_is_gone() {
+    let before = Instant::now();
+    let mut asked = asked(&[(1, 1)], before);
+    asked.add(1, 2, before + Duration::from_secs(1));
+    let now = before + Duration::from_secs(10);
+
+    assert_eq!([asked.answered(2, now), asked.answered(2, now)], [false, true]);
 }
 
 #[test]
@@ -39,7 +49,7 @@ fn an_answer_that_takes_long_still_goes_to_the_link_that_asked() {
     let before = Instant::now();
     let mut asked = asked(&[(1, 1)], before);
 
-    assert!(asked.answered(1, before + THEME_QUERY_TIMEOUT * 5));
+    assert!(asked.answered(1, before + LONGEST * 5));
     assert!(asked.open.is_empty());
 }
 

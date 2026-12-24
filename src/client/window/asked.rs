@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use crate::client::probe::THEME_QUERY_TIMEOUT;
+const LONGEST: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone, Copy)]
 struct Question {
@@ -26,7 +26,7 @@ impl Asked {
 
     pub(super) fn answered(&mut self, link: u64, now: Instant) -> bool {
         self.answers = true;
-        let fresh = |at: Instant| now.saturating_duration_since(at) < THEME_QUERY_TIMEOUT;
+        let fresh = |at: Instant| now.saturating_duration_since(at) < LONGEST;
         self.open.retain(|question| question.link == link || fresh(question.at));
         self.open.pop_front().is_none_or(|question| question.link == link)
     }

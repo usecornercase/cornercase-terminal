@@ -61,10 +61,10 @@ impl Run {
     }
 
     fn send(&mut self, bytes: usize) {
-        let marks = self.pace.marks(self.now).expect("a terminal that answers");
+        let marks = self.pace.marks(self.now);
         let mut asked: Vec<usize> = Vec::new();
-        while marks.next(asked.last()) <= bytes {
-            asked.push(marks.next(asked.last()));
+        while let Some(at) = marks.map(|marks| marks.next(asked.last())).filter(|&at| at <= bytes) {
+            asked.push(at);
         }
         let last = self.pace.sent(bytes, &asked, self.now);
         let mut start = 0;
@@ -402,23 +402,137 @@ mod silence {
         assert_eq!((early, run.pace.room(run.now)), (false, usize::MAX));
     }
 
-    #[test]
-    fn late_answers_after_that_leave_it_working() {
-        let mut run = Run::settled(50 * 1024, ms(150), 12 * 1024);
-        let late = run.link.answers.len();
-        run.link.answers.clear();
-        silent(&mut run, Duration::from_secs(4));
-        for _ in 0..late {
-            run.pace.shown(run.now);
-        }
-        run.link = Link::new(50 * 1024, ms(150), run.now);
-        run.flood(Duration::from_secs(30), 12 * 1024);
+    fn stall(run: &mut Run, time: Duration) {
+        run.link.free_at = run.link.free_at.max(run.now) + time;
+        run.link.answers.iter_mut().for_each(|at| *at += time);
+    }
+
+    fn goes_as_before(run: &mut Run, trip: Duration) {
+        run.flood(Duration::from_secs(5), 12 * 1024);
         run.start_over();
+        run.flood(Duration::from_secs(10), 12 * 1024);
+
+        assert_eq!(run.pace.base.trip().as_millis(), trip.as_millis());
+        assert!(run.average() <= ms(80).max(trip / 5), "queued {:?} on average", run.average());
+        assert!(run.carried >= 50 * 1024 * 10 * 3 / 5, "carried {}", run.carried);
+    }
+
+    #[rstest]
+    #[case::of_three_seconds(ms(150), &[3])]
+    #[case::of_twelve_seconds(ms(150), &[12])]
+    #[case::twice_in_a_row(ms(150), &[6, 6])]
+    #[case::on_a_link_far_away(ms(1080), &[12])]
+    fn a_stall_leaves_nothing_behind_once_it_ends(#[case] trip: Duration, #[case] stalls: &[u64]) {
+        let mut run = Run::settled(50 * 1024, trip, 12 * 1024);
+
+        for time in stalls.iter().copied().map(Duration::from_secs) {
+            stall(&mut run, time);
+            run.flood(time + ms(60), 12 * 1024);
+        }
+
+        goes_as_before(&mut run, trip);
+    }
+
+    #[test]
+    fn a_late_answer_is_not_taken_for_that_of_a_question_asked_after_it_came() {
+        let mut run = Run::settled(50 * 1024, ms(150), 12 * 1024);
+        stall(&mut run, Duration::from_secs(20));
+        run.link.answers[0] = run.now + ms(2200);
+
+        run.work(Duration::from_secs(15), 100, ms(50));
+
+        assert_eq!(run.pace.flights.len(), run.link.answers.len());
+    }
+
+    #[test]
+    fn answers_that_start_to_come_as_a_long_wait_ends_are_all_waited_for() {
+        let mut run = Run::settled(50 * 1024, ms(150), 12 * 1024);
+        stall(&mut run, Duration::from_secs(120));
+        run.flood(Duration::from_secs(70), 12 * 1024);
+        let first = run.now + run.pace.wake(run.now).saturating_sub(ms(10));
+        for (at, n) in run.link.answers.iter_mut().zip(0..) {
+            *at = first + ms(30) * n;
+        }
+
+        run.flood(first + ms(20) - run.now, 12 * 1024);
+
+        assert_eq!(run.pace.flights.len(), run.link.answers.len());
+    }
+
+    #[test]
+    fn after_a_silence_a_frame_holds_no_question_until_one_is_answered() {
+        let (mut pace, now) = (Pace::new(true, Some(ms(150))), Instant::now());
+        pace.sent(8 * 1024, &[], now);
+        let later = now + LOST;
+
+        let when_it_ends = pace.marks(later);
+        pace.sent(100, &[], later);
+
+        assert_eq!([when_it_ends, pace.marks(later)], [None, None]);
+    }
+
+    #[test]
+    fn a_terminal_no_longer_asked_goes_as_before_once_it_answers() {
+        let mut run = Run::settled(50 * 1024, ms(150), 12 * 1024);
+        stall(&mut run, Duration::from_secs(60));
+        run.work(Duration::from_secs(50), 100, ms(50));
+        run.pace.used(run.now);
+        let asked = run.pace.room(run.now) < usize::MAX;
+
+        while run.pace.room(run.now) == usize::MAX {
+            run.work(ms(10), 10, ms(10));
+        }
+
+        assert!(!asked);
+        goes_as_before(&mut run, ms(150));
+    }
+
+    #[rstest]
+    #[case::one(1)]
+    #[case::three(3)]
+    fn answers_that_never_come_are_not_waited_for_for_ever(#[case] lost: usize) {
+        let mut run = Run::settled(50 * 1024, ms(150), 12 * 1024);
+        run.link.answers.drain(..lost);
+        run.flood(Duration::from_secs(12), 12 * 1024);
+        run.start_over();
+
+        run.flood(Duration::from_secs(10), 12 * 1024);
+
+        assert!(run.carried >= 50 * 1024 * 10 * 3 / 4, "carried {}", run.carried);
+    }
+
+    #[test]
+    fn nor_while_an_agent_writes_a_few_words_at_a_time() {
+        let mut run = Run::settled(50 * 1024, ms(300), 12 * 1024);
+        run.link.answers.drain(..3);
+        run.work(Duration::from_secs(12), 150, ms(20));
+        run.start_over();
+
+        run.work(Duration::from_secs(10), 150, ms(20));
+
+        assert!(run.carried >= 150 * 450, "carried {}", run.carried);
+    }
+
+    #[rstest]
+    #[case::a_little(ms(2050))]
+    #[case::a_lot(ms(4500))]
+    fn a_link_that_gets_slower_than_the_wait_is_learned(#[case] trip: Duration) {
+        let mut run = Run::settled(50 * 1024, ms(150), 12 * 1024);
+        run.link.trip = trip;
+
+        run.flood(Duration::from_secs(24), 12 * 1024);
+
+        assert_eq!(run.pace.base.trip().as_millis(), trip.as_millis());
+    }
+
+    #[test]
+    fn one_that_was_so_from_the_start_is_learned_too() {
+        let mut run = Run::new(50 * 1024, ms(2500));
+        run.pace = Pace::new(true, None);
 
         run.flood(Duration::from_secs(20), 12 * 1024);
 
-        assert!(run.average() <= ms(80), "queued {:?} on average", run.average());
-        assert!(run.carried >= 50 * 1024 * 20 * 3 / 4, "carried {}", run.carried);
+        assert!((2500..2600).contains(&run.pace.base.trip().as_millis()), "a trip of {:?}", run.pace.base.trip());
     }
 }
 

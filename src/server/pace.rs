@@ -54,6 +54,12 @@ struct Loose {
     at: Option<Instant>,
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+struct Late {
+    left: usize,
+    came: usize,
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Checks {
     every: Duration,
@@ -78,12 +84,14 @@ impl Marks {
 pub(super) struct Pace {
     answers: bool,
     flights: VecDeque<Flight>,
+    late: Option<Late>,
     loose: Loose,
     window: usize,
     base: Base,
     speed: Speed,
     checks: Checks,
     heard: Option<Instant>,
+    took: Duration,
     strikes: u32,
 }
 
@@ -181,12 +189,14 @@ impl Pace {
         Self {
             answers,
             flights: VecDeque::new(),
+            late: None,
             loose: Loose::NONE,
             window: FIRST,
             base: Base { trip, at: trip.map(|_| now) },
             speed: Speed::default(),
             checks: Checks::new(now),
             heard: None,
+            took: Duration::ZERO,
             strikes: 0,
         }
     }
@@ -215,11 +225,12 @@ impl Pace {
     pub(super) fn marks(&self, now: Instant) -> Option<Marks> {
         let every = self.window / PARTS;
         let first = self.due().saturating_sub(self.loose.left(now, self.leak())).max(LEAST / PARTS);
-        self.answers.then_some(Marks { first, every })
+        let settling = self.late.is_some() || self.lost(now);
+        (self.answers && !settling).then_some(Marks { first, every })
     }
 
     pub(super) fn check(&mut self, now: Instant) -> bool {
-        let checks = self.checks.wanted && (self.loose.bytes > 0 || self.flights.is_empty());
+        let checks = self.checks.wanted && (self.loose.bytes > 0 || self.oldest().is_none());
         if checks {
             let load = self.load(now);
             self.checks.wanted = load > 0;
@@ -230,17 +241,21 @@ impl Pace {
     }
 
     pub(super) fn shown(&mut self, now: Instant) {
-        self.strikes = 0;
-        let Some(flight) = self.flights.pop_front() else {
-            self.answers = true;
+        (self.answers, self.strikes) = (true, 0);
+        let Some(flight) = self.flights.pop_front() else { return };
+        self.took = now.saturating_duration_since(flight.sent);
+        if let Some(late) = self.late.as_mut().filter(|late| late.left > 0) {
+            late.left -= 1;
+            late.came += 1;
+            self.heard = Some(now);
             return;
-        };
-        let trip = now.saturating_duration_since(flight.sent);
-        self.base.learn(trip, flight.load == 0, now);
+        }
+        self.late = None;
+        self.base.learn(self.took, flight.load == 0, now);
         let ready = flight.since + self.base.trip();
         let began = self.heard.replace(now).map_or(ready, |heard| heard.max(ready));
         if flight.bytes > 0 {
-            let queued = trip.saturating_sub(self.base.trip());
+            let queued = self.took.saturating_sub(self.base.trip());
             let took = now.saturating_duration_since(began);
             if flight.limited || queued > TARGET || self.speed.beaten_by(flight.burst, took) {
                 self.speed.learn(flight.burst, took);
@@ -251,9 +266,7 @@ impl Pace {
 
     pub(super) fn used(&mut self, now: Instant) {
         self.checks.typed = Some(now);
-        if self.strikes >= STRIKES {
-            *self = Self::new(false, None);
-        }
+        self.answers &= self.strikes < STRIKES;
     }
 
     pub(super) fn room(&self, now: Instant) -> usize {
@@ -263,8 +276,9 @@ impl Pace {
         if self.lost(now) {
             return LEAST;
         }
-        let late = |oldest: &Flight| now.saturating_duration_since(oldest.sent) > self.expected(oldest) + LATE;
-        if self.checks.wanted || self.flights.front().is_some_and(late) {
+        let waited = |oldest: &Flight| now.saturating_duration_since(oldest.sent);
+        let late = |oldest: &Flight| self.late.is_some() || waited(oldest) > self.expected(oldest) + LATE;
+        if self.checks.wanted || self.oldest().is_some_and(late) {
             return 0;
         }
         let left = self.window.saturating_sub(self.load(now));
@@ -272,9 +286,9 @@ impl Pace {
     }
 
     pub(super) fn wake(&self, now: Instant) -> Duration {
-        self.flights.front().map_or_else(
+        self.oldest().map_or_else(
             || self.loose.down_to(self.window - self.window / GAP, now, self.leak()),
-            |oldest| (oldest.sent + self.patience(oldest)).saturating_duration_since(now),
+            |oldest| (self.quiet_since(oldest) + self.patience(oldest)).saturating_duration_since(now),
         )
     }
 
@@ -283,7 +297,7 @@ impl Pace {
     }
 
     fn due(&self) -> usize {
-        if self.flights.is_empty() { self.window / 2 } else { self.window / PARTS }
+        if self.oldest().is_none() { self.window / 2 } else { self.window / PARTS }
     }
 
     fn adapt(&mut self, flight: &Flight, queued: Duration, now: Instant) {
@@ -309,11 +323,15 @@ impl Pace {
         let Loose { bytes, burst, since, .. } = std::mem::replace(&mut self.loose, Loose::NONE);
         let load = self.load(now) + bytes;
         self.flights.push_back(Flight { since: since.unwrap_or(now), sent: now, burst, bytes, load, limited });
+        self.late = self.late.map(|late| Late { came: 0, ..late });
         self.checks.last = now;
     }
 
     fn strike(&mut self) {
-        self.flights.clear();
+        if self.late.is_some_and(|late| late.came == 1) {
+            self.flights.clear();
+        }
+        self.late = Some(Late { left: self.flights.len(), came: 0 });
         self.loose = Loose::NONE;
         self.window = LEAST;
         self.base.at = None;
@@ -322,7 +340,15 @@ impl Pace {
     }
 
     fn load(&self, now: Instant) -> usize {
-        self.flights.iter().map(|flight| flight.bytes).sum::<usize>() + self.loose.left(now, self.leak())
+        self.live().map(|flight| flight.bytes).sum::<usize>() + self.loose.left(now, self.leak())
+    }
+
+    fn live(&self) -> impl Iterator<Item = &Flight> {
+        self.flights.iter().skip(self.late.map_or(0, |late| late.left))
+    }
+
+    fn oldest(&self) -> Option<&Flight> {
+        self.live().next()
     }
 
     fn stale(&self) -> Duration {
@@ -334,11 +360,16 @@ impl Pace {
     }
 
     fn patience(&self, flight: &Flight) -> Duration {
-        (LOST * (1 << self.strikes.min(4))).min(LONGEST).max(self.expected(flight) * 4)
+        (LOST * (1 << self.strikes.min(4))).max(self.took * 2).min(LONGEST).max(self.expected(flight) * 4)
     }
 
     fn lost(&self, now: Instant) -> bool {
-        self.flights.front().is_some_and(|oldest| now.saturating_duration_since(oldest.sent) >= self.patience(oldest))
+        let quiet = |oldest: &Flight| now.saturating_duration_since(self.quiet_since(oldest));
+        self.oldest().is_some_and(|oldest| quiet(oldest) >= self.patience(oldest))
+    }
+
+    fn quiet_since(&self, oldest: &Flight) -> Instant {
+        self.heard.map_or(oldest.sent, |heard| heard.max(oldest.sent))
     }
 }
 
