@@ -99,6 +99,9 @@ fn hello(cols: u16, rows: u16, theme: &Theme) -> Hello {
         zone: if theme.zone.is_empty() { "UTC".into() } else { theme.zone.clone() },
         openers: Vec::new(),
         machines: None,
+        answers: true,
+        trip: None,
+        margins: false,
     }
 }
 
@@ -244,7 +247,7 @@ fn from_page(
 fn to_page(ws: &mut WebSocket<TcpStream>, from_server: &Receiver<Option<ServerMessage>>) -> Option<&'static str> {
     loop {
         match from_server.try_recv() {
-            Ok(Some(ServerMessage::Frame(bytes))) => {
+            Ok(Some(ServerMessage::Frame(bytes) | ServerMessage::Paced { bytes, .. })) => {
                 if ws.write(Message::binary(bytes)).is_err() {
                     return Some("connection lost");
                 }

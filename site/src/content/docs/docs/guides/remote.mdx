@@ -257,6 +257,8 @@ Host devbox
 ## Good to know
 
 - **Latency**: every key goes to the other machine and comes back as a screen update, the same as typing in plain `ssh`.
+- **Slow connections**: cornercase sends only what changed on screen, deflated, and no faster than your connection takes it. When a program prints more than fits, the window skips the screens in between and shows the newest one, so your keys don't wait behind them. An idle window sends nothing, and moving the mouse sends little.
+- **`cornercase` run inside your own `ssh` session** skips screens the same way, but only your `ssh` can compress what it carries: `ssh -C devbox`, or `Compression yes` for that host in `~/.ssh/config`, helps on a slow connection when the server there supports it (OpenSSH's does, Tailscale SSH's doesn't). `cornercase remote` needs none of that, so on a slow connection it is the lighter of the two.
 - **One window, one server**: the sidebar shows the projects of one machine, though your [machines](../machines/#in-your-sidebar)' workspaces do show in yours. Open another window to work on another machine.
 - **A link to each of your machines**: list them in **Settings › Machines**, and your cornercase server keeps a link to the server on each one, starting it when none runs and never stopping it. See [Machines](../machines/).
 - **Commands for scripts and agents** act on the server of the machine they run on, unless you give them [`--remote`](#commands-for-scripts-and-agents).

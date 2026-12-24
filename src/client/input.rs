@@ -3,7 +3,7 @@ use std::io::{self, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
-use crossterm::event::Event;
+use crossterm::event::{Event, KeyCode};
 
 use crate::host::notify;
 use crate::os::fs::OpenOptionsExt;
@@ -26,6 +26,7 @@ type Decode<'a> = dyn FnMut(&[u8], bool) -> io::Result<Option<Decoded>> + 'a;
 pub(crate) enum Input {
     Event(Event),
     Activated(String),
+    Shown,
 }
 
 impl From<Input> for ClientMessage {
@@ -33,6 +34,7 @@ impl From<Input> for ClientMessage {
         match input {
             Input::Event(event) => Self::Event(event),
             Input::Activated(token) => Self::Activated(token),
+            Input::Shown => Self::Shown,
         }
     }
 }
@@ -51,6 +53,7 @@ pub(super) struct Source<P: FnMut(Duration) -> io::Result<bool>, R: FnMut(&mut [
 pub(super) enum Decoded {
     Event(Event),
     Reply,
+    Shown,
 }
 
 #[derive(Default)]
@@ -77,13 +80,11 @@ impl Parser {
         emit: &mut impl FnMut(Input) -> bool,
         decode: &mut Decode<'_>,
     ) -> bool {
-        if bytes.first() == Some(&0x1b) && self.pending == b"\x1b" {
-            self.reset();
-            if !emit(Input::Event(Event::Key(crossterm::event::KeyCode::Esc.into()))) {
+        for (at, &byte) in bytes.iter().enumerate() {
+            let starts = byte == 0x1b && (at == 0 || matches!(bytes[at + 1..], [b'[', _, ..]));
+            if starts && self.pending == b"\x1b" && !self.escape(emit) {
                 return false;
             }
-        }
-        for (at, &byte) in bytes.iter().enumerate() {
             let more = at + 1 < bytes.len() || full;
             let Some(remainder) = self.feed_byte(byte, more, emit, decode) else { return false };
             if !remainder.is_empty() && !self.feed_with(&remainder, full, emit, decode) {
@@ -91,6 +92,11 @@ impl Parser {
             }
         }
         true
+    }
+
+    fn escape(&mut self, emit: &mut impl FnMut(Input) -> bool) -> bool {
+        self.reset();
+        emit(Input::Event(Event::Key(KeyCode::Esc.into())))
     }
 
     fn feed_byte(
@@ -167,6 +173,10 @@ impl Parser {
         emit: &mut impl FnMut(Input) -> bool,
     ) -> bool {
         match result {
+            Some(Ok(Some(Decoded::Event(Event::Paste(text))))) => {
+                self.reset();
+                return pasted(&text, emit);
+            }
             Some(Ok(Some(Decoded::Event(event)))) => {
                 self.reset();
                 return emit(Input::Event(event));
@@ -174,6 +184,10 @@ impl Parser {
             Some(Ok(Some(Decoded::Reply))) => {
                 self.replies_until = Some(Instant::now() + REPLY_WAIT);
                 self.reset();
+            }
+            Some(Ok(Some(Decoded::Shown))) => {
+                self.reset();
+                return emit(Input::Shown);
             }
             Some(Err(_)) => self.reset(),
             Some(Ok(None)) => {
@@ -194,8 +208,7 @@ impl Parser {
 
     pub(crate) fn idle(&mut self, emit: &mut impl FnMut(Input) -> bool) -> bool {
         if self.since.is_some_and(|since| since.elapsed() >= ESC_WAIT) && self.pending == b"\x1b" {
-            self.reset();
-            return emit(Input::Event(Event::Key(crossterm::event::KeyCode::Esc.into())));
+            return self.escape(emit);
         }
         if self.since.is_some_and(|since| since.elapsed() >= ESC_WAIT) && reply_prefix(&self.pending) {
             let bytes = std::mem::take(&mut self.pending);
@@ -232,6 +245,11 @@ impl Parser {
         self.pending.clear();
         self.since = None;
     }
+}
+
+fn pasted(text: &str, emit: &mut impl FnMut(Input) -> bool) -> bool {
+    let parts: Vec<&str> = text.split(parse::SHOWN).collect();
+    emit(Input::Event(Event::Paste(parts.concat()))) && parts.iter().skip(1).all(|_| emit(Input::Shown))
 }
 
 fn reply_prefix(bytes: &[u8]) -> bool {

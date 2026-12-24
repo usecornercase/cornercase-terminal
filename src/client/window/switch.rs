@@ -174,7 +174,7 @@ impl Window<'_> {
         let size = (hello.cols, hello.rows);
         let id = self.next_id();
         let Link { reader, writer, guard } = link;
-        let out = spawn_writer(writer);
+        let out = spawn_writer(writer, &to);
         let _ = out.send(ClientMessage::Hello(Box::new(hello)));
         spawn_reader(id, reader, self.tx.clone());
         let until = Instant::now() + ANSWER_WAIT;
@@ -284,6 +284,7 @@ impl Window<'_> {
         let switch = self.switch.as_mut()?;
         match next {
             Next::End(_) | Next::Reconnect => switch.left = kept(switch.left.take(), next),
+            Next::Paced(_, asks) => (0..asks).for_each(|_| self.send_out(ClientMessage::Shown)),
             Next::Show(_) | Next::Machine(_) | Next::Nothing => {}
             Next::Sound(_) | Next::Open(_) | Next::Browse(_) | Next::Tunnel(_) | Next::Link(_) => return Some(next),
         }

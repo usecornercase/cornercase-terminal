@@ -28,6 +28,11 @@ fn key(c: char) -> Event {
     Event::Key(KeyCode::Char(c).into())
 }
 
+fn pressed_at(column: u16, row: u16) -> Event {
+    let kind = MouseEventKind::Down(MouseButton::Left);
+    Event::Mouse(MouseEvent { kind, column, row, modifiers: KeyModifiers::NONE })
+}
+
 #[rstest]
 #[case::sixel(b"\x1b[?1;0;256S", None)]
 #[case::geometry(b"\x1b[?2;0;1000;570S", None)]
@@ -50,15 +55,7 @@ fn late_replies_leave_the_next_click_and_key_alone(#[case] reply: &[u8], #[case]
     let click = b"\x1b[<0;8;5M";
     let stream = [reply, click, b"z"].concat();
     let mut expected: Vec<Input> = token.map(activated).into_iter().collect();
-    expected.extend([
-        Input::Event(Event::Mouse(MouseEvent {
-            kind: MouseEventKind::Down(MouseButton::Left),
-            column: 7,
-            row: 4,
-            modifiers: KeyModifiers::NONE,
-        })),
-        Input::Event(key('z')),
-    ]);
+    expected.extend([Input::Event(pressed_at(7, 4)), Input::Event(key('z'))]);
     assert_eq!(events(&stream), expected);
     for at in 1..stream.len() {
         let mut parser = Parser::new(true);
@@ -136,6 +133,26 @@ fn replies_inside_a_paste_are_text() {
 }
 
 #[test]
+fn an_answer_to_a_mark_says_it_was_shown_and_presses_no_key() {
+    assert_eq!(events(b"a\x1b[0nb"), [Input::Event(key('a')), Input::Shown, Input::Event(key('b'))]);
+}
+
+#[test]
+fn another_status_report_is_dropped() {
+    assert_eq!(events(b"\x1b[3nb"), [key('b')]);
+}
+
+#[test]
+fn an_answer_to_a_mark_in_the_middle_of_a_paste_is_not_pasted() {
+    let stream = b"\x1b[200~one \x1b[0ntwo\x1b[0n\x1b[201~z";
+
+    assert_eq!(
+        events(stream),
+        [Input::Event(Event::Paste("one two".into())), Input::Shown, Input::Shown, Input::Event(key('z'))]
+    );
+}
+
+#[test]
 fn a_click_report_split_after_its_prefix_is_still_read() {
     let stream = b"\x1b]99;i=x;\x1b\\z";
     for at in 5..stream.len() {
@@ -204,6 +221,21 @@ fn consecutive_escapes_keep_the_original_read_boundaries(
     parser.since = Instant::now().checked_sub(ESC_WAIT);
     parser.idle(&mut emit);
     assert_eq!(received, vec![Event::Key(KeyCode::Esc.into()); count]);
+}
+
+#[rstest]
+#[case::an_answer(b"\x1b\x1b[0n", Input::Shown)]
+#[case::the_mouse(b"\x1b\x1b[<0;8;5M", Input::Event(pressed_at(7, 4)))]
+#[case::an_arrow(b"\x1b\x1b[C", Input::Event(Event::Key(KeyCode::Right.into())))]
+fn escape_right_before_a_sequence_in_the_same_read_is_a_key_of_its_own(#[case] bytes: &[u8], #[case] next: Input) {
+    assert_eq!(events(bytes), [Input::Event(Event::Key(KeyCode::Esc.into())), next]);
+}
+
+#[rstest]
+#[case::a_letter(b"\x1b\x1bx", 'x')]
+#[case::a_bracket(b"\x1b\x1b[", '[')]
+fn escape_twice_before_a_key_in_the_same_read_is_still_one_escape(#[case] bytes: &[u8], #[case] next: char) {
+    assert_eq!(events(bytes), [Event::Key(KeyCode::Esc.into()), key(next)]);
 }
 
 #[rstest]

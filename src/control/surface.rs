@@ -56,6 +56,8 @@ pub(crate) struct Frame<B = Content> {
     pub(crate) projection: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) popup: Option<Popup>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) paced: bool,
     #[serde(flatten)]
     pub(crate) content: B,
 }

@@ -28,7 +28,8 @@ pub(super) fn probe_host() -> Host {
     let tmux_check = if forced { None } else { start_tmux_check() };
     let probe = query_terminal(HostTheme::query(asked_kitty).as_bytes(), THEME_QUERY_TIMEOUT);
     let round_trip = started.elapsed();
-    let mut probe_timed_out = !probe.is_done();
+    let late = !probe.is_done();
+    let mut probe_timed_out = late;
     let (theme, replies) = probe.finish();
     let theme = HostTheme { truecolor: truecolor(), ..theme };
     let mut facts = Facts { replies, asked_kitty, window: window_cell(), tmux: None };
@@ -51,7 +52,12 @@ pub(super) fn probe_host() -> Host {
         probe = format!("{probe} ignored-{}={value}", detect::OVERRIDE_ENV);
     }
     let pointer = pointer::detect(facts.replies.terminal.as_deref(), env);
-    Host { theme, facts, graphics, probe, tty, probe_timed_out, pointer }
+    let trip = (!late).then_some(round_trip);
+    Host { theme, facts, graphics, probe, trip, tty, probe_timed_out, pointer }
+}
+
+pub(super) fn settle() {
+    query_terminal(LAST_WORD, THEME_QUERY_TIMEOUT);
 }
 
 fn query_terminal(query: &[u8], timeout: Duration) -> ThemeProbe {
@@ -65,31 +71,21 @@ fn query_terminal(query: &[u8], timeout: Duration) -> ThemeProbe {
 fn listen(input: &impl AsFd, timeout: Duration) -> ThemeProbe {
     let mut probe = ThemeProbe::default();
     let deadline = Instant::now() + timeout;
-    let mut buf = [0u8; 4096];
-    while !probe.is_done() {
-        if !readable(input, deadline.saturating_duration_since(Instant::now())) {
-            break;
-        }
-        match read(input, &mut buf) {
-            Ok(n @ 1..) => probe.feed(&buf[..n]),
-            _ => break,
-        }
-    }
-    if !probe.is_done() {
-        drain(input);
-    }
+    while !probe.is_done() && hear(input, deadline.saturating_duration_since(Instant::now()), &mut probe) {}
+    drain(input, &mut probe);
     probe
 }
 
-fn drain(input: &impl AsFd) {
+fn drain(input: &impl AsFd, probe: &mut ThemeProbe) {
     let limit = Instant::now() + DRAIN_LIMIT;
+    while !probe.is_done() && Instant::now() < limit && hear(input, DRAIN_QUIET, probe) {}
+}
+
+fn hear(input: &impl AsFd, wait: Duration, probe: &mut ThemeProbe) -> bool {
     let mut buf = [0u8; 4096];
-    loop {
-        let wait = DRAIN_QUIET.min(limit.saturating_duration_since(Instant::now()));
-        if wait.is_zero() || !readable(input, wait) || !matches!(read(input, &mut buf), Ok(1..)) {
-            return;
-        }
-    }
+    let heard = if readable(input, wait) { read(input, &mut buf).unwrap_or(0) } else { 0 };
+    probe.feed(&buf[..heard]);
+    heard > 0
 }
 
 pub(super) fn window_cell() -> Option<graphics::CellSize> {
@@ -139,7 +135,8 @@ fn probe_outer(started: Instant, round_trip: Duration, timed_out: &mut bool) -> 
     Outer::Probed(probe.finish().1)
 }
 
-const THEME_QUERY_TIMEOUT: Duration = Duration::from_secs(1);
+const LAST_WORD: &[u8] = b"\x1b[c";
+const THEME_QUERY_TIMEOUT: Duration = Duration::from_secs(2);
 const TMUX_CHECK_TIMEOUT: Duration = Duration::from_millis(500);
 const TMUX_CHECK_POLL: Duration = Duration::from_millis(5);
 const TMUX_SETTLE: Duration = Duration::from_millis(150);

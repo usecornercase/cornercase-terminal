@@ -47,6 +47,10 @@ pub(crate) fn request(theirs: &mut UnixStream) -> Value {
     }
 }
 
+pub(crate) fn shown(theirs: &mut UnixStream) -> bool {
+    matches!(protocol::recv::<ClientMessage>(theirs), Ok(Some(ClientMessage::Shown)))
+}
+
 pub(crate) fn respond(theirs: &mut UnixStream, response: &Response) {
     let text = serde_json::to_string(response).expect("an answer");
     protocol::send(theirs, &ServerMessage::Response(text)).expect("answer the link");

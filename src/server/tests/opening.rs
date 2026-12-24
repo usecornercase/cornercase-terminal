@@ -97,7 +97,7 @@ fn a_link_goes_only_to_its_window_when_that_window_can_browse_and_is_no_browser(
         attached.server.app.send_link(link.clone());
     }
     attached.server.flush_links();
-    for client in &attached.server.clients {
+    for client in &mut attached.server.clients {
         client.send(ServerMessage::Response("done".into()));
     }
     let done = |m: &ServerMessage| matches!(m, ServerMessage::Response(_));

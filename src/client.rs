@@ -1,5 +1,5 @@
 use std::fmt;
-use std::io::{self, BufRead, BufReader, IsTerminal, Read, Write, stdin, stdout};
+use std::io::{self, BufRead, IsTerminal, Read, Write, stdin, stdout};
 use std::net::Shutdown;
 use std::path::PathBuf;
 use std::process::{Child, ChildStdout, Command};
@@ -15,8 +15,8 @@ use crossterm::event::{
 };
 use ratatui::{DefaultTerminal, TerminalOptions, Viewport};
 
-use self::probe::probe_host;
-use self::window::attach;
+use self::probe::{probe_host, settle};
+use self::window::{Asked, attach};
 use crate::error::{Error, Result};
 use crate::graphics::Support;
 use crate::graphics::detect::Facts;
@@ -24,6 +24,7 @@ use crate::host::theme::HostTheme;
 use crate::os::console::{self, AsFd, BorrowedFd};
 use crate::os::process::CommandExt;
 use crate::os::socket::UnixStream;
+use crate::remote::inflated::Inflated;
 use crate::remote::{Remote, Stderr, Use};
 use crate::{host::pointer, paths, process, protocol, update::restart};
 
@@ -201,13 +202,13 @@ impl Source for UnixStream {
     }
 }
 
-impl Source for BufReader<ChildStdout> {
+impl Source for Inflated<ChildStdout> {
     fn fd(&self) -> BorrowedFd<'_> {
         self.get_ref().as_fd()
     }
 
     fn buffered(&self) -> bool {
-        !self.buffer().is_empty()
+        Self::buffered(self)
     }
 }
 
@@ -302,10 +303,14 @@ fn open(target: &Target, restarted: bool) -> Result<()> {
     forget.extend(host.pointer.map(pointer::Terminal::reset).unwrap_or_default());
     write_ansi(input_modes_on);
     install_panic_hook(forget.clone());
-    let result = attach(link, target, &mut terminal, host);
+    let mut asked = Asked::new(host.facts.replies.status);
+    let result = attach(link, target, &mut terminal, host, &mut asked);
     write_out(&forget);
+    restore_input_modes();
+    if asked.answers() {
+        settle();
+    }
     if !matches!(result, Ok(Ending::Restart)) {
-        restore_input_modes();
         ratatui::restore();
         console::restore_modes();
     }
@@ -345,7 +350,6 @@ fn restore_console_on_panic() {
 }
 
 fn come_back(exe: io::Result<PathBuf>) -> Result<()> {
-    restore_input_modes();
     let _ = crossterm::terminal::disable_raw_mode();
     console::restore_modes();
     wait_for_exit(&paths::socket());
@@ -420,6 +424,7 @@ struct Host {
     facts: Facts,
     graphics: Support,
     probe: String,
+    trip: Option<Duration>,
     tty: Option<String>,
     probe_timed_out: bool,
     pointer: Option<pointer::Terminal>,

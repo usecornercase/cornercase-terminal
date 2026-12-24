@@ -7,6 +7,8 @@ use crossterm::event::{
 
 use super::Decoded;
 
+pub(super) const SHOWN: &str = "\x1b[0n";
+
 fn could_not_parse_event_error() -> io::Error {
     io::Error::other("Could not parse an event.")
 }
@@ -148,6 +150,7 @@ fn parse_csi_numeric(buffer: &[u8]) -> io::Result<Option<Decoded>> {
         b'~' => parse_csi_special_key_code(buffer),
         b'u' => parse_csi_u_encoded_key_code(buffer),
         b'R' => Ok(Some(Decoded::Reply)),
+        b'n' => Ok(Some(if buffer == SHOWN.as_bytes() { Decoded::Shown } else { Decoded::Reply })),
         _ => parse_csi_modifier_key_code(buffer),
     }
 }

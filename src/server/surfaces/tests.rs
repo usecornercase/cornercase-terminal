@@ -63,6 +63,25 @@ fn surface(attached: &mut Attached, tab: u64) -> Value {
     json(&ask(attached, &request)[0])
 }
 
+fn patched_surface(attached: &mut Attached, tab: u64) {
+    let request = format!(r#"{{"command":"surface","args":{{"tab":{tab},"cols":80,"rows":24,"patches":true}}}}"#);
+    json(&ask(attached, &request)[0]);
+}
+
+fn print(attached: &mut Attached, pane: u64, text: &str) {
+    let output = crate::app::AppEvent::Output(pane, 0, text.as_bytes().to_vec().into());
+    let area = ratatui::layout::Rect::new(0, 0, 80, 24);
+    attached.server.app.handle_event(output, area).expect("output");
+}
+
+fn frame_of(messages: &[ServerMessage], revision: u64) -> Value {
+    let frame = |message: &ServerMessage| match message {
+        ServerMessage::Response(text) => serde_json::from_str::<Value>(text).ok(),
+        _ => None,
+    };
+    messages.iter().filter_map(frame).find(|line| line["ok"]["revision"] == revision).expect("the frame")
+}
+
 fn revisions(messages: &[ServerMessage]) -> Vec<u64> {
     messages
         .iter()
@@ -135,34 +154,44 @@ fn a_reader_with_frames_queued_gets_none_until_it_has_room() {
 fn a_reader_with_frames_queued_gets_a_complete_frame_once_it_has_room() {
     let mut attached = Attached::new();
     let (tab, pane) = tab_and_pane(&mut attached);
-    let request = format!(r#"{{"command":"surface","args":{{"tab":{tab},"cols":80,"rows":24,"patches":true}}}}"#);
-    json(&ask(&mut attached, &request)[0]);
+    patched_surface(&mut attached, tab);
     hold_back(&attached);
 
-    attached
-        .server
-        .app
-        .handle_event(
-            crate::app::AppEvent::Output(pane, 0, b"held".to_vec().into()),
-            ratatui::layout::Rect::new(0, 0, 80, 24),
-        )
-        .expect("output");
+    print(&mut attached, pane, "held");
     let ready = attached.server.with_room();
     attached.server.app.render_surfaces(&ready, Instant::now() + FRAME_EVERY);
     make_room(&attached);
     let got = until_frame(&mut attached, 2);
 
-    let frame = got
-        .iter()
-        .find_map(|m| match m {
-            ServerMessage::Response(text) => {
-                serde_json::from_str::<Value>(text).ok().filter(|v| v["ok"]["revision"] == 2)
-            }
-            _ => None,
-        })
-        .expect("the frame");
+    let frame = frame_of(&got, 2);
     assert!(frame["ok"].get("base").is_none(), "{frame}");
     assert!(frame["ok"]["panes"][0].get("rect").is_some());
+}
+
+#[test]
+fn a_reader_that_answers_gets_only_the_latest_changes_once_it_has_read_the_last_ones() {
+    const FULL: usize = 1 << 20;
+    let mut attached = Attached::new();
+    let (tab, pane) = tab_and_pane(&mut attached);
+    let answers = || Step::Event(ServerEvent::Shown(STREAMER, Instant::now()));
+    patched_surface(&mut attached, tab);
+    let _ = attached.server.step(answers());
+    attached.server.clients[0].pace.sent(FULL, &[FULL], Instant::now());
+
+    for text in ["abc", "\rxyz"] {
+        print(&mut attached, pane, text);
+        let until = Instant::now() + FRAME_EVERY * 2;
+        while Instant::now() < until {
+            attached.server.surfaces();
+        }
+    }
+    let _ = attached.server.step(answers());
+    let got = until_frame(&mut attached, 2);
+
+    let frame = frame_of(&got, 2);
+    assert_eq!(frame["ok"]["base"], 1, "{frame}");
+    let text = frame["ok"]["panes"][0]["lines"].to_string();
+    assert!(text.contains(r#""x","y","z""#) && !text.contains(r#""a","b""#), "{text}");
 }
 
 #[test]

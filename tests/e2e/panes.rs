@@ -48,7 +48,7 @@ fn tabs_keep_their_own_shells() {
     app.wait_for("output in the first tab", |s| s.contains("in-the-first"));
 
     app.click(workspace_row(&[1], WorkspaceRow::NewTab(0)));
-    app.wait_for("the second tab is active and empty", |s| !s.contains("in-the-first") && s.contains("$ "));
+    app.wait_for("the second tab is active and empty", |s| !s.contains("in-the-first") && s.contains("│ $"));
     app.click(workspace_row(&[2], WorkspaceRow::Tab(0, 0)));
 
     app.wait_for("back to the first tab", |s| s.contains("in-the-first"));

@@ -29,6 +29,18 @@ mod framing {
     }
 
     #[test]
+    fn messages_sent_together_are_read_one_by_one() {
+        let mut wire = Vec::new();
+
+        send_all(&mut wire, &[ClientMessage::Shown, ClientMessage::Restart]).expect("send both");
+
+        let mut wire = wire.as_slice();
+        assert!(matches!(recv(&mut wire), Ok(Some(ClientMessage::Shown))));
+        assert!(matches!(recv(&mut wire), Ok(Some(ClientMessage::Restart))));
+        assert!(matches!(recv::<ClientMessage>(&mut wire), Ok(None)));
+    }
+
+    #[test]
     fn reads_none_at_end_of_stream() {
         assert!(recv::<ServerMessage>(&mut [].as_slice()).expect("recv").is_none());
     }
@@ -365,6 +377,9 @@ mod compatibility {
             zone: "UTC".into(),
             openers: vec![Opener::Files, Opener::Vscode],
             machines: Some(Machines { here: Some("devbox".into()), known: vec!["devbox".into()] }),
+            answers: true,
+            trip: Some(Duration::from_millis(80)),
+            margins: true,
         };
         let back = round_trip(&ClientMessage::Hello(Box::new(hello)));
         assert!(
@@ -477,6 +492,14 @@ mod compatibility {
         let response = ServerMessage::Response(r#"{"ok":{"pane":4,"tab":3}}"#.into());
 
         assert_eq!(framed(&response), fixture!("control/postcard/response.hex").trim_end());
+    }
+
+    #[test]
+    fn a_reader_of_its_own_finds_the_pacing_messages_where_the_docs_say() {
+        let paced = ServerMessage::Paced { bytes: b"{}".to_vec(), asks: 1 };
+
+        assert_eq!(postcard::to_stdvec(&ClientMessage::Shown).expect("encode"), [10]);
+        assert_eq!(postcard::to_stdvec(&paced).expect("encode"), [12, 2, b'{', b'}', 1]);
     }
 }
 

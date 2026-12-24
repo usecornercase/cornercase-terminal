@@ -168,7 +168,7 @@ impl App {
         let id = self.clients.surfaces.issued;
         let view_of = projection.map(|p| (view.unwrap_or_default(), p));
         let shown = Shown { surface: id, tab, area, view: view_of, popup };
-        let frame = self.surface_frame(shown, 1, content.clone());
+        let frame = Frame { paced: true, ..self.surface_frame(shown, 1, content.clone()) };
         log_opened(client, shown, surface.patches);
         self.clients.surfaces.subscriptions.push(Subscription {
             id,
@@ -330,7 +330,15 @@ impl App {
             tab: shown.tab,
             cols: shown.area.width,
             rows: shown.area.height,
+            paced: false,
             content,
+        }
+    }
+
+    pub(crate) fn put_off_surfaces(&mut self, clients: &[u64], now: Instant) {
+        let subscriptions = &mut self.clients.surfaces.subscriptions;
+        for sub in subscriptions.iter_mut().filter(|sub| clients.contains(&sub.client)) {
+            sub.next = now + FRAME_EVERY;
         }
     }
 

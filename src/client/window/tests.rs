@@ -54,6 +54,25 @@ mod connection {
     }
 }
 
+mod first_trip {
+    use super::*;
+    use crate::machines;
+
+    const TRIP: Option<Duration> = Some(Duration::from_millis(80));
+
+    #[test]
+    fn a_server_beside_the_terminal_is_told_how_far_it_is() {
+        assert_eq!(trip_to(&Target::Local, TRIP), TRIP);
+    }
+
+    #[test]
+    fn a_server_reached_through_ssh_is_not_told_what_only_the_near_half_took() {
+        let there = Target::Remote(machines::machine("x", "devbox").remote());
+
+        assert_eq!(trip_to(&there, TRIP), None);
+    }
+}
+
 mod sound {
     use super::*;
     use crate::host::sound::Kind;

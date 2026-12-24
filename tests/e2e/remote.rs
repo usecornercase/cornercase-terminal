@@ -187,17 +187,39 @@ fn a_remote_window_comes_back_after_the_connection_drops() {
     app.wait_for("the remote window shows its shell", |s| s.contains(&first_entry()));
     app.send(b"kept=yes; echo set-\"\"done\r");
     app.wait_for("the shell ran it", |s| s.contains("set-done"));
-    let first = ssh_pid(&session);
 
-    let killed = std::process::Command::new("kill").args(["-9", &first]).status().expect("run kill");
+    drops_and_comes_back(&session, &mut app);
 
-    assert!(killed.success(), "kill failed");
-    app.wait_for_raw("the window says it reconnects", |raw| raw.contains("reconnecting to devbox"));
-    app.wait_for("the window comes back", |s| !s.contains("reconnecting") && s.contains(&first_entry()));
-    assert_ne!(ssh_pid(&session), first, "a new ssh");
     app.send(b"echo \"$kept\"-still\r");
     app.wait_for("the same shell answers", |s| s.contains("yes-still"));
     assert_eq!(session.servers(), 1);
+}
+
+fn drops_and_comes_back(session: &Session, app: &mut Harness) {
+    let first = ssh_pid(session);
+    let killed = std::process::Command::new("kill").args(["-9", &first]).status().expect("run kill");
+    assert!(killed.success(), "kill failed");
+    app.wait_for_raw("the window says it reconnects", |raw| raw.contains("reconnecting to devbox"));
+    app.wait_for("the window comes back", |s| !s.contains("reconnecting") && s.contains(&first_entry()));
+    assert_ne!(ssh_pid(session), first, "a new ssh");
+}
+
+#[test]
+fn a_terminal_that_answers_late_is_known_to_answer_once_the_connection_comes_back() {
+    let session = Session::new();
+    let path = fake_ssh(&session.dir, "");
+    let exe = env!("CARGO_BIN_EXE_cornercase");
+    let args = ["remote", "devbox", "--command", exe];
+    let env = [("PATH", path.as_str())];
+    let terminal = Terminal { bin: exe.as_ref(), args: &args, size: (ROWS, COLS), env: &env, reply: b"\x1b[?62;22c" };
+    let mut app = Harness::run_answering(Arc::clone(&session), &terminal);
+    app.wait_for("the remote window shows its shell", |s| s.contains(&first_entry()));
+    session.wait_for_file("server.log", "it has not answered yet", |log| log.contains("answers=false"));
+
+    app.send(b"\x1b[0n");
+    drops_and_comes_back(&session, &mut app);
+
+    session.wait_for_file("server.log", "it answers", |log| log.contains("answers=true"));
 }
 
 #[rstest]
@@ -901,6 +923,7 @@ fn a_server_that_refuses_the_window_leaves_it_where_it_was() {
         .output()
         .expect("the proxy's banner");
     let banner = String::from_utf8_lossy(&proxy.stdout).lines().next().expect("a banner").to_string();
+    let banner = banner.trim_end_matches(" deflate");
     let refusing = session.dir.join("bin/cornercase");
     std::fs::remove_file(&refusing).expect("drop the link to the test binary");
     write_executable(
