@@ -221,6 +221,19 @@ mod with_little_room {
     }
 
     #[test]
+    fn no_row_waits_for_ever_while_the_one_with_the_cursor_takes_all_the_room() {
+        let mut stage = Stage::new(40, 6);
+        stage.cursor = Some(Position::new(0, 2));
+        full_of(&mut stage, "a");
+        for text in ["b", "c"].repeat(6) {
+            stage.write(0, 2, &text.repeat(40), Style::default());
+            stage.paint_within(1);
+        }
+
+        assert_eq!(rows_showing(&mut stage, "a"), [0, 1, 3, 4, 5]);
+    }
+
+    #[test]
     fn the_rest_follows_once_there_is_room() {
         let mut stage = Stage::new(40, 6);
         full_of(&mut stage, "a");

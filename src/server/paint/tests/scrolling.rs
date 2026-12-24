@@ -99,6 +99,23 @@ fn a_move_that_saves_nothing_is_not_made() {
 }
 
 #[test]
+fn a_pane_the_window_cuts_to_one_column_is_painted() {
+    let mut stage = Stage::new(20, 80);
+    let sliver = Rect::new(19, 1, 1, 78);
+    stage.columns = vec![sliver];
+    for y in 0..80 {
+        stage.write(0, y, &format!("beside it {y}"), Style::default());
+    }
+    lines(&mut stage, sliver, 0);
+    stage.paint();
+    lines(&mut stage, sliver, 1);
+
+    let painted = stage.paint();
+
+    assert!(!painted.contains("^[?69h"), "{painted}");
+}
+
+#[test]
 fn a_picture_is_never_moved() {
     let mut stage = a_pane(true);
     for position in Rect::new(20, 3, 6, 2).positions() {

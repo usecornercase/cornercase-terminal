@@ -16,6 +16,7 @@ use grid::{Grid, differs};
 const HIDE: &[u8] = b"\x1b[?25l";
 const SHOW: &[u8] = b"\x1b[?25h";
 const LONG: usize = 1200;
+const BETWEEN_MARGINS: u16 = 2;
 
 #[derive(Debug, Clone, Copy, Default)]
 struct Cursor {
@@ -29,6 +30,7 @@ pub(super) struct Paint {
     next: Grid,
     cursor: Cursor,
     resume: u16,
+    yields: bool,
     margins: bool,
     clears: bool,
 }
@@ -52,7 +54,7 @@ pub(super) struct Painted {
 impl Paint {
     pub(super) fn new(size: Size, margins: bool) -> Self {
         let (shown, next) = (Grid::new(size), Grid::new(size));
-        Self { size, shown, next, cursor: Cursor::default(), resume: 0, margins, clears: true }
+        Self { size, shown, next, cursor: Cursor::default(), resume: 0, yields: false, margins, clears: true }
     }
 
     pub(super) fn load(&mut self, buffer: &Buffer) {
@@ -76,7 +78,7 @@ impl Paint {
         for column in wish.columns {
             self.scroll(&mut brush, column.intersection(self.area()));
         }
-        let mut painted = Painted::default();
+        let (mut painted, mut others) = (Painted::default(), false);
         let before = brush.len();
         for y in self.order(wish.cursor) {
             if !self.differs(y, 0..self.size.width) {
@@ -90,6 +92,7 @@ impl Paint {
             let watched = wish.watched.filter(|rect| (rect.top()..rect.bottom()).contains(&y));
             painted.damaged |= watched.is_some_and(|rect| self.differs(y, rect.left()..rect.right()));
             brush.line(Line::new(y, self.next.row(y), self.shown.row_mut(y)));
+            others |= wish.cursor.is_none_or(|cursor| cursor.y != y);
             if wish.marks.is_some_and(|marks| brush.len() >= marks.next(painted.asked.last())) {
                 brush.ask();
                 painted.asked.push(brush.len());
@@ -98,6 +101,7 @@ impl Paint {
         if !painted.cut {
             self.resume = 0;
         }
+        self.yields = painted.cut && !others;
         painted.bytes = self.finish(brush, wish.cursor);
         painted
     }
@@ -108,7 +112,7 @@ impl Paint {
 
     fn order(&self, cursor: Option<Position>) -> impl Iterator<Item = u16> + use<> {
         let height = self.size.height;
-        let first = cursor.map(|cursor| cursor.y).filter(|&y| y < height);
+        let first = cursor.map(|cursor| cursor.y).filter(|&y| y < height && !self.yields);
         first.into_iter().chain(self.resume..height).chain(0..self.resume.min(height))
     }
 
@@ -120,7 +124,8 @@ impl Paint {
 
     fn scroll(&mut self, brush: &mut Brush, column: Rect) {
         let whole = column.width == self.size.width;
-        if column.is_empty() || !(whole || self.margins) {
+        let fits = whole || (self.margins && column.width >= BETWEEN_MARGINS);
+        if column.is_empty() || !fits {
             return;
         }
         if let Some(scroll) = scroll::find(&self.shown, &self.next, column, whole) {
