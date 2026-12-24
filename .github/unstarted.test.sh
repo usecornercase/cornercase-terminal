@@ -73,7 +73,10 @@ echo '[{"databaseId":42}]' >"$root/list"
     run completed failure 2 "$never"
     run completed success 3 "$passed"
 } | expect "it runs again as often as no runner takes it" 2 ended
-run completed failure 5 "$never" | expect "it stops at the fifth attempt" 0 "in 5 attempts"
+{
+    run completed failure 9 "$never"
+    run completed failure 10 "$never"
+} | expect "it stops at the tenth attempt" 1 "in 10 attempts"
 github_answers no
 run completed success 1 "$passed" | expect "a look GitHub does not answer is tried again" 0 ended
 github_answers "no no"

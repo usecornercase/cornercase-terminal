@@ -2,7 +2,7 @@
 set -eu
 
 run_id=$1
-attempts=5
+attempts=10
 pause=${PAUSE:-60}
 
 state() {
