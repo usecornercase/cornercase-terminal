@@ -28,6 +28,14 @@ mod free_port {
 
         assert_ne!(a, b);
     }
+
+    #[test]
+    fn leaves_the_next_process_ports_of_its_own() {
+        let ports = |pid| u32::from(first_port(pid))..u32::from(first_port(pid)) + PORTS_PER_PROCESS;
+
+        assert_eq!(ports(700).end, ports(701).start);
+        assert!(ports(1_499).end < 32_768, "below the ports a system hands out");
+    }
 }
 
 mod fake_program {
@@ -111,4 +119,25 @@ fn a_written_executable_runs() {
     let output = Command::new(dir.path().join(name)).arg("there").output().expect("run the script");
 
     assert_eq!(String::from_utf8_lossy(&output.stdout).trim_end(), "hello there");
+}
+
+#[cfg(unix)]
+#[test]
+fn scripts_share_a_launcher_and_each_runs_its_own_body() {
+    use std::os::unix::fs::MetadataExt;
+
+    let dir = TempDir::new();
+    let (one, two) = (dir.path().join("one"), dir.path().join("two"));
+    write_executable(&one, "#!/bin/sh\necho \"${0##*/} $1\"\n");
+    write_executable(&two, "#!/bin/sh\necho before\n");
+    write_executable(&two, "#!/bin/sh\necho \"now $1\"\n");
+    let says = |script: &Path| {
+        let output = Command::new(script).arg("there").output().expect("run the script");
+        String::from_utf8_lossy(&output.stdout).trim_end().to_string()
+    };
+    let of = |path: &Path| std::fs::metadata(path).expect("a file");
+
+    assert_eq!((says(&one), says(&two)), ("one there".into(), "now there".into()));
+    let one_volume = of(&std::env::current_exe().expect("the test binary")).dev() == of(dir.path()).dev();
+    assert_eq!(of(&one).ino() == of(&two).ino(), one_volume);
 }

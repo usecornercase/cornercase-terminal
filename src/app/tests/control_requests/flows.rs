@@ -27,8 +27,8 @@ fn read_order(log: &Path) -> Vec<String> {
 const CONSENTING: &str = r#"#!/bin/sh
 log="LOG"
 record "start $*"
-printf '  WARNING: Claude Code running in Bypass Permissions mode\n\n  \342\235\257 1. No, exit\n    2. Yes, I accept\n'
 stty -icanon 2>/dev/null
+printf '  WARNING: Claude Code running in Bypass Permissions mode\n\n  \342\235\257 1. No, exit\n    2. Yes, I accept\n'
 IFS= read -r line
 record "got $line"
 while [ -d "$log" ]; do sleep 0.1; done
@@ -36,12 +36,12 @@ while [ -d "$log" ]; do sleep 0.1; done
 
 const FAKE: &str = r#"#!/bin/sh
 log="LOG"
+stty -icanon 2>/dev/null
 record "start $*"
 record "env $CORNERCASE_RUN_DIR"
 printf 'Do you trust the files in this folder?\n❯ 1. Yes, proceed\n  2. No, exit\n'
 read answer
 printf '\033[2J\033[Hagent ready> '
-stty -icanon 2>/dev/null
 IFS= read -r line
 record "got $line"
 while [ -d "$log" ]; do sleep 0.1; done
@@ -159,7 +159,7 @@ impl Team {
             .flat_map(|w| w.tabs.iter_mut())
             .flat_map(|t| t.panes.iter_mut())
             .map(|term| {
-                let text = term.emulator.snapshot().map(|s| s.contents()).unwrap_or_default();
+                let text = term.emulator.text().unwrap_or_default();
                 format!("--- pane {}:\n{}", term.id, text.trim_end())
             })
             .collect();

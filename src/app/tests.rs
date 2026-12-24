@@ -47,6 +47,7 @@ use super::*;
 use crate::agents::AgentState;
 #[cfg(unix)]
 use crate::agents::context::{self};
+use crate::agents::launch::Pace;
 use crate::agents::parent::Conversation;
 #[cfg(unix)]
 use crate::agents::parent::{By, Parent};
@@ -202,12 +203,17 @@ fn new_app(config_path: impl AsRef<Path>) -> (App, Receiver<AppEvent>) {
     new_app_with_shell("/bin/sh", config_path)
 }
 
+const QUICK: Pace =
+    Pace { shell: Duration::from_millis(100), agent: Duration::from_millis(200), submit: Duration::from_millis(100) };
+
 fn new_app_with_shell(shell: &str, config_path: impl AsRef<Path>) -> (App, Receiver<AppEvent>) {
     let (tx, rx) = mpsc::channel();
     let mut app = App::new(shell.into(), HostTheme::default(), config_path.as_ref(), tx);
     app.config.sidebar = config::Sidebar::SideBySide.id().into();
     app.config.sound = false;
     app.config.star_prompt = false;
+    app.config.fetch_minutes = 0;
+    app.agents.launches.set_pace(QUICK);
     app.clients.set_typing_holds(Duration::ZERO);
     app.set_default_homes(&std::env::temp_dir().join("cornercase-test-no-default-homes"));
     if app.config.gh == config::DEFAULT_GH {
@@ -399,6 +405,7 @@ fn type_in_pane(app: &mut App, rx: &Receiver<AppEvent>, word: &str) {
     });
 }
 
+#[track_caller]
 fn refreshing(app: &mut App, rx: &Receiver<AppEvent>, what: &str, cond: impl Fn(&App) -> bool) {
     wait_until(what, || {
         drain(app, rx);
@@ -434,6 +441,7 @@ pub(super) fn agent_in_front(app: &mut App, id: u64, pid: Option<i32>, conversat
     converse(app, id, conversation);
 }
 
+#[track_caller]
 fn pump_until(app: &mut App, rx: &Receiver<AppEvent>, what: &str, cond: impl Fn(&App) -> bool) {
     wait_until(what, || {
         drain(app, rx);

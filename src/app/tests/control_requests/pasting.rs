@@ -331,14 +331,14 @@ fn attaching() -> (Agent, u64, TempDir) {
     let mut agent = Agent::running(FakeClaude::ATTACHING);
     let temp = keeping(&mut agent.app);
     let id = agent.start(None);
-    agent.until("its input box is seen", |a| pane(a, id).input_seen.is_some());
+    agent.refreshing("its input box is seen", |a| pane(a, id).input_seen.is_some());
     (agent, id, temp)
 }
 
 fn attached(agent: &mut Agent, id: u64, n: u32) -> String {
     let (_, path) = pasted_file(&mut agent.app, &agent.rx, id);
     let chip = format!("[Image #{n}]");
-    agent.until("the box shows the attachment", |a| pane_screen(a, id).contains(&chip));
+    agent.refreshing("the box shows the attachment", |a| pane_screen(a, id).contains(&chip));
     path
 }
 
@@ -355,7 +355,7 @@ fn claude_codes_attachment_is_taken_back() {
     let said = take_back(&mut agent.app, id, &path);
 
     assert_eq!(said["removed"], json!(true), "{said}");
-    agent.until("the box is empty", |a| box_line(a, id) == "❯");
+    agent.refreshing("the box is empty", |a| box_line(a, id) == "❯");
     wait_until("the folder is removed", || folders(&temp).is_empty());
     assert!(!agent.app.report(None).panes().iter().any(|row| row.draft), "the draft ended");
 }
@@ -369,9 +369,9 @@ fn only_the_last_of_two_attachments_is_taken_back() {
     assert_eq!(take_back(&mut agent.app, id, &first)["why"], json!("not-last"));
     assert_eq!(box_line(&agent.app, id), "❯ [Image #1] [Image #2]");
     assert_eq!(take_back(&mut agent.app, id, &second)["removed"], json!(true));
-    agent.until("the second goes", |a| box_line(a, id) == "❯ [Image #1]");
+    agent.refreshing("the second goes", |a| box_line(a, id) == "❯ [Image #1]");
     assert_eq!(take_back(&mut agent.app, id, &first)["removed"], json!(true));
-    agent.until("the box is empty", |a| box_line(a, id) == "❯");
+    agent.refreshing("the box is empty", |a| box_line(a, id) == "❯");
 }
 
 #[rstest]
@@ -381,9 +381,9 @@ fn a_box_that_does_not_end_with_the_file_is_left_alone(#[case] panel: bool) {
     let mut agent = Agent::new();
     let _temp = keeping(&mut agent.app);
     let id = if panel { showing_a_panel(&mut agent) } else { agent.start(None) };
-    agent.until("its input box is seen", |a| pane(a, id).input_seen.is_some());
+    agent.refreshing("its input box is seen", |a| pane(a, id).input_seen.is_some());
     let (_, path) = pasted_file(&mut agent.app, &agent.rx, id);
-    agent.until("the path is echoed", |a| flat(a, id).contains("shot.png"));
+    agent.refreshing("the path is echoed", |a| flat(a, id).contains("shot.png"));
     let before = pane(&agent.app, id).input_at;
 
     let said = take_back(&mut agent.app, id, &path);

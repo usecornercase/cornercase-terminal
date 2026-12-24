@@ -109,6 +109,7 @@ impl Setup {
         });
     }
 
+    #[track_caller]
     fn watch_until(&mut self, what: &str, cond: impl Fn(&App) -> bool) {
         let mut now = self.app.agents.watched().map_or_else(Instant::now, |at| at.max(Instant::now()));
         wait_until(what, || {

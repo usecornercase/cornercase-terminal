@@ -7,6 +7,7 @@ macro_rules! fixture {
 pub(crate) use fixture;
 
 mod program;
+mod script;
 pub(crate) mod tls;
 
 use std::path::{Path, PathBuf};
@@ -14,11 +15,15 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use crate::os::fs::canonicalize;
 #[cfg(unix)]
 use crate::os::fs::set_mode;
+use crate::os::fs::{canonicalize, link_to};
 #[cfg(unix)]
 use crate::os::process::{Pid, Signal, kill_process};
+
+pub(crate) use script::write_executable;
+#[cfg(unix)]
+pub(crate) use script::write_executable_file;
 
 pub(crate) const SHORTCUT_MEMBER: &str = r#"{"mention_name":"ana","workspace2":{"url_slug":"acme"}}"#;
 
@@ -32,12 +37,19 @@ const PROGRAM_MAIN: &str = r#"fn main() {
 const PID_WINDOWS_NEVER_GIVES: i32 = i32::MAX - 3;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
+const TIMEOUT_ON_CI: Duration = Duration::from_secs(20);
 const POLL: Duration = Duration::from_millis(20);
 
+#[track_caller]
 pub(crate) fn wait_until(what: &str, cond: impl FnMut() -> bool) {
-    wait_until_within(what, TIMEOUT, cond);
+    wait_until_within(what, patience(), cond);
 }
 
+pub(crate) fn patience() -> Duration {
+    if std::env::var_os("CI").is_some() { TIMEOUT_ON_CI } else { TIMEOUT }
+}
+
+#[track_caller]
 pub(crate) fn wait_until_within(what: &str, timeout: Duration, mut cond: impl FnMut() -> bool) {
     let deadline = Instant::now() + timeout;
     while !cond() {
@@ -266,23 +278,6 @@ pub(crate) fn sleep_named(path: &Path) -> Running {
     Running::spawn(std::process::Command::new(path).arg("30"))
 }
 
-pub(crate) fn write_executable(path: &Path, contents: &str) {
-    if cfg!(windows) {
-        std::fs::write(path, contents).unwrap_or_else(|e| panic!("failed to write {}: {e}", path.display()));
-        return;
-    }
-    let mut child = std::process::Command::new("/bin/sh")
-        .arg("-c")
-        .arg("cat > \"$1\" && chmod 755 \"$1\"")
-        .arg("sh")
-        .arg(path)
-        .stdin(std::process::Stdio::piped())
-        .spawn()
-        .expect("run sh");
-    std::io::Write::write_all(&mut child.stdin.take().expect("stdin"), contents.as_bytes()).expect("write script");
-    assert!(child.wait().expect("wait for sh").success(), "failed to write {}", path.display());
-}
-
 #[cfg(unix)]
 pub(crate) fn append(path: &Path, text: &str) -> std::fs::File {
     use std::io::Write;
@@ -372,10 +367,22 @@ impl BotSleepers {
 pub(crate) fn fake_program(dir: &Path, name: &str) -> PathBuf {
     let path = dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
     let built = built_program();
-    if std::fs::hard_link(built, &path).is_err() {
+    if cfg!(target_os = "macos") {
+        link_to(named_program(built, name), &path).expect("link the fake program");
+    } else if std::fs::hard_link(built, &path).is_err() {
         copy_program(built, &path);
     }
     path
+}
+
+fn named_program(built: &Path, name: &str) -> PathBuf {
+    let folder = built.with_extension("names");
+    let named = folder.join(name);
+    if !named.exists() {
+        std::fs::create_dir_all(&folder).expect("create the folder of the named fake programs");
+        let _ = std::fs::hard_link(built, &named);
+    }
+    named
 }
 
 fn copy_program(from: &Path, to: &Path) {
@@ -483,6 +490,7 @@ pub(crate) fn git(dir: &Path, args: &[&str]) {
         .arg("-C")
         .arg(dir)
         .args(["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "init.defaultBranch=main"])
+        .args(["-c", "maintenance.auto=false"])
         .args(args)
         .output()
         .expect("run git");
@@ -677,9 +685,15 @@ impl FakeHttp {
     }
 }
 
+const PORTS_PER_PROCESS: u32 = 8;
+
+pub(crate) fn first_port(pid: u32) -> u16 {
+    20_000 + u16::try_from(pid % 1_500 * PORTS_PER_PROCESS).expect("fits")
+}
+
 pub(crate) fn free_port() -> u16 {
     static NEXT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
-    let base = 30_000 + u16::try_from(std::process::id() % 2_500).expect("fits");
+    let base = first_port(std::process::id());
     loop {
         let port = base + NEXT.fetch_add(1, Ordering::SeqCst);
         if std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() {

@@ -499,8 +499,8 @@ fn stream_lines(shown: &ShownThere) -> Vec<String> {
 
 fn killed(lines: &[String]) {
     assert!(!lines.is_empty(), "no stream line to kill");
-    let killed = std::process::Command::new("kill").arg("-9").args(lines).status().expect("run kill");
-    assert!(killed.success(), "kill failed: {lines:?}");
+    std::process::Command::new("kill").arg("-9").args(lines).output().expect("run kill");
+    wait_until("the stream's lines end", || lines.iter().all(|pid| gone(pid)));
 }
 
 #[derive(Debug, Clone, Copy)]

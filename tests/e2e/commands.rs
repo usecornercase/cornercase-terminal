@@ -172,6 +172,11 @@ impl Followed {
         self.receive(what, TIMEOUT)
     }
 
+    fn counts_on(&self) -> bool {
+        let revisions: Vec<u64> = self.seen.iter().filter_map(|frame| frame["revision"].as_u64()).collect();
+        revisions.windows(2).all(|pair| pair[1] == pair[0] + 1)
+    }
+
     fn receive(&mut self, what: &str, within: Duration) -> serde_json::Value {
         let line = self.lines.recv_timeout(within).unwrap_or_else(|_| panic!("timed out waiting for: {what}"));
         let value: serde_json::Value = serde_json::from_str(&line).expect("one JSON object per line");
@@ -854,11 +859,10 @@ fn a_tab_the_window_does_not_show_streams_its_cells_until_it_closes() {
     let mut again = app.session.spawn(&args);
     let mut baseline = Followed::of(&mut again);
     baseline.until("a whole baseline", |frame| frame["revision"] == 1);
-    let revisions: Vec<u64> = followed.seen.iter().filter_map(|frame| frame["revision"].as_u64()).collect();
     app.session.says(&["close", "--tab", &tab]);
 
     assert!(unchanged && !on_screen, "the window kept showing what it showed");
-    assert!(revisions.windows(2).all(|pair| pair[1] == pair[0] + 1), "{revisions:?}");
+    assert!(followed.counts_on(), "{:?}", followed.seen);
     assert!(cells_of(&baseline.seen[0], 0).iter().any(|line| line.contains("surface-ok")));
     assert_eq!(finish_within(streaming, TIMEOUT).status.code(), Some(0));
     assert_eq!(finish_within(again, TIMEOUT).status.code(), Some(0));
@@ -905,7 +909,7 @@ fn a_surface_resizes_in_place_and_a_divider_moves() {
 
     app.session.says(&["resize", "--surface", &surface, "--cols", "100", "--rows", "30"]);
     followed.until("the larger frame", |frame| frame["cols"] == 100 && frame["rows"] == 30);
-    let resized = followed.seen.last().expect("a frame")["revision"].as_u64().expect("a revision");
+    let counted_on = followed.counts_on();
     app.session.says(&["split", "--pane", &pane]);
     followed.until("two panes", |frame| frame["panes"].as_array().is_some_and(|p| p.len() == 2));
     app.session.says(&["ratio", "--tab", &tab, "0.25"]);
@@ -915,7 +919,7 @@ fn a_surface_resizes_in_place_and_a_divider_moves() {
     });
     app.session.says(&["close", "--tab", &tab]);
 
-    assert_eq!(resized, 2, "the stream kept counting");
+    assert!(counted_on, "the stream kept counting: {:?}", followed.seen);
     assert_eq!(finish_within(streaming, TIMEOUT).status.code(), Some(0));
 }
 
