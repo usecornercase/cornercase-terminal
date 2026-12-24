@@ -282,7 +282,7 @@ impl Window<'_> {
     }
 
     fn shown(&mut self) {
-        if self.asked.answered(self.generation) {
+        if self.asked.answered(self.generation, Instant::now()) {
             self.send_out(ClientMessage::Shown);
         }
     }
@@ -301,7 +301,7 @@ impl Window<'_> {
         match next {
             Next::Show(bytes) => self.show(&bytes)?,
             Next::Paced(bytes, asks) => {
-                self.asked.add(asks, self.generation);
+                self.asked.add(asks, self.generation, Instant::now());
                 self.show(&bytes)?;
             }
             Next::End(ending) => return Ok(Some(ending)),

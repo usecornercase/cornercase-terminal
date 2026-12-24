@@ -136,7 +136,7 @@ fn probe_outer(started: Instant, round_trip: Duration, timed_out: &mut bool) -> 
 }
 
 const LAST_WORD: &[u8] = b"\x1b[c";
-const THEME_QUERY_TIMEOUT: Duration = Duration::from_secs(2);
+pub(super) const THEME_QUERY_TIMEOUT: Duration = Duration::from_secs(2);
 const TMUX_CHECK_TIMEOUT: Duration = Duration::from_millis(500);
 const TMUX_CHECK_POLL: Duration = Duration::from_millis(5);
 const TMUX_SETTLE: Duration = Duration::from_millis(150);

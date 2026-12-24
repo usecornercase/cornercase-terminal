@@ -149,6 +149,22 @@ mod pressing {
     }
 }
 
+mod while_it_lasts {
+    use super::*;
+
+    #[test]
+    fn a_frame_nobody_sees_still_asks_the_terminal_and_never_answers_for_it() {
+        let unseen = under_the_notice(Next::Paced(b"a frame\x1b[5nthe rest\x1b[5n".to_vec(), 2));
+
+        assert!(matches!(unseen, Some(Next::Paced(bytes, 2)) if bytes == b"\x1b[5n\x1b[5n"));
+    }
+
+    #[test]
+    fn a_frame_that_asks_nothing_is_dropped() {
+        assert!(under_the_notice(Next::Show(b"a frame".to_vec())).is_none());
+    }
+}
+
 mod failing {
     use super::*;
 

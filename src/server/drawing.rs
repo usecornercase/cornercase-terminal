@@ -4,11 +4,11 @@ use ratatui::layout::{Rect, Size};
 use ratatui::{Terminal, TerminalOptions, Viewport};
 
 use super::backend::Canvas;
-use super::pace::{ASK, Pace};
+use super::pace::Pace;
 use super::paint::{Paint, Painted, Wish};
 use super::{Client, FRAME, Server, TICK};
 use crate::app::App;
-use crate::protocol::ServerMessage;
+use crate::protocol::{ASK, ServerMessage};
 
 pub(super) struct Screen {
     terminal: Terminal<Canvas>,

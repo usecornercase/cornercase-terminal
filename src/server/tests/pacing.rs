@@ -3,6 +3,7 @@ use rstest::rstest;
 use super::a_bug::{Attached, Client, hello};
 use super::drawing::shown_pane;
 use super::*;
+use crate::protocol::ASK;
 use crate::test_util::wait_until;
 
 const SCREENS: usize = 30;
@@ -57,7 +58,7 @@ fn it_gets_the_newest_screen_and_none_of_the_ones_in_between_once_it_has() {
     let (before, mut answered) = (window.raw.len(), 0);
 
     wait_until("the newest screen shows", || {
-        let asked = window.count(pace::ASK);
+        let asked = window.count(ASK);
         for _ in answered..asked {
             let _ = attached.server.handle(ServerEvent::Shown(window.id, Instant::now()));
         }
@@ -78,7 +79,7 @@ fn a_window_that_does_not_answer_is_never_held_back_nor_asked() {
     everything(&mut attached, &mut window);
 
     assert!(window.text().contains(LAST), "{}", window.text());
-    assert_eq!(window.count(pace::ASK), 0);
+    assert_eq!(window.count(ASK), 0);
 }
 
 #[test]
@@ -145,5 +146,5 @@ fn a_window_that_turns_out_to_answer_is_asked_from_then_on() {
     attached.server.client_mut(late.id).expect("the window").write(&much);
     everything(&mut attached, &mut late);
 
-    assert_eq!(late.count(pace::ASK), 1);
+    assert_eq!(late.count(ASK), 1);
 }

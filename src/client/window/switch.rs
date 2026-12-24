@@ -11,7 +11,7 @@ use crate::error::{Error, Result};
 use crate::host::open::Openers;
 use crate::machines::list::{self, Here};
 use crate::machines::{self, Machine};
-use crate::protocol::{self, ClientMessage, MachineOrder, Machines, ServerMessage};
+use crate::protocol::{self, ASK, ClientMessage, MachineOrder, Machines, ServerMessage};
 use crate::remote;
 use crate::ui::remote::{self as notice, Button};
 
@@ -95,6 +95,14 @@ pub(super) fn answer(received: Received) -> std::result::Result<ServerMessage, E
         Received::Message(first) => Ok(first),
         Received::Invalid => Err(Error::Rejected(INCOMPATIBLE.into())),
         Received::Ended => Err(Error::Control(CLOSED.into())),
+    }
+}
+
+pub(super) fn under_the_notice(next: Next) -> Option<Next> {
+    match next {
+        Next::Paced(_, asks) => Some(Next::Paced(ASK.repeat(asks.into()), asks)),
+        Next::Show(_) | Next::Machine(_) | Next::End(_) | Next::Reconnect | Next::Nothing => None,
+        Next::Sound(_) | Next::Open(_) | Next::Browse(_) | Next::Tunnel(_) | Next::Link(_) => Some(next),
     }
 }
 
@@ -282,13 +290,11 @@ impl Window<'_> {
 
     pub(super) fn while_switching(&mut self, next: Next) -> Option<Next> {
         let switch = self.switch.as_mut()?;
-        match next {
-            Next::End(_) | Next::Reconnect => switch.left = kept(switch.left.take(), next),
-            Next::Paced(_, asks) => (0..asks).for_each(|_| self.send_out(ClientMessage::Shown)),
-            Next::Show(_) | Next::Machine(_) | Next::Nothing => {}
-            Next::Sound(_) | Next::Open(_) | Next::Browse(_) | Next::Tunnel(_) | Next::Link(_) => return Some(next),
+        if matches!(next, Next::End(_) | Next::Reconnect) {
+            switch.left = kept(switch.left.take(), next);
+            return None;
         }
-        None
+        under_the_notice(next)
     }
 }
 

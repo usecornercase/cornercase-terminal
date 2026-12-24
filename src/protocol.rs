@@ -19,6 +19,7 @@ use crate::paths;
 use crate::{host::pointer, process};
 
 pub(crate) const VERSION: u32 = 15;
+pub(crate) const ASK: &[u8] = b"\x1b[5n";
 pub const NESTED_ENV: &str = "CORNERCASE";
 pub const REMOTE_ENV: &str = "CORNERCASE_REMOTE";
 pub(crate) const RESTARTED_ENV: &str = "CORNERCASE_RESTARTED";

@@ -7,7 +7,7 @@ use ratatui::style::Color;
 
 use super::grid::{differs, is_blank, is_foreign, is_plain, is_tail, part};
 use super::pen::Pen;
-use crate::server::pace::ASK;
+use crate::protocol::ASK;
 
 const CLEAR_SCREEN: &[u8] = b"\x1b[H\x1b[2J";
 const REPRINTED: usize = 4;

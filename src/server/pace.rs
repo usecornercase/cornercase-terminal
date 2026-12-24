@@ -1,8 +1,6 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-pub(super) const ASK: &[u8] = b"\x1b[5n";
-
 const TARGET: Duration = Duration::from_millis(40);
 const LATE: Duration = Duration::from_millis(250);
 const STALE: Duration = Duration::from_secs(10);
