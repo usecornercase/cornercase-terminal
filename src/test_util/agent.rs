@@ -147,7 +147,10 @@ fn records_prompt(session: &Path, count: usize) {
         "{{\"id\":\"prompt-{count}\",\"timestamp\":\"{at}\",\"type\":\"user\",\"content\":[{{\"text\":\"prompt\"}}]}}\n"
     );
     let file = OpenOptions::new().append(true).open(session);
-    let _ = file.and_then(|mut file| file.write_all(line.as_bytes()));
+    let _ = file.and_then(|mut file| {
+        file.write_all(line.as_bytes())?;
+        file.set_modified(SystemTime::now())
+    });
 }
 
 fn copilot(args: &[String], signals: &str, id: &str) -> i32 {

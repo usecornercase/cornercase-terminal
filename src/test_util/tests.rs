@@ -1,4 +1,6 @@
 use std::process::Command;
+use std::sync::Barrier;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::*;
 
@@ -81,6 +83,39 @@ mod fake_program {
 
         assert_eq!(output.status.code(), Some(255));
         assert!(String::from_utf8_lossy(&output.stderr).contains(&format!("bind 127.0.0.1:{port}")));
+    }
+
+    #[test]
+    fn is_made_once_however_many_ask_for_it_at_the_same_time() {
+        let dir = TempDir::new();
+        let program = dir.path().join("names").join("claude");
+        let (made, start) = (AtomicUsize::new(0), Barrier::new(8));
+        let ask = || {
+            start.wait();
+            make_once(&program, || {
+                made.fetch_add(1, Ordering::Relaxed);
+                std::fs::write(&program, "").expect("make it");
+            });
+        };
+
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(ask);
+            }
+        });
+
+        assert_eq!(made.into_inner(), 1);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn has_one_name_only_since_macos_can_kill_a_program_with_several() {
+        use std::os::unix::fs::MetadataExt;
+
+        let dir = TempDir::new();
+        let program = fake_program(dir.path(), "claude");
+
+        assert_eq!(std::fs::metadata(program).expect("the program").nlink(), 1);
     }
 
     #[test]

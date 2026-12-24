@@ -49,6 +49,19 @@ fn it_holds_its_files_until_told_to_hold_others_and_quits_when_told() {
 }
 
 #[test]
+fn a_session_is_as_new_as_the_prompt_it_just_got() {
+    let dir = TempDir::new();
+    let session = dir.path().join("session.jsonl");
+    std::fs::write(&session, "{}\n").expect("write the session");
+    let before = SystemTime::now();
+
+    records_prompt(&session, 0);
+
+    let written = std::fs::metadata(&session).and_then(|meta| meta.modified()).expect("the write time");
+    assert!(written >= before, "{:?} too old", before.duration_since(written));
+}
+
+#[test]
 fn it_runs_with_the_variables_of_its_part_unless_they_are_set() {
     let dir = TempDir::new();
     let program = dir.path().join("bin/codex");

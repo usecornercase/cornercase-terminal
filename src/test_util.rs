@@ -408,11 +408,24 @@ pub(crate) fn fake_program(dir: &Path, name: &str) -> PathBuf {
 fn named_program(built: &Path, name: &str) -> PathBuf {
     let folder = built.with_extension("names");
     let named = folder.join(name);
-    if !named.exists() {
-        std::fs::create_dir_all(&folder).expect("create the folder of the named fake programs");
-        let _ = std::fs::hard_link(built, &named);
-    }
+    make_once(&named, || {
+        let copy = folder.join(format!(".{name}"));
+        copy_program(built, &copy);
+        std::fs::rename(copy, &named).expect("give the fake program its name");
+    });
     named
+}
+
+fn make_once(path: &Path, make: impl FnOnce()) {
+    if path.exists() {
+        return;
+    }
+    std::fs::create_dir_all(path.parent().expect("a folder")).expect("create the fake program's folder");
+    let lock = std::fs::File::create(path.with_extension("lock")).expect("open the fake program's lock");
+    lock.lock().expect("wait for whoever is making the fake program");
+    if !path.exists() {
+        make();
+    }
 }
 
 fn copy_program(from: &Path, to: &Path) {
@@ -440,9 +453,7 @@ fn build_program(cache: &Path) -> PathBuf {
     std::hash::Hash::hash(&source, &mut hasher);
     let stem = format!("cornercase-test-program-{:016x}", std::hash::Hasher::finish(&hasher));
     let built = cache.join(format!("{stem}{}", std::env::consts::EXE_SUFFIX));
-    if !built.exists() {
-        compile_program(&source, &cache.join(format!("{stem}-{}", std::process::id())), &built);
-    }
+    make_once(&built, || compile_program(&source, &cache.join(format!("{stem}-{}", std::process::id())), &built));
     built
 }
 
@@ -458,9 +469,8 @@ fn compile_program(source: &str, work: &Path, built: &Path) {
         .status()
         .expect("run rustc");
     assert!(status.success(), "rustc could not build the fake program");
-    let _ = std::fs::rename(&output, built);
+    std::fs::rename(&output, built).expect("put the fake program in place");
     let _ = std::fs::remove_dir_all(work);
-    assert!(built.exists(), "the fake program is not at {}", built.display());
 }
 
 #[cfg(unix)]
