@@ -49,7 +49,7 @@ mod server {
 
     fn git_and_sleep() -> (TempDir, Running, Running) {
         let bin = TempDir::new();
-        let git = crate::test_util::sleep_named(&bin.path().join("git"));
+        let git = crate::test_util::sleep_named(&bin.path().join("git"), bin.path());
         let sleep = Running::spawn(std::process::Command::new("/bin/sleep").arg("30"));
         crate::test_util::wait_until("git is named git", || crate::process::name(git.pid()).as_deref() == Some("git"));
         (bin, git, sleep)

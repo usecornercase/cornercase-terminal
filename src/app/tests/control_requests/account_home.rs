@@ -2,16 +2,16 @@ use super::*;
 use crate::agents::Known;
 
 fn in_its_own_home() -> (Agent, [TempDir; 2], u64) {
-    let mut agent = Agent::new();
+    let mut agent = Agent::running(&FakeClaude::CONTROL.replace("$$", "$PPID"));
     let (elsewhere, bin) = (TempDir::new(), TempDir::new());
     let wrapper = bin.path().join("claude");
-    let script = format!(
-        "#!/bin/sh\nexport {}='{}'\nexec '{}' \"$@\"\n",
+    let part = format!(
+        "env {}={}\nruns\n{}",
         crate::agents::claude::CLAUDE_DIR_ENV,
         agent.fake.dir().display(),
         agent.fake.script().display()
     );
-    write_executable(&wrapper, &script);
+    crate::test_util::fake_agent(&wrapper, &part);
     agent.app.config.agent_commands.insert(Known::Claude.name().into(), wrapper.display().to_string());
     agent.app.agents.set_claude_dir(elsewhere.path());
     let id = agent.start(None);

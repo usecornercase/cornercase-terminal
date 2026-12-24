@@ -363,17 +363,8 @@ mod scan {
         let repo = main_repo();
         let (_dir, at) = worktree(repo.path(), "feat");
         let bin = TempDir::new();
-        let git = bin.path().join("git");
-        let copied = std::process::Command::new("/bin/sh")
-            .args(["-c", "cp /bin/sleep \"$1\"", "sh"])
-            .arg(&git)
-            .status()
-            .expect("run cp");
-        assert!(copied.success(), "copy sleep");
-        let spawn = |program: &Path| {
-            crate::test_util::Running::spawn(std::process::Command::new(program).arg("30").current_dir(&at))
-        };
-        let (_plugin, _git) = (spawn(Path::new("/bin/sleep")), spawn(&git));
+        let sleep = |name: &str| crate::test_util::sleep_named(&bin.path().join(name), &at);
+        let (_plugin, _git) = (sleep("sleep"), sleep("git"));
         let paths = vec![at.clone()];
         let me = i32::try_from(std::process::id()).expect("a pid");
         let names = |panes: &Panes| -> Vec<String> {

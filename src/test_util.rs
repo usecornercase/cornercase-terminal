@@ -6,6 +6,8 @@ macro_rules! fixture {
 
 pub(crate) use fixture;
 
+#[cfg(unix)]
+mod agent;
 mod program;
 mod script;
 pub(crate) mod tls;
@@ -28,9 +30,20 @@ pub(crate) use script::write_executable_file;
 pub(crate) const SHORTCUT_MEMBER: &str = r#"{"mention_name":"ana","workspace2":{"url_slug":"acme"}}"#;
 
 const PROGRAM: &str = include_str!("test_util/program.rs");
+const PROGRAM_PARTS: &str = concat!(
+    "#[cfg(unix)]\nmod agent {\n",
+    include_str!("test_util/agent.rs"),
+    "\n}\n#[cfg(unix)]\nmod time {\n",
+    include_str!("time.rs"),
+    "\n}\n"
+);
 const PROGRAM_MAIN: &str = r#"fn main() {
     let program = std::env::current_exe().expect("the fake program's path");
     let args: Vec<String> = std::env::args().skip(1).collect();
+    #[cfg(unix)]
+    if let Some(code) = agent::play(&program, &args) {
+        std::process::exit(code);
+    }
     std::process::exit(run(&program, &args, &mut std::io::stdout(), &mut std::io::stderr()));
 }"#;
 
@@ -178,7 +191,7 @@ impl Sleeper {
 
     fn spawn(name: &Path, dir: &Path, vars: &[(&str, &str)], stdin: std::process::Stdio) -> Self {
         use crate::os::process::CommandExt;
-        let child = std::process::Command::new("/bin/sleep")
+        let child = std::process::Command::new(sleep_program())
             .arg0(name)
             .arg("30")
             .current_dir(dir)
@@ -272,10 +285,32 @@ pub(crate) fn child_running(parent: i32, program: &str) -> i32 {
 }
 
 #[cfg(unix)]
-pub(crate) fn sleep_named(path: &Path) -> Running {
-    let copied = std::process::Command::new("cp").arg("/bin/sleep").arg(path).status().expect("run cp");
-    assert!(copied.success(), "copy sleep to {}", path.display());
-    Running::spawn(std::process::Command::new(path).arg("30"))
+fn sleep_program() -> PathBuf {
+    let sleep = named_program(built_program(), "sleep");
+    let part = sleep.with_extension("plays");
+    if !part.exists() {
+        let made = part.with_extension(std::process::id().to_string());
+        std::fs::write(&made, "sleeps").expect("write the sleeper's part");
+        std::fs::rename(made, part).expect("give the sleeper its part");
+    }
+    sleep
+}
+
+#[cfg(unix)]
+pub(crate) fn sleep_named(path: &Path, cwd: &Path) -> Running {
+    fake_agent(path, "sleeps");
+    Running::spawn(std::process::Command::new(path).arg("30").current_dir(cwd))
+}
+
+#[cfg(unix)]
+pub(crate) fn fake_agent(path: &Path, part: &str) {
+    let folder = path.parent().expect("a folder");
+    let name = path.file_name().and_then(std::ffi::OsStr::to_str).expect("a name");
+    std::fs::create_dir_all(folder).expect("create the fake agent's folder");
+    if !path.exists() {
+        fake_program(folder, name);
+    }
+    std::fs::write(path.with_extension("plays"), part).expect("give the fake agent its part");
 }
 
 #[cfg(unix)]
@@ -285,11 +320,6 @@ pub(crate) fn append(path: &Path, text: &str) -> std::fs::File {
     file.write_all(text.as_bytes()).expect("append agent records");
     file
 }
-
-#[cfg(unix)]
-pub(crate) const TITLE_SIGNAL: &str = r#"if mv "$2/title" "$2/.shown" 2>/dev/null; then
-    printf '\033]0;%s\007' "$(cat "$2/.shown")"
-  fi"#;
 
 #[cfg(unix)]
 pub(crate) fn signal(dir: &Path, name: &str, contents: &str) {
@@ -405,7 +435,7 @@ fn program_cache() -> PathBuf {
 }
 
 fn build_program(cache: &Path) -> PathBuf {
-    let source = format!("{PROGRAM}\n{PROGRAM_MAIN}\n");
+    let source = format!("{PROGRAM}\n{PROGRAM_PARTS}\n{PROGRAM_MAIN}\n");
     let mut hasher = std::hash::DefaultHasher::new();
     std::hash::Hash::hash(&source, &mut hasher);
     let stem = format!("cornercase-test-program-{:016x}", std::hash::Hasher::finish(&hasher));
@@ -422,7 +452,7 @@ fn compile_program(source: &str, work: &Path, built: &Path) {
     let (main, output) = (work.join("main.rs"), work.join(format!("program{}", std::env::consts::EXE_SUFFIX)));
     std::fs::write(&main, source).expect("write the fake program's source");
     let status = std::process::Command::new("rustc")
-        .args(["--edition", "2024", "-C", "debuginfo=0", "-o"])
+        .args(["--edition", "2024", "-C", "debuginfo=0", "-A", "dead_code", "-o"])
         .arg(&output)
         .arg(&main)
         .status()

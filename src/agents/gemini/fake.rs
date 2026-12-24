@@ -2,7 +2,7 @@
 use std::path::{Path, PathBuf};
 
 #[cfg(unix)]
-use crate::test_util::{Sleeper, TITLE_SIGNAL, TempDir, append, fixture, signal, write_executable};
+use crate::test_util::{Sleeper, TempDir, append, fake_agent, fixture, signal};
 
 pub(crate) const ID: &str = "00000000-0000-4000-8000-000000000001";
 
@@ -25,28 +25,7 @@ impl FakeGemini {
         let session = project.join("chats/session-2026-10-10T12-00-00000000.jsonl");
         std::fs::write(&session, fixture!("gemini/0.63.0/initial.jsonl")).expect("write Gemini metadata");
         let script = dir.path().join("gemini");
-        let body = r#"#!/bin/sh
-watch_titles() {
-  while [ -d "$2" ] && [ ! -e "$2/quit" ]; do
-    $TITLE
-    sleep 0.02
-  done
-}
-printf '\033]0;◇  Ready (project)\007'
-watch_titles "$@" & watcher=$!
-trap 'kill "$watcher" 2>/dev/null; wait "$watcher" 2>/dev/null' EXIT
-while IFS= read -r line; do
-  case "$line" in
-    /*|\?*|!*) printf 'local command\n' ;;
-    *) printf '{"id":"prompt-%s","timestamp":"%s.999Z","type":"user","content":[{"text":"prompt"}]}\n' \
-         "$n" "$(date -u +%Y-%m-%dT%H:%M:%S)" >> "$1"
-       n=$((n + 1))
-       printf '\033]0;✦  Working… (project)\007' ;;
-  esac
-done
-"#
-        .replace("$TITLE", TITLE_SIGNAL);
-        write_executable(&script, &body);
+        fake_agent(&script, "gemini");
         Self { dir, script, session }
     }
 
