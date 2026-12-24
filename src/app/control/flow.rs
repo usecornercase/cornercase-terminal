@@ -413,6 +413,9 @@ pub(super) fn pick(listing: &Listing, name: &str) -> Result<(Flow, Option<String
 
 fn lookup(listing: &Listing, name: &str) -> Result<(Saved, Option<String>), String> {
     let name = name.trim();
+    if let Some(unread) = listing.unread(name) {
+        return Err(unread);
+    }
     if let Some(flow) = listing.deleted(name) {
         return Err(format!(
             "the built-in flow `{}` was deleted: bring it back in Settings › Flows, under deleted built-ins",

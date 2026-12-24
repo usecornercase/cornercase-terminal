@@ -183,7 +183,12 @@ fn panes_of(machine: &Session, name: &str) -> usize {
 #[test]
 fn a_machine_s_workspace_gets_a_tab_there_from_its_new_tab_row_and_shows_it() {
     let mut linked = showing("notes", false);
-    let new = linked.below("notes", "+ Tab").expect("its + Tab row");
+    let mut new = None;
+    wait_until("its + Tab row shows", || {
+        new = linked.below("notes", "+ Tab");
+        new.is_some()
+    });
+    let new = new.expect("its + Tab row");
 
     linked.app.click(Position::new(new.x + 4, new.y));
 

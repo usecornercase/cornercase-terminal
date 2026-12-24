@@ -215,6 +215,31 @@ mod waiting_for_room {
     }
 
     #[test]
+    fn keeps_waiting_while_your_flows_cannot_be_read_and_starts_once_they_can() {
+        let mut team = cramped();
+        let entry = queued(&mut team, waiting());
+        let flows = paths::flows(&team.config.path().join("config.json"));
+        let aside = team.config.path().join("flows aside");
+        std::fs::rename(&flows, &aside).expect("move the flows aside");
+        std::fs::write(&flows, "not a folder").expect("a file where the flows were");
+        free(&mut team);
+        let why = |app: &App| app.panels.queued.waits.get(&entry.id).map(|waiting| waiting.why.clone());
+
+        wait_until_within("it says why it waits", STARTING, || {
+            drain(&mut team.app, &team.rx);
+            team.app.refresh(Instant::now());
+            why(&team.app).is_some_and(|why| why.starts_with("cannot look for the flow `Pair`"))
+        });
+
+        let state = team.app.panels.queued.queue().entry(entry.id).map(|entry| entry.state.clone());
+        assert_eq!(state, Some(QueueState::Pending), "{:?}", why(&team.app));
+        std::fs::remove_file(&flows).expect("remove the file");
+        std::fs::rename(&aside, &flows).expect("bring the flows back");
+        until_started(&mut team, entry.id);
+        assert_eq!(team.app.runs.all()[0].task, "Fix the login form");
+    }
+
+    #[test]
     fn joins_the_line_behind_an_entry_already_waiting() {
         let mut team = cramped();
         let first = queued(&mut team, waiting());

@@ -5,6 +5,7 @@ use crate::agents;
 use crate::app::App;
 use crate::app::flow_runs::Starting;
 use crate::control;
+use crate::flows::Flow;
 use crate::git;
 use crate::git::worktree;
 use crate::queue::{self, Entry, State};
@@ -50,7 +51,10 @@ impl App {
         let branch = self.routine_branch(p, entry)?;
         self.panels.queued.set_branch(entry.id, &branch);
         match &entry.task.flow {
-            Some(name) => self.run_queued_flow(entry, p, name, (branch, Some(true))),
+            Some(name) => {
+                let flow = self.queued_flow(p, name)?;
+                self.run_queued_flow(entry, p, flow, (branch, Some(true)))
+            }
             None => self.run_routine_agent(entry, p, branch, now),
         }
     }
@@ -66,15 +70,18 @@ impl App {
         self.launch_start(entry.id, now, start)
     }
 
+    pub(super) fn queued_flow(&self, p: usize, name: &str) -> Result<(Flow, Option<String>), String> {
+        pick(&self.flow_listing(Some(&self.projects[p].path)), name)
+    }
+
     pub(super) fn run_queued_flow(
         &mut self,
         entry: &Entry,
         p: usize,
-        name: &str,
+        (flow, note): (Flow, Option<String>),
         (branch, fresh): (String, Option<bool>),
     ) -> Result<(), String> {
         let project = self.projects[p].id;
-        let (flow, note) = pick(&self.flow_listing(Some(&self.projects[p].path)), name)?;
         let accounts = self.requested_accounts(None, &entry.task.accounts)?;
         let area = super::super::sized(self.panels.queued.area())?;
         let mut starting = Starting::new(flow, entry.task.prompt.clone(), branch, accounts);
