@@ -14,7 +14,7 @@ const STATUS: &str = r#"#!/bin/sh
 case "$1 $2" in
 "auth status")
   case "$CLAUDE_CONFIG_DIR" in
-  */work) echo '{"loggedIn": true, "email": "me@work.dev", "subscriptionType": "max"}' ;;
+  'ACCOUNTS/claude/work') echo '{"loggedIn": true, "email": "me@work.dev", "subscriptionType": "max"}' ;;
   *) echo '{"loggedIn": false}'; exit 1 ;;
   esac ;;
 *) printf '%s|%s\n' "$*" "$CLAUDE_CONFIG_DIR" > OUT.tmp && mv OUT.tmp OUT ;;
@@ -40,10 +40,12 @@ fn with_project(project: bool) -> Setup {
     } else {
         new_app(config.path().join("config.json"))
     };
-    app.set_accounts_dir(&config.path().join("accounts"));
+    let accounts = config.path().join("accounts");
+    app.set_accounts_dir(&accounts);
     app.home = Some(config.path().to_path_buf());
     let fake = bin.path().join("claude");
-    write_executable(&fake, &STATUS.replace("OUT", &bin.path().join("out").display().to_string()));
+    let [accounts, out] = [accounts, bin.path().join("out")].map(|path| path.display().to_string());
+    write_executable(&fake, &STATUS.replace("ACCOUNTS", &accounts).replace("OUT", &out));
     app.config.agent_commands.insert("claude".into(), fake.display().to_string());
     app.config.agent_commands.insert("codex".into(), "/nonexistent/codex".into());
     Setup { app, rx, config, bin, _folder: folder }

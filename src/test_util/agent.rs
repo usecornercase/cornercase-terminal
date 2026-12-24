@@ -13,13 +13,13 @@ const MISCAST: i32 = 70;
 pub(crate) fn play(program: &Path, args: &[String]) -> Option<i32> {
     let text = std::fs::read_to_string(program.with_extension("plays")).ok()?;
     let (sets, lines): (Vec<&str>, Vec<&str>) = text.lines().partition(|line| line.starts_with("env "));
-    let missing: Vec<(&str, &str)> = sets
+    let unset: Vec<(&str, &str)> = sets
         .iter()
         .filter_map(|line| line.strip_prefix("env ")?.split_once('='))
-        .filter(|(key, _)| std::env::var_os(key).is_none_or(|set| set.is_empty()))
+        .filter(|(key, value)| std::env::var_os(key).is_none_or(|own| own != *value))
         .collect();
-    if !missing.is_empty() {
-        let _ = Command::new(program).args(args).envs(missing).exec();
+    if !unset.is_empty() {
+        let _ = Command::new(program).args(args).envs(unset).exec();
         return Some(MISCAST);
     }
     let (part, own) = lines.split_first()?;

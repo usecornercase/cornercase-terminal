@@ -25,7 +25,7 @@ pub(super) fn with_agents(scripts: &[(&str, &str)]) -> (App, Receiver<AppEvent>,
 
 pub(super) fn with_claude_accounts(dir: &TempDir) -> (App, Receiver<AppEvent>, TempDir) {
     let claude = format!(
-        "echo run >> \"$0.runs\"\necho \"${{CLAUDE_CONFIG_DIR:-system}}\" >> \"$0.homes\"\nread -r a\nread -r b\necho '{ANSWER}'"
+        "echo run >> \"$0.runs\"\necho \"${{CLAUDE_CONFIG_DIR-system}}\" >> \"$0.homes\"\nread -r a\nread -r b\necho '{ANSWER}'"
     );
     let (mut app, rx, scripts) = with_agents(&[(agents::Known::Claude.name(), &claude)]);
     app.set_accounts_dir(dir.path());

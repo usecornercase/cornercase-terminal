@@ -62,14 +62,14 @@ fn a_session_is_as_new_as_the_prompt_it_just_got() {
 }
 
 #[test]
-fn it_runs_with_the_variables_of_its_part_unless_they_are_set() {
+fn it_runs_with_the_variables_of_its_part_whatever_it_was_started_with() {
     let dir = TempDir::new();
     let program = dir.path().join("bin/codex");
     fake_agent(&program, "env FIRST=part\nenv SECOND=part\nholds");
     let agent = Running::spawn(Command::new(&program).arg(dir.path()).env_clear().env("SECOND", "given"));
     let own = |key: &str| process::env(agent.pid()).into_iter().find(|(k, _)| k == key).map(|(_, value)| value);
 
-    wait_until("it has the variables of its part", || own("FIRST").as_deref() == Some("part"));
+    wait_until("it has the first variable of its part", || own("FIRST").as_deref() == Some("part"));
 
-    assert_eq!(own("SECOND").as_deref(), Some("given"));
+    assert_eq!(own("SECOND").as_deref(), Some("part"));
 }

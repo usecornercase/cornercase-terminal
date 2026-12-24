@@ -232,6 +232,11 @@ fn new_app_with_shell(shell: &str, config_path: impl AsRef<Path>) -> (App, Recei
     (app, rx)
 }
 
+#[cfg(unix)]
+fn own_claude_folder() -> Option<String> {
+    std::env::var(agents::claude::CLAUDE_DIR_ENV).ok()
+}
+
 fn calm() -> crate::host::pressure::Readings {
     use crate::pressure::{Level, PressureInfo};
     crate::host::pressure::Readings::Given(PressureInfo { memory: Level::Normal, cpu: Level::Normal })
