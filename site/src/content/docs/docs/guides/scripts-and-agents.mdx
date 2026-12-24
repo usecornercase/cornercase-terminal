@@ -347,7 +347,7 @@ The layout, dividers, the set of panes, their `rect` and `size`, and the tab and
 cornercase redraw --surface 4
 ```
 
-`redraw` takes the `surface` of the lines. The surface's next line is complete and comes at once, even if nothing changed. It works with or without `--patches`. An unknown or ended surface is `not-found`, and no `--surface` is wrong usage.
+`redraw` takes the `surface` of the lines. The surface's next line is complete, and comes even if nothing changed: at once, or, on a slow link, when you have read enough of the lines before it. It works with or without `--patches`. An unknown or ended surface is `not-found`, and no `--surface` is wrong usage.
 
 Things to know:
 
