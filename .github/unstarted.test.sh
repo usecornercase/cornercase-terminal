@@ -11,10 +11,10 @@ export PATH="$root/bin:$PATH"
 cat >"$root/bin/gh" <<'GH'
 #!/bin/sh
 set -eu
-if [ -e "$FAKE/failures" ]; then
-    sed -i.bak 1d "$FAKE/failures"
-    [ -s "$FAKE/failures" ] || rm "$FAKE/failures"
-    exit 1
+if [ -s "$FAKE/answers" ]; then
+    answer=$(head -n 1 "$FAKE/answers")
+    sed -i.bak 1d "$FAKE/answers"
+    [ "$answer" = yes ] || exit 1
 fi
 case "$1 $2" in
     "run view" | "run list") file="$FAKE/$2" ;;
@@ -43,7 +43,9 @@ never=$(job completed cancelled '[]')
 broken=$(job completed failure '[{}]')
 waiting=$(job queued "" '[]')
 running=$(job in_progress "" '[{}]')
-failures=0
+passed=$(job completed success '[{}]')
+
+github_answers() { echo "$1" | tr ' ' '\n' >"$root/answers"; }
 
 expect() {
     name=$1 reruns=$2 said=$3
@@ -55,9 +57,9 @@ expect() {
     if [ "$count" = "$reruns" ]; then
         echo "ok: $name"
     else
-        failures=$((failures + 1))
-        echo "FAILED: $name: $reruns re-runs expected, got $count"
+        echo "FAILED: $name: $reruns re-runs expected, got $count" | tee -a "$root/failed"
     fi
+    rm -f "$root/answers"
 }
 
 echo '[{"databaseId":42}]' >"$root/list"
@@ -69,17 +71,28 @@ echo '[{"databaseId":42}]' >"$root/list"
 {
     run completed failure 1 "$never"
     run completed failure 2 "$never"
-    run completed success 3 "$(job completed success '[{}]')"
+    run completed success 3 "$passed"
 } | expect "it runs again as often as no runner takes it" 2 ended
 run completed failure 5 "$never" | expect "it stops at the fifth attempt" 0 "in 5 attempts"
-echo once >"$root/failures"
-run completed success 1 "$never" | expect "a look GitHub does not answer is tried again" 0 ended
-printf 'once\ntwice\n' >"$root/failures"
-run completed success 1 "$never" | expect "but only once" 0 "exit 1"
+github_answers no
+run completed success 1 "$passed" | expect "a look GitHub does not answer is tried again" 0 ended
+github_answers "no no"
+run completed success 1 "$passed" | expect "but only once" 0 "exit 1"
+for unanswered in "yes no" "yes yes no"; do
+    github_answers "$unanswered"
+    {
+        run completed failure 1 "$never"
+        run completed success 2 "$passed"
+    } | expect "so is a look for a newer run ($unanswered)" 1 ended
+done
+github_answers "yes no no"
+run completed failure 1 "$never" | expect "which is never taken for one" 0 "exit 1"
 run completed failure 1 "$broken" | expect "a job that failed in a step is left alone" 0 ended
 run completed failure 1 "$never,$broken" | expect "so is one that never started beside it" 0 ended
 run completed cancelled 1 "$never" | expect "a run a newer push cancelled is left alone" 0 ended
 echo '[{"databaseId":43}]' >"$root/list"
 run completed failure 1 "$never" | expect "a run with a newer one is left alone" 0 "newer run"
+echo '[]' >"$root/list"
+run completed failure 1 "$never" | expect "an empty list is no newer run" 0 "GitHub lists no run"
 
-[ "$failures" = 0 ]
+[ ! -e "$root/failed" ]

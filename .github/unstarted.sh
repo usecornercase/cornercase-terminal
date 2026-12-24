@@ -15,21 +15,26 @@ state() {
 
 newest() {
     gh run view "$run_id" --json event,headBranch --jq '.event, .headBranch' | {
-        read -r event
-        read -r branch
-        gh run list --workflow ci.yml --event "$event" --branch "$branch" --limit 1 --json databaseId --jq '.[].databaseId'
+        read -r event && read -r branch &&
+            gh run list --workflow ci.yml --event "$event" --branch "$branch" --limit 1 --json databaseId \
+                --jq '.[0].databaseId // error("GitHub lists no run of the branch")'
+    }
+}
+
+ask() {
+    "$1" || {
+        sleep "$pause"
+        "$1"
     }
 }
 
 while :; do
-    now=$(state || {
-        sleep "$pause"
-        state
-    })
+    now=$(ask state)
     case "$now" in
         unstarted*)
             attempt=${now#unstarted }
-            if [ "$(newest)" != "$run_id" ]; then
+            latest=$(ask newest)
+            if [ "$latest" != "$run_id" ]; then
                 echo "a newer run took the place of run $run_id"
                 exit
             fi
