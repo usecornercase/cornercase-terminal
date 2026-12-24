@@ -288,11 +288,11 @@ pub(crate) fn child_running(parent: i32, program: &str) -> i32 {
 fn sleep_program() -> PathBuf {
     let sleep = named_program(built_program(), "sleep");
     let part = sleep.with_extension("plays");
-    if !part.exists() {
-        let made = part.with_extension(std::process::id().to_string());
+    make_once(&part, || {
+        let made = part.with_extension("made");
         std::fs::write(&made, "sleeps").expect("write the sleeper's part");
-        std::fs::rename(made, part).expect("give the sleeper its part");
-    }
+        std::fs::rename(made, &part).expect("give the sleeper its part");
+    });
     sleep
 }
 
