@@ -216,7 +216,8 @@ fn a_terminal_that_answers_late_is_known_to_answer_once_the_connection_comes_bac
     app.wait_for("the remote window shows its shell", |s| s.contains(&first_entry()));
     session.wait_for_file("server.log", "it has not answered yet", |log| log.contains("answers=false"));
 
-    app.send(b"\x1b[0n");
+    app.send(b"\x1b[0necho heard-\"\"it\r");
+    app.wait_for("the window read the answer before the line", |s| s.contains("heard-it"));
     drops_and_comes_back(&session, &mut app);
 
     session.wait_for_file("server.log", "it answers", |log| log.contains("answers=true"));

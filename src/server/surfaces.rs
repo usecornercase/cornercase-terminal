@@ -21,11 +21,10 @@ impl Server {
         });
     }
 
-    pub(super) fn surfaces(&mut self) {
+    pub(super) fn surfaces(&mut self, now: Instant) {
         if !self.app.streams_surfaces() {
             return;
         }
-        let now = Instant::now();
         let waiting: Vec<u64> = self.clients.iter().filter(|c| c.pace.room(now) == 0).map(|c| c.id).collect();
         self.app.put_off_surfaces(&waiting, now);
         let ready = self.with_room();

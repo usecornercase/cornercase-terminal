@@ -529,7 +529,7 @@ impl Server {
             Step::Flush => self.flush(),
             Step::Draw => self.draw(),
             Step::Deliver => self.deliver(),
-            Step::Surfaces => self.surfaces(),
+            Step::Surfaces => self.surfaces(Instant::now()),
             Step::Save => self.save(Instant::now()),
             Step::Event(ev) => return self.handle(ev),
         }

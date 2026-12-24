@@ -95,7 +95,7 @@ fn revisions(messages: &[ServerMessage]) -> Vec<u64> {
 fn until_frame(attached: &mut Attached, revision: u64) -> Vec<ServerMessage> {
     let mut got = Vec::new();
     wait_until("the frame arrives", || {
-        attached.server.surfaces();
+        attached.server.surfaces(Instant::now());
         got.extend(attached.messages());
         revisions(&got).contains(&revision)
     });
@@ -176,18 +176,19 @@ fn a_reader_that_answers_gets_only_the_latest_changes_once_it_has_read_the_last_
     let answers = || Step::Event(ServerEvent::Shown(STREAMER, Instant::now()));
     patched_surface(&mut attached, tab);
     let _ = attached.server.step(answers());
-    attached.server.clients[0].pace.sent(FULL, &[FULL], Instant::now());
+    let mut now = Instant::now();
+    attached.server.clients[0].pace.sent(FULL, &[FULL], now);
 
     for text in ["abc", "\rxyz"] {
         print(&mut attached, pane, text);
-        let until = Instant::now() + FRAME_EVERY * 2;
-        while Instant::now() < until {
-            attached.server.surfaces();
-        }
+        now += FRAME_EVERY;
+        attached.server.surfaces(now);
     }
+    let held = attached.messages();
     let _ = attached.server.step(answers());
     let got = until_frame(&mut attached, 2);
 
+    assert_eq!(revisions(&held), Vec::<u64>::new());
     let frame = frame_of(&got, 2);
     assert_eq!(frame["ok"]["base"], 1, "{frame}");
     let text = frame["ok"]["panes"][0]["lines"].to_string();
@@ -221,7 +222,7 @@ fn a_stream_ends_with_detached_when_its_tab_closes() {
     let mut got = Vec::new();
     wait_until("the stream ends", || {
         let _ = attached.server.step(Step::Refresh);
-        attached.server.surfaces();
+        attached.server.surfaces(Instant::now());
         got.extend(attached.messages());
         got.iter().any(|m| matches!(m, ServerMessage::Detached))
     });
