@@ -8,7 +8,6 @@ use crate::app::messenger::By;
 use crate::discord::forum::{Checklist, Progress};
 use crate::issues::Secret;
 use crate::messenger::{Forum, Tags};
-use crate::test_util::patience;
 
 const FORUM: i64 = 800;
 pub(super) const THREAD: i64 = 900;
@@ -90,10 +89,7 @@ impl Posting {
     #[track_caller]
     pub(super) fn waits(&mut self, what: &str, pick: impl Fn(&Order) -> bool) -> Vec<Order> {
         let mut got = Vec::new();
-        let deadline = Instant::now() + patience();
-        while !got.iter().any(&pick) {
-            assert!(Instant::now() < deadline, "timed out waiting for: {what}\ngot: {got:?}");
-            std::thread::sleep(Duration::from_millis(20));
+        wait_until(what, || {
             drain(&mut self.agent.app, &self.agent.rx);
             if self.waits_for_a_process() {
                 self.refresh(Instant::now());
@@ -101,7 +97,8 @@ impl Posting {
                 self.turn(Duration::from_secs(3));
             }
             got.extend(self.orders.try_iter());
-        }
+            got.iter().any(&pick)
+        });
         got
     }
 
