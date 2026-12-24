@@ -2,6 +2,11 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.37
+
+- **A Claude Code agent no longer loses its conversation for an instant.** Claude Code rewrites its session file in place, and when cornercase read it half written it took the agent for one with no conversation until the next read, half a second later. Changing its account in that moment started a new conversation instead of resuming it, closing it left nothing to reopen, and its model and context line could blink.
+- **An agent started after a worktree's setup no longer misses its prompt.** When the shell was slow to start, cornercase could type the prompt before an agent other than Claude Code had drawn its first screen, and the prompt was lost or answered its trust question. On a computer loaded enough to stall cornercase itself, any agent could get its prompt before cornercase had looked at it, and a lost one was reported as sent.
+
 ## 0.14.36
 
 - **A flow of your own queued with `--when-free` (or ` when there is room `) no longer fails as "there is no flow named".** The queue looks the flow up again each time it checks for room, and when your flows folder could not be read at that moment (for instance when the server had run out of open files), it saw only the built-in flows and gave up on the run. Now the entry keeps waiting, says `cannot look for the flow … cannot be read (…)` as why it waits, and starts with its flow once the folder reads again.
