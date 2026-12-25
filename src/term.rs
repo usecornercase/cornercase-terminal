@@ -41,6 +41,8 @@ const SCRIPT_EXTENSIONS: [&str; 9] = ["js", "mjs", "cjs", "ts", "mts", "cts", "p
 const NOT_A_SCRIPT: [&str; 6] = ["-e", "--eval", "-p", "--print", "-c", "-m"];
 const PASTE_START: &str = "\x1b[200~";
 const PASTE_END: &str = "\x1b[201~";
+const RESUME_TOKEN: &str = "OSC7577_TOKEN";
+const LEGACY_RESUME_TOKEN: &str = "PROGRAM_RESUME_TOKEN";
 
 pub(crate) const MAX_QUEUED: usize = 16 * 1024 * 1024;
 
@@ -123,6 +125,7 @@ pub(crate) struct SpawnOptions<'a> {
     pub(crate) rows: u16,
     pub(crate) cols: u16,
     pub(crate) cwd: Option<PathBuf>,
+    pub(crate) terminal_reports: bool,
     pub(crate) theme: &'a HostTheme,
 }
 
@@ -191,6 +194,8 @@ fn command(
     for key in remove {
         cmd.env_remove(key);
     }
+    cmd.env_remove(RESUME_TOKEN);
+    cmd.env_remove(LEGACY_RESUME_TOKEN);
     if let Some(dir) = dir {
         cmd.cwd(dir);
     }
@@ -211,13 +216,17 @@ impl Term {
         generation: u32,
         tx: Sender<E>,
     ) -> Result<Self> {
-        let SpawnOptions { id, shell, args, env, remove, rows, cols, cwd, theme } = opts;
+        let credential = opts.terminal_reports.then(status::Credential::new).flatten();
+        let SpawnOptions { id, shell, args, env, remove, rows, cols, cwd, theme, .. } = opts;
         let pair = native_pty_system().openpty(pty_size(rows, cols)).map_err(|e| Error::OpenPty(e.into()))?;
         let reader = pair.master.try_clone_reader().map_err(|e| Error::AttachPty(e.into()))?;
         let writer = spawn_writer(pair.master.take_writer().map_err(|e| Error::AttachPty(e.into()))?);
 
         let dir = cwd.or_else(launch_folder);
-        let cmd = command(shell, args, env, remove, dir.as_deref());
+        let mut cmd = command(shell, args, env, remove, dir.as_deref());
+        if let Some(credential) = &credential {
+            cmd.env(RESUME_TOKEN, credential.token());
+        }
         let (master, child) = imp::Master::start(pair, cmd, &writer).map_err(|cause| Error::SpawnShell {
             shell: shell.to_string(),
             dir: dir.unwrap_or_default(),
@@ -225,9 +234,12 @@ impl Term {
         })?;
 
         let replies = writer.clone();
-        let emulator =
+        let mut emulator =
             Emulator::new(rows, cols, SCROLLBACK_BYTES, theme, Box::new(move |bytes| _ = write_to(&replies, bytes)))
                 .map_err(|e| Error::Emulator(e.into()))?;
+        if let Some(credential) = credential {
+            emulator.resume_credential(credential);
+        }
         reader::spawn(id, generation, reader, tx);
 
         let shell = Some(Shell { master, writer, child });
@@ -290,11 +302,14 @@ impl Term {
     }
 
     pub(crate) fn account(&self) -> Option<&str> {
+        if self.context.kind() == Some(Known::Codex) && self.context.conversation().is_some() {
+            return self.context.codex_account().map_or(Some(accounts::CUSTOM), context::CodexAccount::name);
+        }
         self.account.name()
     }
 
     pub(crate) fn agent_account(&self) -> Option<(Known, Option<&str>)> {
-        self.account.of()
+        self.account.of().map(|(kind, _)| (kind, self.account()))
     }
 
     pub(crate) fn see_account(
@@ -313,6 +328,7 @@ impl Term {
     pub(crate) fn feed(&mut self, bytes: &[u8]) {
         self.output_at = Instant::now();
         let pid = self.foreground_pid();
+        self.emulator.resume_process(pid);
         let reporting = if self.interactive && imp::at_prompt(pid, self.shell_pid()) {
             self.status_agent.as_ref().filter(|(pid, _)| process::alive(*pid)).map(|(pid, _)| *pid).or(pid)
         } else {
@@ -387,6 +403,7 @@ impl Term {
 
     pub(crate) fn see_agent(&mut self, config: &Config) -> (Option<i32>, Vec<String>, Option<String>) {
         let pid = self.foreground_pid();
+        self.emulator.resume_process(pid);
         let args = pid.map(process::args).unwrap_or_default();
         let name = agents::detect(config, &args);
         self.agent_pid = pid.filter(|_| name.is_some());

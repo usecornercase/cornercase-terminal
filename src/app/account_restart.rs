@@ -267,7 +267,7 @@ impl App {
         }
         let line = resume.as_ref().and_then(|state| agents::resume_line(&self.config, state)).unwrap_or_else(|| {
             let name = kind.name();
-            let mode = agents::mode_of(name, &term.foreground_args(), &agents::modes(&self.config, name));
+            let mode = agents::running_mode(&self.config, name, &term.foreground_args());
             agents::fresh_line(&self.config, name, mode.as_deref())
         });
         (resume, line)

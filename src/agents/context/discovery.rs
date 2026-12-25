@@ -90,7 +90,7 @@ pub(in crate::agents) fn variable_key(name: String) -> String {
     if cfg!(windows) { name.to_uppercase() } else { name }
 }
 
-fn same_variable(key: &str, name: &str) -> bool {
+pub(in crate::agents) fn same_variable(key: &str, name: &str) -> bool {
     if cfg!(windows) {
         key.chars().flat_map(char::to_uppercase).eq(name.chars().flat_map(char::to_uppercase))
     } else {

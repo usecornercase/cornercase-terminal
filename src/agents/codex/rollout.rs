@@ -4,36 +4,17 @@ use std::time::SystemTime;
 use serde_json::Value;
 
 use crate::agents::context::counting::{self, Record, Usage};
-use crate::agents::context::discovery::{self, folder};
 use crate::agents::context::jsonl::{Tail, head};
 use crate::agents::context::{Compaction, Context, percent};
-use crate::process;
 use crate::time::Stamp;
 
-pub(in crate::agents) fn rollout_path(pid: i32, since: SystemTime) -> Option<PathBuf> {
-    let mut pids = vec![pid];
-    let mut paths = Vec::new();
-    let mut at = 0;
-    while at < pids.len() && at < 16 {
-        let pid = pids[at];
-        at += 1;
-        if let Some(home) = home(pid) {
-            paths.extend(rollouts(pid, &home));
-        }
-        for child in process::children(pid) {
-            let args = process::args(child);
-            let codex = args.iter().take(2).any(|arg| is_codex(arg) || super::runs_as(arg));
-            if codex && !pids.contains(&child) {
-                pids.push(child);
-            }
-        }
-    }
-    paths.sort();
-    paths.dedup();
-    if paths.is_empty() {
-        return served(pid, since);
-    }
-    single(paths.into_iter().filter(|p| metadata(p).is_some()))
+mod argv;
+mod locate;
+
+pub(super) use locate::{Fallback, Lookup, Selected};
+
+pub(super) fn native_reporter(args: &[String]) -> bool {
+    argv::native(args).is_some_and(|rest| !argv::app_server(rest))
 }
 
 pub(in crate::agents) fn conversation_files(rollout: &Path) -> Option<Vec<(PathBuf, PathBuf)>> {
@@ -41,60 +22,16 @@ pub(in crate::agents) fn conversation_files(rollout: &Path) -> Option<Vec<(PathB
     Some(vec![(rollout.to_path_buf(), relative)])
 }
 
-fn served(pid: i32, since: SystemTime) -> Option<PathBuf> {
-    let codex_home = home(pid)?;
-    let cwd = folder(pid)?;
-    let daemon = daemon(&codex_home)?;
-    let mut paths = rollouts(daemon, &codex_home);
-    paths.sort();
-    paths.dedup();
-    let path = single(paths.into_iter().filter(|path| {
-        std::fs::metadata(path).and_then(|m| m.modified()).is_ok_and(|modified| modified >= since)
-            && metadata(path).is_some_and(|(_, dir)| dir.and_then(|d| d.canonicalize().ok()).as_ref() == Some(&cwd))
-    }))?;
-    let agents = process::all().into_iter().filter(|&other| {
-        let args = process::args(other);
-        args.first().is_some_and(|arg| is_codex(arg))
-            && !args.iter().any(|arg| arg == "app-server")
-            && folder(other).as_ref() == Some(&cwd)
-            && home(other).as_ref() == Some(&codex_home)
-    });
-    single(agents).map(|_| path)
-}
-
-fn daemon(home: &Path) -> Option<i32> {
-    let text = std::fs::read_to_string(home.join("app-server-daemon").join("daemon.pid")).ok()?;
-    let pid = i32::try_from(serde_json::from_str::<Value>(&text).ok()?.get("pid")?.as_i64()?).ok()?;
-    let args = process::args(pid);
-    (args.iter().take(2).any(|arg| is_codex(arg)) && args.iter().any(|arg| arg == "app-server")).then_some(pid)
-}
-
-fn rollouts(pid: i32, home: &Path) -> Vec<PathBuf> {
-    let sessions = home.join("sessions");
-    process::open_files(pid)
-        .into_iter()
-        .filter(|path| path.starts_with(&sessions) && session_id(path).is_some())
-        .collect()
-}
-
-fn single<T>(mut items: impl Iterator<Item = T>) -> Option<T> {
-    let item = items.next()?;
-    items.next().is_none().then_some(item)
-}
-
-fn is_codex(arg: &str) -> bool {
-    crate::agents::is_program(arg, "codex")
-}
-
-fn home(pid: i32) -> Option<PathBuf> {
-    discovery::home(pid, "CODEX_HOME", "", ".codex")
-}
-
 fn session_id(path: &Path) -> Option<&str> {
     let name = path.file_name()?.to_str()?.strip_prefix("rollout-")?.strip_suffix(".jsonl")?;
     let ids = name.get(20..)?;
     let id = ids.split('_').next()?;
-    (id.len() == 36 && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')).then_some(id)
+    super::thread_id(id).then_some(id)
+}
+
+fn subagent(path: &Path) -> bool {
+    head(path)
+        .is_some_and(|entry| entry["type"] == "session_meta" && entry["payload"]["source"].get("subagent").is_some())
 }
 
 fn metadata(path: &Path) -> Option<(String, Option<PathBuf>)> {
@@ -105,6 +42,10 @@ fn metadata(path: &Path) -> Option<(String, Option<PathBuf>)> {
         && matches!(payload.get("source")?.as_str(), Some("cli" | "exec" | "vscode"))
         && session_id(path) == Some(id))
     .then(|| (id.to_string(), payload.get("cwd").and_then(Value::as_str).map(PathBuf::from)))
+}
+
+fn begun(path: &Path) -> Option<SystemTime> {
+    Stamp::parse(head(path)?.get("timestamp")?.as_str()?)
 }
 
 #[derive(Debug)]
@@ -268,6 +209,18 @@ fn counted(entry: &Value) -> Option<Record> {
         _ => return None,
     };
     Some(Record { at, id: payload["item"]["id"].as_str().map_or_else(|| format!("{at:?}"), str::to_string), usage })
+}
+
+#[cfg(test)]
+#[cfg(unix)]
+use crate::process;
+#[cfg(test)]
+#[cfg(unix)]
+use locate::home;
+
+#[cfg(test)]
+fn rollout_path(pid: i32, since: SystemTime) -> Option<PathBuf> {
+    Lookup::default().find(pid, since, &mut Fallback::default()).map(|found| found.path)
 }
 
 #[cfg(test)]

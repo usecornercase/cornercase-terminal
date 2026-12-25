@@ -398,13 +398,14 @@ fn codex_takes_its_rollout_to_the_new_account_and_resumes_it() {
     let (mut app, rx) = new_app(config.path().join("config.json"));
     let root = config.path().join("accounts");
     app.set_accounts_dir(&root);
-    accounts::add(&root, Known::Codex, "work", None).expect("work");
+    let work = accounts::add(&root, Known::Codex, "work", None).expect("work");
     let personal = accounts::add(&root, Known::Codex, "personal", None).expect("personal");
     app.config.active_accounts.insert("codex".into(), "work".into());
     let resumed = bin.path().join("codex");
-    let fake = FakeCodex::new(id, "gpt-5.4", false);
+    let fake = FakeCodex::new(id, "gpt-5.4", false).with_home(&work);
+    let client = fake.direct_client("account-restart");
     app.open_project(project.path().to_path_buf(), AREA).expect("open the project");
-    type_line(&mut app, &fake.command_line());
+    type_line(&mut app, &agents::quote(&client.to_string_lossy()));
     let mut now = Instant::now();
     wait_until("codex is known", || {
         drain(&mut app, &rx);
@@ -429,6 +430,36 @@ fn codex_takes_its_rollout_to_the_new_account_and_resumes_it() {
         screen(&mut app).replace('\n', "").contains(&format!("restarted: resume {id}"))
     });
     fake.signal("quit", "");
+}
+
+#[rstest::rstest]
+#[case::literal_prompt("-- --dangerously-bypass-approvals-and-sandbox", "")]
+#[case::genuine_option("--dangerously-bypass-approvals-and-sandbox", " --dangerously-bypass-approvals-and-sandbox")]
+fn a_codex_without_a_known_chat_takes_only_its_own_options_to_the_new_account(#[case] args: &str, #[case] kept: &str) {
+    let (config, project, bin) = (TempDir::new(), TempDir::new(), TempDir::new());
+    let (mut app, rx) = new_app(config.path().join("config.json"));
+    let root = config.path().join("accounts");
+    app.set_accounts_dir(&root);
+    accounts::add(&root, Known::Codex, "personal", None).expect("personal");
+    let fake = FakeCodex::new("019a1234-5678-7000-8000-000000000001", "gpt-5.4", false);
+    app.open_project(project.path().to_path_buf(), AREA).expect("open the project");
+    type_line(&mut app, &format!("{} {args}", agents::quote(&fake.native("first").to_string_lossy())));
+    refreshing(&mut app, &rx, "codex is known", |a| a.term().is_some_and(|term| term.agent.agent() == Some("codex")));
+    let restarted = bin.path().join("codex");
+    write_executable(&restarted, "#!/bin/sh\necho \"restarted:${*:+ $*}.\"\n");
+    app.config.agent_commands.insert("codex".into(), restarted.display().to_string());
+    let pane = app.term().expect("the pane").id;
+
+    app.restart_pane(pane, Known::Codex, "personal").expect("the restart starts");
+
+    pump_until(&mut app, &rx, "the pane is restarted", |app| {
+        app.projects.pane_by(pane).is_some_and(|term| term.generation() == 1)
+    });
+    wait_until("the new line has run", || {
+        drain(&mut app, &rx);
+        app.refresh(Instant::now());
+        screen(&mut app).replace('\n', "").contains(&format!("restarted:{kept}."))
+    });
 }
 
 mod waiting {

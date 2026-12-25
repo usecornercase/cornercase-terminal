@@ -58,6 +58,7 @@ impl App {
             rows,
             cols,
             cwd: Some(target.dir.clone()),
+            terminal_reports: false,
             theme: self.terminal_theme(),
         };
         let term = Term::spawn(opts, self.tx.clone())?;

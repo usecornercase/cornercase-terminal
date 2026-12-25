@@ -74,6 +74,7 @@ pub(crate) fn spawn_term(
         rows: 24,
         cols: 80,
         cwd,
+        terminal_reports: false,
         theme: &crate::host::theme::HostTheme::default(),
     };
     (crate::term::Term::spawn(opts, tx).expect("spawn /bin/sh"), rx)

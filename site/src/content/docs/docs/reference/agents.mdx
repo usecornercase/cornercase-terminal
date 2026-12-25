@@ -52,7 +52,7 @@ When you press **start**, cornercase uses, in this order:
 
 cornercase looks at the program in the foreground of the active pane, and compares the file names of its first two arguments with each agent's command. That way it recognises `/usr/local/bin/claude --resume` as `claude`, and also agents started through an interpreter, like `node …/gemini-cli/bin/gemini`, as `gemini`.
 
-Codex's npm wrapper, `node …/@openai/codex/bin/codex.js`, is recognised too. Its tabs show the model and [context use](../../guides/projects-workspaces-tabs/#how-full-the-context-is) from that pane's own rollout file, following the wrapper's native child, or by folder when Codex's background app-server writes the rollouts. They also show whether Codex is working, needs you or finished, from OSC 7501 when emitted, otherwise the same rollout and Codex's terminal title. The rollout format and the title are verified against Codex CLI 0.160.0.
+Codex's npm wrapper, `node …/@openai/codex/bin/codex.js`, is recognised too. Its tabs show the model and [context use](../../guides/projects-workspaces-tabs/#how-full-the-context-is) from that pane's rollout, following the wrapper's native child when it holds the file. With the app-server, an explicit thread UUID or a report from an eligible local macOS Codex pane can identify the rollout. Ambiguous records leave the [last message](../../guides/scripts-and-agents/#talk-to-a-pane) unavailable. Activity still comes from OSC 7501 when emitted, or from the rollout and terminal title when available. The rollout and title were verified against Codex CLI 0.160.0.
 
 ### What the agent is doing
 

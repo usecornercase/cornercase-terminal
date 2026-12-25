@@ -81,6 +81,24 @@ fn a_mode_is_found_in_the_arguments() {
     assert_eq!(mode_of(Known::Claude.name(), &args, &modes(&config(), "claude")).as_deref(), Some("plan"));
 }
 
+#[rstest]
+#[case::literal_prompt("codex", &["codex", "resume", "id", "--", "--dangerously-bypass-approvals-and-sandbox"], None)]
+#[case::fresh_literal_prompt("codex", &["codex", "--", "--dangerously-bypass-approvals-and-sandbox"], None)]
+#[case::before_the_prompt("codex", &["codex", "--sandbox", "read-only", "--", "hi"], Some("read only"))]
+#[case::after_the_id(
+    "codex",
+    &["codex", "resume", "id", "--dangerously-bypass-approvals-and-sandbox"],
+    Some("no sandbox, no approvals (dangerous)")
+)]
+#[case::copilot_through_gh("copilot", &["gh", "copilot", "--", "--allow-all"], Some("allow all (dangerous)"))]
+fn the_mode_of_a_running_agent_comes_from_its_options(
+    #[case] kind: &str,
+    #[case] args: &[&str],
+    #[case] expected: Option<&str>,
+) {
+    assert_eq!(running_mode(&config(), kind, &strings(args)).as_deref(), expected);
+}
+
 #[test]
 fn extra_arguments_are_the_rest() {
     let args = strings(&["--add-dir", "x", "--permission-mode", "plan"]);

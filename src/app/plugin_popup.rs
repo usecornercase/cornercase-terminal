@@ -195,6 +195,7 @@ impl App {
             rows,
             cols,
             cwd: Some(launch.cwd.clone()),
+            terminal_reports: false,
             theme: self.terminal_theme(),
         };
         Term::spawn(opts, self.tx.clone())

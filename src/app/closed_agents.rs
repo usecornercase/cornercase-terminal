@@ -205,7 +205,7 @@ impl App {
             .or(seat)
             .or_else(|| term.resume.as_ref().map(|agent| agent.kind.clone()))
             .unwrap_or_default();
-        let mode = agents::mode_of(&kind, &term.foreground_args(), &agents::modes(&self.config, &kind));
+        let mode = agents::running_mode(&self.config, &kind, &term.foreground_args());
         ClosedAgent { kind, mode, cut }
     }
 

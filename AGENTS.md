@@ -109,6 +109,7 @@ Astro + Starlight, deployed to GitHub Pages by `.github/workflows/pages.yml` (Pa
 ## Known limitations
 
 - Shells do not survive the server: after `kill-server` or a reboot, panes come back as new shells (every known agent but opencode resumes its conversation in them).
+- Codex needs a saved, identifiable rollout. Two chats in one folder are told apart only by a file the client holds, `codex resume <id>` or an OSC 7577 report (local interactive macOS panes); beside a Codex in another folder, a chat is matched by folder only when it was already known or began after the tab's Codex (`design/context-use.md`).
 - Host colours are read once; a theme switch is not seen.
 - Inner programs never get key releases.
 - A Codex, opencode or Cursor CLI bot has `full` access only: Codex's sandbox did not let `cornercase` reach the server on Linux (macOS and Windows not tried), and opencode's and Cursor CLI's rules cannot keep its writes in its folder; Gemini CLI and GitHub Copilot CLI bots read only their own folder with `cornercase` access and run no git, and on Windows are `full` only, and Grok Build and Vibe CLI cannot be bots yet (`design/bots/agents.md`). Bots work only while the server runs, and on macOS a command a bot sends to the background whose shell exits is not seen as the bot's (#856).

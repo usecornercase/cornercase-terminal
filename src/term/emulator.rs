@@ -184,6 +184,7 @@ impl Emulator {
 
     pub(crate) fn hush(&mut self) {
         *self.reply.borrow_mut() = Box::new(|_| {});
+        self.status.resume = status::Reports::default();
     }
 
     pub(crate) fn set_theme(&mut self, theme: &HostTheme) -> Result<()> {
@@ -241,6 +242,18 @@ impl Emulator {
 
     pub(crate) fn status_process(&mut self, pid: Option<i32>) {
         self.status.process(pid);
+    }
+
+    pub(super) fn resume_process(&mut self, pid: Option<i32>) {
+        self.status.resume.process(pid);
+    }
+
+    pub(super) fn resume_credential(&mut self, credential: status::Credential) {
+        self.status.resume.credential(credential);
+    }
+
+    pub(crate) fn codex_resume(&self) -> &crate::agents::context::CodexResume {
+        self.status.codex_resume()
     }
 
     pub(crate) fn program_activity(&self) -> Option<Activity> {

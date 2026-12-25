@@ -171,7 +171,7 @@ Once you have an account, an agent's tab names it on its second line, after the 
 
 **Settings › UI** has three switches, on by default and shown only once you have an account: **account** for that mark, **account switcher** for the row under each pane (the panes' menus keep **account ›**), and **account picker** for the account lists in the issue, flow and schedule dialogs.
 
-`cornercase status --json` gives each agent's pane an `account`: the account's folder name, or `custom` when its folder variable points somewhere else (one you exported by hand). A pane without one has no `account` key. When cornercase restarts, each agent resumes its conversation with the account it had; if that account was removed meanwhile, the pane comes back as a plain shell and a message names the account.
+`cornercase status --json` gives each agent's pane an `account`: the account's folder name, or `custom` when its folder variable points somewhere else (one you exported by hand). A pane without one has no `account` key. When cornercase restarts, a saved agent resumes its conversation with the account it had. If you removed that account, the pane comes back as a plain shell and a message names the account. A Codex pane using a custom home can show a conversation ID with `resumes: false`. It comes back as a shell. See [which Codex sessions resume](../sessions/#agents-resume-their-conversations).
 
 ## Plan usage per account
 

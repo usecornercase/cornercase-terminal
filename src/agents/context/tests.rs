@@ -9,6 +9,7 @@ pub(in crate::agents) fn pane_look(pid: i32) -> Look<'static> {
         claude_dir: None,
         vibe_dir: None,
         account_dir: None,
+        codex: None,
     }
 }
 

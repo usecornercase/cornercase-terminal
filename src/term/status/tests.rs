@@ -229,3 +229,71 @@ mod control_strings {
         assert_eq!(status.activity(), None);
     }
 }
+
+mod terminal_resume {
+    use super::*;
+    use crate::term::status::resume::tests::{credential, encoded_argv, signed};
+
+    const ID: &str = "019a1234-5678-7000-8000-000000000001";
+
+    fn status() -> Status {
+        let mut status = Status::default();
+        status.process(Some(42));
+        status.resume.credential(credential());
+        status.resume.process(Some(42));
+        status
+    }
+
+    fn frame(at: u64, data: &str) -> String {
+        format!("\x1b]7577;{}\x1b\\", signed(&format!("pid=42:time={at}:{data}")))
+    }
+
+    #[test]
+    fn split_frames_and_same_second_updates_coexist_with_status_reports() {
+        let mut status = status();
+        let now = std::time::UNIX_EPOCH.elapsed().expect("clock").as_secs();
+        let register = frame(now, &format!("argv={}", encoded_argv(ID)));
+        let (first, rest) = register.split_at(44);
+        assert_eq!(feed(&mut status, first.as_bytes()), 0);
+        assert_eq!(status.codex_resume(), &CodexResume::Unknown);
+        feed(&mut status, rest.as_bytes());
+        assert_eq!(status.codex_resume(), &CodexResume::Registered(ID.into()));
+        report(&mut status, "state=working");
+        feed(&mut status, frame(now, "clear=1").as_bytes());
+        feed(&mut status, frame(now - 1, &format!("argv={}", encoded_argv(ID))).as_bytes());
+        assert_eq!(status.codex_resume(), &CodexResume::Cleared);
+        feed(&mut status, register.as_bytes());
+        assert_eq!(status.codex_resume(), &CodexResume::Registered(ID.into()));
+        assert_eq!(status.activity(), Some(Activity::Working));
+    }
+
+    #[rstest]
+    #[case::shell_prompt(b"\x1b]133;A\x07")]
+    #[case::terminal_reset(b"\x1bc")]
+    fn shell_and_terminal_reset_drop_registration(#[case] reset: &[u8]) {
+        let mut status = status();
+        let at = std::time::UNIX_EPOCH.elapsed().expect("clock").as_secs();
+        feed(&mut status, frame(at, &format!("argv={}", encoded_argv(ID))).as_bytes());
+        feed(&mut status, reset);
+        assert_eq!(status.codex_resume(), &CodexResume::Unknown);
+    }
+
+    #[test]
+    fn a_valid_but_oversized_frame_and_a_different_foreground_cannot_register() {
+        let mut status = status();
+        let at = std::time::UNIX_EPOCH.elapsed().expect("clock").as_secs();
+        let cwd = if cfg!(windows) { r"C:\" } else { "/" };
+        let cwd = STANDARD.encode(format!("{cwd}{}", "a".repeat(1500)));
+        let args = encoded_argv(ID);
+        let oversized = frame(at, &format!("argv={args}:cwd={cwd}"));
+        assert!(oversized.len() > 2048);
+        feed(&mut status, oversized.as_bytes());
+        assert_eq!(status.codex_resume(), &CodexResume::Unknown);
+        let valid = frame(at, &format!("argv={args}"));
+        feed(&mut status, valid.as_bytes());
+        assert_eq!(status.codex_resume(), &CodexResume::Registered(ID.into()));
+        status.resume.process(Some(43));
+        feed(&mut status, valid.as_bytes());
+        assert_eq!(status.codex_resume(), &CodexResume::Unknown);
+    }
+}

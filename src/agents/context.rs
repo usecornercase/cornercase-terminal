@@ -140,6 +140,37 @@ pub(crate) struct Look<'a> {
     pub(crate) claude_dir: Option<&'a Path>,
     pub(crate) vibe_dir: Option<&'a Path>,
     pub(crate) account_dir: Option<&'a Path>,
+    pub(crate) codex: Option<CodexLook<'a>>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) enum CodexResume {
+    #[default]
+    Unknown,
+    Registered(String),
+    Cleared,
+}
+
+pub(crate) struct CodexLook<'a> {
+    pub(crate) report: &'a CodexResume,
+    pub(crate) system_home: Option<&'a Path>,
+    pub(crate) accounts_root: &'a Path,
+    pub(crate) assigned_name: Option<&'a str>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum CodexAccount {
+    System,
+    Named(String),
+}
+
+impl CodexAccount {
+    pub(crate) fn name(&self) -> Option<&str> {
+        match self {
+            Self::System => None,
+            Self::Named(name) => Some(name),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -286,6 +317,29 @@ pub(crate) struct Pane {
 }
 
 impl Pane {
+    #[cfg(test)]
+    #[cfg(unix)]
+    pub(crate) fn codex_alone_after_conflict(&self) -> Option<bool> {
+        match self.reader.as_ref()? {
+            Reader::Codex(reader) => reader.alone_after_conflict(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn codex_account(&self) -> Option<&CodexAccount> {
+        match self.reader.as_ref()? {
+            Reader::Codex(reader) => reader.account(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn keeps_codex_resume(&self, id: &str) -> bool {
+        match self.reader.as_ref() {
+            Some(Reader::Codex(reader)) => reader.keeps_resume(id),
+            _ => true,
+        }
+    }
+
     pub(crate) fn kind(&self) -> Option<Known> {
         self.kind
     }
@@ -406,6 +460,7 @@ impl Pane {
                 claude_dir: Some(home),
                 vibe_dir: None,
                 account_dir: None,
+                codex: None,
             },
         );
         pane

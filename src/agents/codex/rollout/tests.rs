@@ -396,20 +396,24 @@ fn a_served_session_is_hidden_from_other_folders_and_while_another_agent_shares_
     let fake = FakeCodex::new(ID, "gpt-5.4", false);
     let project = TempDir::new();
     let _daemon = fake.serve(project.path());
+    let since = SystemTime::UNIX_EPOCH;
     let elsewhere = fake.agent(fake.dir.path());
-    let agent = fake.agent(project.path());
-    let since = SystemTime::now();
-    let usage = format!("{}\n", CONTEXT.lines().last().expect("usage"));
-    wait_until("the session is written after the agent started", || {
-        fake.append(&usage);
-        rollout_path(agent.pid(), since).is_some()
-    });
-
     assert_eq!(rollout_path(elsewhere.pid(), since), None);
-    let second = fake.agent(project.path());
-    assert_eq!(rollout_path(agent.pid(), since), None);
-    drop(second);
-    assert_eq!(rollout_path(agent.pid(), since), Some(fake.rollout.clone()));
+    drop(elsewhere);
+
+    let agent = fake.agent(project.path());
+    let separate = FakeCodex::new(ID, "gpt-5.4", false);
+    let _other_home = separate.agent(project.path());
+    let mut fallback = Fallback::default();
+    let lookup = Lookup::default();
+    let mut discover = || lookup.find(agent.pid(), since, &mut fallback).map(|found| found.path);
+    assert_eq!(discover(), Some(fake.rollout.clone()));
+    for (cwd, during) in [(fake.dir.path(), Some(fake.rollout.clone())), (project.path(), None)] {
+        let peer = fake.agent(cwd);
+        assert_eq!(discover(), during);
+        drop(peer);
+        assert_eq!(discover(), Some(fake.rollout.clone()));
+    }
 }
 
 mod counting_records {
@@ -468,18 +472,493 @@ fn a_rollout_outside_a_sessions_folder_has_no_conversation_to_move() {
 #[cfg(windows)]
 mod on_windows {
     use super::*;
-    use crate::test_util::{holding, wait_until};
+    use crate::test_util::{Running, fake_program, wait_until};
 
-    #[test]
-    fn follows_the_rollout_a_process_holds_under_its_canonical_home() {
+    #[rstest]
+    #[case::short("")]
+    #[case::long(&"a".repeat(220))]
+    fn follows_the_rollout_a_process_holds_under_its_canonical_home(#[case] child: &str) {
         let home = TempDir::new();
-        let sessions = home.path().join("sessions/2026/10/05");
+        let sessions = home.path().join("sessions/2026/10/05").join(child);
         std::fs::create_dir_all(&sessions).expect("create sessions");
         let rollout = sessions.join(format!("rollout-2026-10-05T12-00-00-{ID}.jsonl"));
         std::fs::write(&rollout, CONTEXT).expect("write rollout");
-        let codex = holding(&rollout, &[("CODEX_HOME", &home.path().display().to_string())]);
+        let executable = fake_program(home.path(), "codex");
+        std::fs::write(executable.with_extension("files"), rollout.to_str().expect("rollout path"))
+            .expect("file to hold");
+        std::fs::write(executable.with_extension("hold"), "").expect("hold client");
+        let codex = Running::spawn(std::process::Command::new(executable).env("CODEX_HOME", home.path()));
         let expected = Some(rollout.canonicalize().expect("canonical rollout"));
 
         wait_until("the rollout is found", || rollout_path(codex.pid(), SystemTime::UNIX_EPOCH) == expected);
+    }
+}
+
+#[cfg(unix)]
+mod shared_daemon {
+    use super::*;
+    use crate::agents::context::CodexResume;
+    use crate::os::process::CommandExt;
+
+    const B: &str = "019a1234-5678-7000-8000-000000000002";
+    const C: &str = "019a1234-5678-7000-8000-000000000003";
+
+    fn root(fake: &FakeCodex, name: &str, body: &str) -> PathBuf {
+        let path = fake.rollout.with_file_name(format!("rollout-2026-10-05T12-00-00-{name}.jsonl"));
+        std::fs::write(&path, body).expect("write synthetic rollout");
+        path
+    }
+
+    fn discover(client: &Running, report: Option<&str>, since: SystemTime) -> Option<PathBuf> {
+        let report = report.map_or(CodexResume::Unknown, |id| CodexResume::Registered(id.into()));
+        Lookup { report, ..Lookup::default() }
+            .find(client.pid(), since, &mut Fallback::default())
+            .map(|found| found.path)
+    }
+
+    #[rstest]
+    #[case::other_only(false)]
+    #[case::both(true)]
+    fn the_client_that_starts_the_daemon_uses_its_own_explicit_id(#[case] owns_a: bool) {
+        let fake = FakeCodex::new(ID, "gpt-5.4", false);
+        let project = TempDir::new();
+        let other = root(&fake, B, &CONTEXT.replace(ID, B));
+        let mut files = vec![other.as_path()];
+        files.extend(owns_a.then_some(fake.rollout.as_path()));
+        let daemon = fake.prepare_daemon(project.path(), &files);
+        let native = fake.native("parent");
+        let client = Running::spawn(
+            std::process::Command::new("/bin/sh")
+                .args(["-c", "\"$1\" app-server & shift; exec \"$@\"", "launch"])
+                .args([&daemon, &native])
+                .args(["resume", ID])
+                .env("CODEX_HOME", &fake.home),
+        );
+        wait_until("both native processes have started", || {
+            native.with_extension("pid").exists() && daemon.with_extension("pid").exists()
+        });
+        let pid = std::fs::read_to_string(daemon.with_extension("pid")).expect("daemon pid");
+        let pid = pid.trim().parse().expect("numeric daemon pid");
+        assert_eq!(process::parent(pid), Some(client.pid()));
+        fake.register_daemon(pid, &files);
+        assert_eq!(discover(&client, None, SystemTime::UNIX_EPOCH), owns_a.then(|| fake.rollout.clone()));
+        std::fs::remove_file(daemon.with_extension("hold")).expect("release the daemon");
+        wait_until("the child closes its rollouts", || process::open_files(pid).is_empty());
+    }
+
+    #[rstest]
+    #[case::login(&["login"], None)]
+    #[case::update(&["update"], None)]
+    #[case::profile(&["--profile=personal"], None)]
+    #[case::strict(&["--strict-config"], None)]
+    #[case::configuration(&["-c", "model_reasoning_effort=high"], None)]
+    #[case::executor(&[], Some("CODEX_EXEC_SERVER_URL"))]
+    #[case::federation_rule(&[], Some("OPENAI_FEDERATION_RULE_ID"))]
+    #[case::token_file(&[], Some("OPENAI_IDENTITY_TOKEN_FILE"))]
+    #[case::token_source(&[], Some("OPENAI_IDENTITY_TOKEN_SOURCE"))]
+    #[case::spiffe_audience(&[], Some("OPENAI_SPIFFE_AUDIENCE"))]
+    #[case::spiffe_id(&[], Some("OPENAI_SPIFFE_ID"))]
+    fn incompatible_launches_can_use_direct_files_but_cannot_adopt_a_recent_daemon_root(
+        #[case] args: &[&str],
+        #[case] marker: Option<&str>,
+    ) {
+        let fake = FakeCodex::new(ID, "gpt-5.4", false);
+        let project = TempDir::new();
+        let _daemon = fake.serve(project.path());
+        let var = marker.map(|name| (name, "synthetic"));
+        let client = fake.client_with_env(project.path(), args, var);
+        assert_eq!(discover(&client, None, SystemTime::UNIX_EPOCH), None);
+        let direct = Running::spawn(
+            std::process::Command::new(fake.direct_client("direct"))
+                .args(args)
+                .current_dir(project.path())
+                .env("CODEX_HOME", &fake.home)
+                .envs(var),
+        );
+        wait_until("the client holds its own root", || {
+            discover(&direct, None, SystemTime::UNIX_EPOCH).as_ref() == Some(&fake.rollout)
+        });
+    }
+    #[test]
+    fn a_standalone_client_cannot_adopt_a_daemon_held_root() {
+        let fake = FakeCodex::new(ID, "gpt-5.4", false);
+        let project = TempDir::new();
+        let _daemon = fake.serve(project.path());
+        let client = fake.client(project.path(), &["resume", ID, "--no-daemon"]);
+        assert_eq!(discover(&client, None, SystemTime::UNIX_EPOCH), None);
+    }
+
+    #[rstest]
+    #[case::literal(None, true)]
+    #[case::symlink(Some(true), true)]
+    #[case::unrelated_script(Some(false), false)]
+    fn a_wrapper_can_use_its_native_childs_resume_but_cannot_report_for_it(
+        #[case] linked_entry: Option<bool>,
+        #[case] trusted_wrapper: bool,
+    ) {
+        let fake = FakeCodex::new(ID, "gpt-5.4", true);
+        let project = TempDir::new();
+        let _daemon = fake.serve(project.path());
+        let native = fake.native("wrapped");
+        let mut launcher = match linked_entry {
+            None => std::process::Command::new(&fake.script),
+            Some(linked) => node_launcher(&fake.script, project.path(), linked),
+        };
+        let client = Running::spawn(
+            launcher.arg(&native).args(["resume", ID]).current_dir(project.path()).env("CODEX_HOME", &fake.home),
+        );
+        wait_until("the wrapper's native client is ready", || native.with_extension("pid").exists());
+        let since = SystemTime::now();
+        assert_eq!(discover(&client, None, since), trusted_wrapper.then(|| fake.rollout.clone()));
+        assert_eq!(discover(&client, Some(ID), since), None);
+        std::fs::remove_file(native.with_extension("hold")).expect("release the native client");
+    }
+
+    fn node_launcher(script: &Path, cwd: &Path, linked: bool) -> std::process::Command {
+        let entry = cwd.join("codex");
+        if linked {
+            crate::os::fs::link_to(script, entry).expect("point the npm entry at its script");
+        } else {
+            std::fs::copy(script, entry).expect("copy the script outside the npm package");
+        }
+        let mut launcher = std::process::Command::new("/bin/sh");
+        launcher.arg0("node").arg("./codex");
+        launcher
+    }
+
+    #[rstest]
+    #[case::mixed((Some(ID), None), (None, Some(B)), (true, true))]
+    #[case::both_reported((None, Some(ID)), (None, Some(B)), (true, true))]
+    #[case::both_explicit((Some(ID), None), (Some(B), None), (true, true))]
+    #[case::one_proven((Some(ID), None), (None, None), (true, false))]
+    #[case::neither_proven((None, None), (None, None), (false, false))]
+    #[case::live_switch((Some(B), Some(ID)), (Some(ID), Some(B)), (true, true))]
+    fn discovers_each_client_with_independent_evidence(
+        #[case] (launch_a, report_a): (Option<&str>, Option<&str>),
+        #[case] (launch_b, report_b): (Option<&str>, Option<&str>),
+        #[case] (known_a, known_b): (bool, bool),
+    ) {
+        let fake = FakeCodex::new(ID, "gpt-5.4", false);
+        let project = TempDir::new();
+        let other = root(&fake, B, &CONTEXT.replace(ID, B));
+        let stale = root(&fake, C, &CONTEXT.replace(ID, C));
+        let _daemon = fake.serve_roots(project.path(), &[&fake.rollout, &other, &stale]);
+        let start = |id: Option<&str>| fake.client(project.path(), &id.map_or_else(Vec::new, |id| vec!["resume", id]));
+        let first = start(launch_a);
+        let second = start(launch_b);
+        let same = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(10_000);
+        set_time(&fake.rollout, same);
+        set_time(&other, same);
+        assert_pair(
+            &first,
+            &second,
+            (report_a, report_b),
+            (known_a.then_some(&fake.rollout), known_b.then_some(&other)),
+        );
+        set_time(&fake.rollout, same + std::time::Duration::from_secs(5));
+        assert_pair(
+            &first,
+            &second,
+            (report_a, report_b),
+            (known_a.then_some(&fake.rollout), known_b.then_some(&other)),
+        );
+    }
+
+    #[test]
+    fn a_switched_cross_folder_owner_does_not_lend_its_rollout() {
+        let fake = FakeCodex::new(ID, "gpt-5.4", false);
+        let project = TempDir::new();
+        let other = root(&fake, B, &CONTEXT.replace(ID, B));
+        let _daemon = fake.serve_roots(project.path(), &[&fake.rollout, &other]);
+        let owner = fake.client(fake.dir.path(), &["resume", ID]);
+        let fresh = fake.agent(project.path());
+        let since = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(60);
+        set_time(&fake.rollout, SystemTime::UNIX_EPOCH);
+        assert_eq!(discover(&owner, Some(B), since), Some(other));
+        assert_eq!(discover(&fresh, None, since), None);
+    }
+
+    #[test]
+    fn a_resume_with_a_prompt_resolves_its_own_thread() {
+        let fake = FakeCodex::new(ID, "gpt-5.4", false);
+        let project = TempDir::new();
+        let _daemon = fake.serve(project.path());
+        let owner = fake.client(fake.dir.path(), &["resume", ID, "continue here"]);
+        assert_eq!(discover(&owner, None, SystemTime::now()), Some(fake.rollout.clone()));
+    }
+
+    #[rstest]
+    #[case::no_id(&[])]
+    #[case::unparsed(&["resume", "--unrecognized", ID])]
+    fn a_fresh_pane_cannot_take_a_rollout_from_an_unproven_peer_in_another_folder(#[case] args: &[&str]) {
+        let fake = FakeCodex::new(ID, "gpt-5.4", false);
+        let project = TempDir::new();
+        let _daemon = fake.serve(project.path());
+        let _peer = fake.client(fake.dir.path(), args);
+        let fresh = fake.agent(project.path());
+        let since = SystemTime::now();
+        set_time(&fake.rollout, since);
+        assert_eq!(discover(&fresh, None, since), None);
+    }
+
+    #[rstest]
+    #[case::in_its_folder(true)]
+    #[case::elsewhere(false)]
+    fn overlap_before_the_daemon_opens_a_rollout_still_prevents_later_folder_matching(#[case] here: bool) {
+        let fake = FakeCodex::new(ID, "gpt-5.4", false);
+        let project = TempDir::new();
+        let other = fake.agent(if here { project.path() } else { fake.dir.path() });
+        let client = fake.agent(project.path());
+        let since = SystemTime::now();
+        set_time(&fake.rollout, since);
+        let mut fallback = Fallback::default();
+        let lookup = Lookup::default();
+        assert!(lookup.find(client.pid(), since, &mut fallback).is_none());
+        drop(other);
+        let _daemon = fake.serve(project.path());
+        assert_eq!(discover(&client, None, since), Some(fake.rollout.clone()));
+        assert!(lookup.find(client.pid(), since, &mut fallback).is_none());
+    }
+
+    fn begin(path: &Path, at: &str) {
+        let text = std::fs::read_to_string(path).expect("read rollout");
+        std::fs::write(path, text.replacen("2026-10-05T12:00:00.000Z", at, 1)).expect("stamp the header");
+    }
+
+    struct Folders {
+        fake: FakeCodex,
+        here: TempDir,
+        there: TempDir,
+        other: PathBuf,
+        since: SystemTime,
+    }
+
+    impl Folders {
+        fn new() -> Self {
+            let fake = FakeCodex::new(ID, "gpt-5.4", false);
+            let other = root(&fake, B, &CONTEXT.replace(ID, B));
+            let since = SystemTime::now() - std::time::Duration::from_secs(60);
+            Self { fake, here: TempDir::new(), there: TempDir::new(), other, since }
+        }
+
+        fn poll(&self, client: &Running, fallback: &mut Fallback) -> Option<PathBuf> {
+            Lookup::default().find(client.pid(), self.since, fallback).map(|found| found.path)
+        }
+    }
+
+    #[test]
+    fn two_new_chats_in_two_folders_are_each_found_and_stay_found() {
+        let at = Folders::new();
+        let (first, second) = (at.fake.agent(at.here.path()), at.fake.agent(at.there.path()));
+        for path in [&at.fake.rollout, &at.other] {
+            begin(path, "9999-01-01T00:00:00.000Z");
+        }
+        std::fs::write(
+            &at.other,
+            std::fs::read_to_string(&at.other)
+                .expect("read")
+                .replace("/tmp/project", &at.there.path().to_string_lossy()),
+        )
+        .expect("folder");
+        let _daemon = at.fake.serve_roots(at.here.path(), &[&at.fake.rollout, &at.other]);
+        let (mut one, mut two) = (Fallback::default(), Fallback::default());
+        for _ in 0..2 {
+            assert_eq!(at.poll(&first, &mut one), Some(at.fake.rollout.clone()));
+            assert_eq!(at.poll(&second, &mut two), Some(at.other.clone()));
+        }
+    }
+
+    #[rstest]
+    #[case::alone(None, true)]
+    #[case::beside_a_chat_elsewhere(Some(false), true)]
+    #[case::beside_a_chat_in_its_folder(Some(true), false)]
+    fn a_new_chat_replaces_the_resumed_one(#[case] peer: Option<bool>, #[case] followed: bool) {
+        let at = Folders::new();
+        begin(&at.other, "9999-01-01T00:00:00.000Z");
+        let client = at.fake.client(at.here.path(), &["resume", ID]);
+        let _peer = peer.map(|here| at.fake.agent(if here { at.here.path() } else { at.there.path() }));
+        let mut fallback = Fallback::default();
+        let daemon = at.fake.serve(at.here.path());
+        assert_eq!(at.poll(&client, &mut fallback), Some(at.fake.rollout.clone()));
+        drop(daemon);
+
+        let daemon = at.fake.serve_roots(at.here.path(), &[&at.fake.rollout, &at.other]);
+        let both = if followed { None } else { Some(at.fake.rollout.clone()) };
+        assert_eq!(at.poll(&client, &mut fallback), both);
+        set_time(&at.fake.rollout, SystemTime::UNIX_EPOCH);
+        let one = if followed { &at.other } else { &at.fake.rollout };
+        assert_eq!(at.poll(&client, &mut fallback).as_ref(), Some(one));
+        drop(daemon);
+
+        let _daemon = at.fake.serve_roots(at.here.path(), &[&at.other]);
+        assert_eq!(at.poll(&client, &mut fallback), followed.then(|| at.other.clone()));
+    }
+
+    #[test]
+    fn an_older_chat_of_the_folder_never_replaces_the_resumed_one() {
+        let at = Folders::new();
+        let client = at.fake.client(at.here.path(), &["resume", ID]);
+        let mut fallback = Fallback::default();
+        let daemon = at.fake.serve_roots(at.here.path(), &[&at.fake.rollout, &at.other]);
+        set_time(&at.fake.rollout, SystemTime::UNIX_EPOCH);
+        assert_eq!(at.poll(&client, &mut fallback), None);
+        set_time(&at.other, SystemTime::UNIX_EPOCH);
+        assert_eq!(at.poll(&client, &mut fallback), Some(at.fake.rollout.clone()));
+        drop(daemon);
+
+        let _daemon = at.fake.serve_roots(at.here.path(), &[&at.other]);
+        assert_eq!(at.poll(&client, &mut fallback), None);
+    }
+
+    #[rstest]
+    #[case::resumed_here(&["resume", ID])]
+    #[case::another_folder(&["--cd", "/tmp"])]
+    #[case::unparsed(&["--unrecognized"])]
+    fn a_peer_elsewhere_that_may_work_in_this_folder_hides_its_new_chats(#[case] args: &[&str]) {
+        let at = Folders::new();
+        begin(&at.other, "9999-01-01T00:00:00.000Z");
+        let _daemon = at.fake.serve_roots(at.here.path(), &[&at.fake.rollout, &at.other]);
+        set_time(&at.fake.rollout, SystemTime::UNIX_EPOCH);
+        let client = at.fake.agent(at.here.path());
+        assert_eq!(at.poll(&client, &mut Fallback::default()), Some(at.other.clone()));
+        let _peer = at.fake.client(at.there.path(), args);
+        assert_eq!(at.poll(&client, &mut Fallback::default()), None);
+    }
+
+    #[rstest]
+    #[case::login(&["login", "status"])]
+    #[case::servers(&["mcp", "list"])]
+    #[case::exec(&["exec", "say hi"])]
+    fn a_command_without_a_chat_on_the_daemon_hides_nothing(#[case] args: &[&str]) {
+        let at = Folders::new();
+        let _daemon = at.fake.serve(at.here.path());
+        let client = at.fake.agent(at.here.path());
+        let _command = at.fake.client(at.here.path(), args);
+        assert_eq!(at.poll(&client, &mut Fallback::default()), Some(at.fake.rollout.clone()));
+    }
+
+    #[test]
+    fn a_helper_codex_runs_from_its_own_binary_hides_nothing() {
+        let at = Folders::new();
+        let _daemon = at.fake.serve(at.here.path());
+        let client = at.fake.agent(at.here.path());
+        let mut command = std::process::Command::new(at.fake.native("helper"));
+        command.arg("--codex-run-as-fs-helper").current_dir("/").env_clear();
+        let helper = Running::spawn(command.env("PATH", std::env::var_os("PATH").expect("a PATH")));
+        wait_until("the helper runs", || process::args(helper.pid()).len() == 2);
+        assert_eq!(at.poll(&client, &mut Fallback::default()), Some(at.fake.rollout.clone()));
+    }
+
+    #[rstest]
+    #[case::picker(&["resume"])]
+    #[case::last(&["resume", "--last"])]
+    #[case::fork(&["fork", ID])]
+    #[case::image(&["-i", "shot.png"])]
+    #[case::feature(&["--enable", "web_search_request"])]
+    #[case::options_after_the_prompt(&["fix it", "--search"])]
+    fn a_lone_chat_is_found_by_folder_however_it_was_opened(#[case] args: &[&str]) {
+        let at = Folders::new();
+        let _daemon = at.fake.serve(at.here.path());
+        let client = at.fake.client(at.here.path(), args);
+        assert_eq!(at.poll(&client, &mut Fallback::default()), Some(at.fake.rollout.clone()));
+    }
+
+    #[rstest]
+    #[case::script_and_its_own_file(false, true)]
+    #[case::script_and_the_daemon(false, false)]
+    #[case::shim_and_its_own_file(true, true)]
+    #[case::shim_and_the_daemon(true, false)]
+    fn a_wrapper_named_codex_that_stays_in_front_leads_to_the_real_client(#[case] shim: bool, #[case] direct: bool) {
+        let fake = FakeCodex::new(ID, "gpt-5.4", false);
+        let project = TempDir::new();
+        let native = if direct { fake.direct_client("real") } else { fake.native("real") };
+        let _daemon = (!direct).then(|| fake.serve(project.path()));
+        let script = project.path().join("codex");
+        write_executable(&script, &format!("#!/bin/sh\n'{}' \"$@\" &\nwait\n", native.display()));
+        let mut launcher = std::process::Command::new(&script);
+        if shim {
+            launcher = std::process::Command::new("/bin/sh");
+            launcher.arg0("codex").args(["-c", &format!("'{}' resume {ID} & wait", native.display())]);
+        }
+        let front =
+            Running::spawn(launcher.args(["resume", ID]).current_dir(project.path()).env("CODEX_HOME", &fake.home));
+        wait_until("the real client is found", || {
+            discover(&front, None, SystemTime::now()).as_ref() == Some(&fake.rollout)
+        });
+        std::fs::remove_file(native.with_extension("hold")).expect("release the native client");
+    }
+
+    fn assert_pair(
+        first: &Running,
+        second: &Running,
+        reports: (Option<&str>, Option<&str>),
+        expected: (Option<&PathBuf>, Option<&PathBuf>),
+    ) {
+        let now = SystemTime::now();
+        assert_eq!(discover(first, reports.0, now).as_ref(), expected.0);
+        assert_eq!(discover(second, reports.1, now).as_ref(), expected.1);
+    }
+
+    fn set_time(path: &Path, time: SystemTime) {
+        let times = std::fs::FileTimes::new().set_modified(time);
+        std::fs::File::open(path).expect("open rollout").set_times(times).expect("set modified time");
+    }
+
+    #[rstest]
+    #[case::empty("")]
+    #[case::malformed("not a header\n")]
+    #[case::filename_mismatch(&CONTEXT.replace(ID, B))]
+    #[case::subagent(&CONTEXT.replace("\"cli\"", "{\"subagent\":{}}"))]
+    fn exact_id_waits_for_a_valid_header_and_clears_when_the_daemon_exits(#[case] malformed: &str) {
+        let fake = FakeCodex::new(ID, "gpt-5.4", false);
+        let project = TempDir::new();
+        let other = root(&fake, B, &CONTEXT.replace(ID, B));
+        std::fs::write(&fake.rollout, malformed).expect("write incomplete rollout");
+        let daemon = fake.serve_roots(project.path(), &[&fake.rollout, &other]);
+        let client = fake.client(project.path(), &["resume", ID]);
+        let now = SystemTime::now();
+        assert_eq!(discover(&client, None, now), None);
+        std::fs::write(&fake.rollout, CONTEXT).expect("write header");
+        assert_eq!(discover(&client, None, now), Some(fake.rollout.clone()));
+        drop(daemon);
+        assert_eq!(discover(&client, None, now), None);
+    }
+
+    #[test]
+    fn duplicate_ids_and_conflicting_live_daemon_pids_are_unresolved() {
+        let fake = FakeCodex::new(ID, "gpt-5.4", false);
+        let duplicate = root(&fake, &format!("{ID}_suffix"), CONTEXT);
+        let project = TempDir::new();
+        let client = fake.client(project.path(), &["resume", ID]);
+        let daemon = fake.serve_roots(project.path(), &[&fake.rollout, &duplicate]);
+        let now = SystemTime::now();
+        assert_eq!(discover(&client, None, now), None);
+        drop(daemon);
+        let _daemon = fake.serve(project.path());
+        let state = fake.home.join("app-server-daemon");
+        std::fs::write(state.join("app-server.pid"), format!("{{\"pid\":{}}}", client.pid())).expect("live wrong PID");
+        assert_eq!(discover(&client, None, now), None);
+        std::fs::remove_file(state.join("app-server.pid")).expect("remove wrong PID");
+        std::fs::rename(state.join("daemon.pid"), state.join("app-server.pid")).expect("use legacy name");
+        assert_eq!(discover(&client, None, now), Some(fake.rollout.clone()));
+    }
+
+    #[test]
+    fn the_same_id_in_two_homes_can_only_match_the_clients_own_daemon() {
+        let first = FakeCodex::new(ID, "gpt-5.4", false);
+        let second = FakeCodex::new(ID, "gpt-5.4-mini", false);
+        let project = TempDir::new();
+        let one = first.serve(project.path());
+        let _two = second.serve(project.path());
+        let client = first.client(project.path(), &["resume", ID]);
+        let now = SystemTime::now();
+        assert_eq!(discover(&client, None, now), Some(first.rollout.clone()));
+        std::fs::copy(
+            second.home.join("app-server-daemon/daemon.pid"),
+            first.home.join("app-server-daemon/daemon.pid"),
+        )
+        .expect("replace pid file with other home's daemon pid");
+        assert_eq!(discover(&client, None, now), None);
+        drop(one);
     }
 }

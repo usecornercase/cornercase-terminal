@@ -1,3 +1,4 @@
+use std::fs::File;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::Path;
@@ -6,6 +7,7 @@ use std::time::Duration;
 const POLL: Duration = Duration::from_millis(20);
 
 pub(crate) fn run(program: &Path, args: &[String], out: &mut impl Write, err: &mut impl Write) -> i32 {
+    let _files = held_files(program);
     record(program, args);
     if program.with_extension("echo").exists() {
         echo(std::io::stdin().lock(), out);
@@ -22,6 +24,14 @@ pub(crate) fn run(program: &Path, args: &[String], out: &mut impl Write, err: &m
     hold(program);
     copy(&program.with_extension("after"), out);
     exit_code(program)
+}
+
+fn held_files(program: &Path) -> Vec<File> {
+    std::fs::read_to_string(program.with_extension("files"))
+        .unwrap_or_default()
+        .lines()
+        .map(|path| File::open(path).expect("open a fake's held file"))
+        .collect()
 }
 
 fn record(program: &Path, args: &[String]) {

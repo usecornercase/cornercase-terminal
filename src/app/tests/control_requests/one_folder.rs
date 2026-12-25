@@ -103,7 +103,7 @@ fn status_and_turn_over_come_from_each_ones_title(#[case] pair: fn() -> Pair) {
 }
 
 #[rstest::rstest]
-#[case::codex_served_by_its_daemon(Pair::codexes as fn() -> Pair, "two Codex in one folder hide each other")]
+#[case::codex_served_by_its_daemon(Pair::codexes as fn() -> Pair, "needs a saved rollout that cornercase can identify")]
 #[case::gemini_with_one_home(Pair::geminis as fn() -> Pair, "two Gemini share that home and folder")]
 fn the_last_message_says_the_record_cannot_be_found(#[case] pair: fn() -> Pair, #[case] why: &'static str) {
     let mut pair = pair();

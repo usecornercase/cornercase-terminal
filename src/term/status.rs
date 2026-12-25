@@ -1,3 +1,4 @@
+mod resume;
 mod stream;
 
 use base64::Engine;
@@ -5,6 +6,9 @@ use base64::engine::general_purpose::STANDARD;
 
 use self::stream::Stream;
 use crate::agents::activity::Activity;
+use crate::agents::context::CodexResume;
+
+pub(super) use resume::{Credential, Reports};
 
 pub(super) const REPLY: &[u8] =
     b"\x1b]7501;?:states=idle,working,done,blocked,error:kinds=permission,question,auth\x1b\\";
@@ -53,6 +57,7 @@ pub(super) struct Status {
     stream: Stream,
     records: Vec<Record>,
     process: Option<i32>,
+    pub(super) resume: Reports,
 }
 
 impl Status {
@@ -61,10 +66,18 @@ impl Status {
         match command {
             stream::Command::Reset => {
                 self.records.clear();
+                self.resume.reset();
                 false
             }
-            stream::Command::Osc(bytes) => {
+            stream::Command::Osc(bytes, length) => {
                 let Ok(text) = std::str::from_utf8(bytes) else { return false };
+                if let Some(body) = text.strip_prefix("7577;") {
+                    self.resume.accept(body, length);
+                    return false;
+                }
+                if shell_prompt(text) {
+                    self.resume.reset();
+                }
                 osc(&mut self.records, self.process, text)
             }
         }
@@ -86,6 +99,10 @@ impl Status {
             .map(State::activity)
     }
 
+    pub(super) fn codex_resume(&self) -> &CodexResume {
+        self.resume.registered()
+    }
+
     pub(super) fn finished(&self, pid: i32) -> Option<Activity> {
         self.records
             .iter()
@@ -100,8 +117,13 @@ impl Status {
     }
 }
 
+fn shell_prompt(text: &str) -> bool {
+    let mut fields = text.split(';');
+    fields.next() == Some("133") && fields.next() == Some("A")
+}
+
 fn osc(records: &mut Vec<Record>, process: Option<i32>, text: &str) -> bool {
-    if text.split(';').next() == Some("133") && text.split(';').nth(1) == Some("A") {
+    if shell_prompt(text) {
         records.retain(|record| matches!(record.state, State::Done | State::Error));
     } else if let Some(body) = text.strip_prefix("7501;") {
         if body == "?" {
