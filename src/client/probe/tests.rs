@@ -14,6 +14,21 @@ fn a_reply_queued_when_the_deadline_passes_never_reaches_a_pane() {
 }
 
 #[test]
+fn a_key_held_down_does_not_keep_it_waiting_past_the_deadline() {
+    let (ours, mut theirs) = UnixStream::pair().expect("a socket pair");
+    let started = Instant::now();
+    let held =
+        thread::spawn(move || while started.elapsed() < DRAIN_LIMIT * 4 && theirs.write_all(&[b'x'; 4096]).is_ok() {});
+
+    let probe = listen(&ours, DRAIN_QUIET);
+
+    let took = started.elapsed();
+    drop(ours);
+    held.join().expect("the keys stop when nobody reads them");
+    assert!(!probe.is_done() && took < DRAIN_LIMIT * 3, "it took {took:?}");
+}
+
+#[test]
 fn answers_that_come_right_after_the_deadline_count() {
     let (ours, mut theirs) = UnixStream::pair().expect("a socket pair");
     theirs.write_all(b"\x1b[?69;2$y\x1b[0n\x1b[?62;22c").expect("write the late answers");
