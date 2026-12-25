@@ -658,6 +658,8 @@ mod pid_and_memory {
     fn a_new_memory_figure_leaves_the_session_unchanged_for_watchers() {
         let (mut app, rx, _dirs) = app_with(1);
         measured(&mut app, &rx);
+        let revision = watching(&mut app).revision;
+        settled(&mut app, &rx, revision);
         let before = app.refreshed();
 
         app.projects[0].workspaces[0].tabs[0].panes[0].memory = memory::Pane::default();

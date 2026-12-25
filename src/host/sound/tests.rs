@@ -218,6 +218,8 @@ mod playing {
         let mut player = Player::new(Some(Device::Program(tmp.path().join("missing"))), tmp.path().into(), None);
         let now = Instant::now();
         assert!(player.play(&cue(Kind::NeedsYou, ""), now));
+        let sound = tmp.path().join(FOLDER).join(format!("{}.wav", Kind::NeedsYou.id()));
+        wait_until("the first sound is written", || sound.exists());
         player.device = Some(recording_player(&tmp));
         assert!(player.play(&cue(Kind::NeedsYou, ""), now + GAP));
         wait_until("the second player ran", || played(&tmp).lines().count() == 1);

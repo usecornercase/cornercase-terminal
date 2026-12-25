@@ -8,6 +8,12 @@ use crate::flows::run::{Member, RETRIES, RETRY_AFTER, Run};
 
 pub(super) fn team(agent: &mut Agent, roles: &[&str]) -> Vec<u64> {
     let panes: Vec<u64> = roles.iter().map(|_| agent.start(None)).collect();
+    agent.refreshing("the team is seen", |app| {
+        panes
+            .iter()
+            .map(|id| pane(app, *id))
+            .all(|term| term.context.agent().is_some() && term.agent.status().is_some())
+    });
     let workspace = agent.app.projects[0].workspaces[0].id;
     let mut run = Run::new(workspace, pair(), "task".into());
     run.members = roles.iter().zip(&panes).map(|(role, pane)| Member { role: (*role).into(), pane: *pane }).collect();

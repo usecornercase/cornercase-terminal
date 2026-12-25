@@ -23,6 +23,7 @@ struct World {
     screen: String,
     reaction: Reaction,
     asks: fn(&str) -> bool,
+    read: Option<Instant>,
 }
 
 const OLD_DEFAULT: &str =
@@ -61,6 +62,8 @@ fn step_typing(
     let mut read = move || screen.clone();
     let trust = world.asks;
     let mut seen = Seen {
+        pace: Pace::default(),
+        read: world.read.or(Some(now)),
         shell_in_foreground: world.shell,
         bracketed_paste: world.bracketed,
         agent: world.agent,
@@ -85,6 +88,7 @@ fn shell() -> World {
         screen: "$ ".into(),
         reaction: calm(),
         asks: contains_trust,
+        read: None,
     }
 }
 
@@ -98,6 +102,7 @@ fn agent(screen: &str) -> World {
         screen: screen.into(),
         reaction: calm(),
         asks: contains_trust,
+        read: None,
     }
 }
 
@@ -186,14 +191,64 @@ fn waits_until_the_agent_has_been_quiet_for_a_second() {
     assert_eq!(step(&mut launch, t + 1200 * MS, &agent("> ")), Step::Wait);
 }
 
+#[test]
+fn a_prompt_waits_until_the_agent_has_been_read_since_it_drew() {
+    let (mut launch, t) = started(false);
+    let drew = t + 100 * MS;
+    launch.output(drew);
+    let ready = |read| World { read: Some(read), ..agent("> ") };
+
+    assert_eq!(step(&mut launch, drew + AGENT_QUIET, &ready(t)), Step::Wait);
+    assert!(matches!(step(&mut launch, drew + 2 * AGENT_QUIET, &ready(drew + AGENT_QUIET)), Step::Done(_)));
+}
+
 #[rstest]
 #[case::the_typed_command("$ claude --permission-mode plan")]
 #[case::part_of_its_echo("$ claude --perm")]
 #[case::the_end_of_a_line_taller_than_the_pane("ission-\nmode plan\n")]
 #[case::nothing("")]
+#[case::the_command_a_late_shell_drew_again("$ claude --permission-mode plan\nsh-3.2$ claude --permission-mode plan")]
+#[case::it_again_in_a_narrow_pane("$ claude --permis\nsion-mode plan\n❯ claude --perm\nission-mode plan")]
+#[case::it_again_after_a_prompt_of_three_rows(
+    "$ claude --permission-mode plan\n\n╭─ ~/shop\n├─ main\n╰─❯ claude --permission-mode plan"
+)]
+#[case::it_again_on_a_screen_the_shell_cleared("~/shop main\n❯ claude --permission-mode plan")]
+#[case::what_bash_3_2_says_of_a_race(
+    "$ claude --permission-mode plan\nsh: child setpgid (7 to 7): Operation not permitted\n"
+)]
+#[case::it_in_a_narrow_pane(
+    "$ claude --permission-mode plan\nsh: child setpgid (90411 to 90411): Oper\nation not permitted"
+)]
 fn waits_while_the_screen_shows_only(#[case] screen: &str) {
     let (mut launch, t) = started(false);
     assert_eq!(step(&mut launch, t + AGENT_QUIET, &agent(screen)), Step::Wait);
+}
+
+#[test]
+fn a_prompt_drawn_after_the_command_was_typed_is_not_the_agents() {
+    let t0 = Instant::now();
+    let mut launch = Launch::new(1, spec(false), t0);
+    let setup = "added 90 packages\n\n12 packages\nneed funding\n\n✓ setup finished";
+    step(&mut launch, t0 + SHELL_LATEST, &World { screen: setup.into(), ..shell() });
+    let late = agent(&format!("{setup}\n~/shop main\n❯ claude --permission-mode plan"));
+    assert_eq!(step(&mut launch, t0 + SHELL_LATEST + AGENT_QUIET, &late), Step::Wait);
+}
+
+#[test]
+fn a_question_under_what_the_shell_said_is_answered() {
+    let (mut launch, t) = started(false);
+    let said = "$ claude --permission-mode plan\nsh: child setpgid (7 to 7): Operation not permitted";
+    let asked = agent(&format!("{said}\nDo you trust the files?"));
+    assert_eq!(step(&mut launch, t + AGENT_QUIET, &asked), Step::Write(b"\r".to_vec()));
+}
+
+#[test]
+fn an_agent_whose_last_row_ends_in_its_own_command_has_drawn() {
+    let t0 = Instant::now();
+    let mut launch = Launch::new(1, Spec { command: "codex".into(), ..spec(false) }, t0);
+    step(&mut launch, t0 + SHELL_LATEST, &shell());
+    let drawn = agent("$ codex\n╭────────╮\n│ >_ Codex │\n╰────────╯\n› Ask it\n  gpt-5 · ~/code/codex");
+    assert!(matches!(step(&mut launch, t0 + SHELL_LATEST + AGENT_QUIET, &drawn), Step::Done(_)));
 }
 
 #[test]

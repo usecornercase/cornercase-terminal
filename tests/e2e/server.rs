@@ -72,27 +72,22 @@ fn the_last_used_client_sets_the_size() {
     let mut big = Harness::start();
     let mut small = big.attach(ROWS - 6, COLS - 8);
 
-    small.send(b"stty size\r");
-    small.wait_for("pane fits the small client", |s| s.contains(&format!("{} {}", ROWS - 6, COLS - 8 - columns())));
-    big.send(b"stty size\r");
-
-    big.wait_for("pane fits the big client", |s| s.contains(&format!("{ROWS} {}", COLS - columns())));
+    small.wait_for_shell_size("pane fits the small client", ROWS - 6, COLS - 8 - columns());
+    big.wait_for_shell_size("pane fits the big client", ROWS, COLS - columns());
 }
 
 #[test]
 fn a_hung_small_client_does_not_shrink_a_new_big_one() {
     let first = Harness::start();
     let mut small = first.attach(ROWS - 6, COLS - 8);
-    small.send(b"stty size\r");
-    small.wait_for("pane fits the small client", |s| s.contains(&format!("{} {}", ROWS - 6, COLS - 8 - columns())));
+    small.wait_for_shell_size("pane fits the small client", ROWS - 6, COLS - 8 - columns());
     small.stop();
     drop(first);
 
     let mut big = Harness::open(Arc::clone(&small.session), ROWS, COLS);
     big.wait_for("client shows the sidebar", |s| s.contains("Projects"));
-    big.send(b"stty size\r");
 
-    big.wait_for("pane fits the new big client", |s| s.contains(&format!("{ROWS} {}", COLS - columns())));
+    big.wait_for_shell_size("pane fits the new big client", ROWS, COLS - columns());
 }
 
 #[test]

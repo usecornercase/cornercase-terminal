@@ -1,6 +1,10 @@
 use rstest::rstest;
 
 use super::*;
+use crate::agents::Known;
+use crate::agents::claude::transcript::transcript_path;
+use crate::agents::context::tests::pane_look;
+use crate::agents::context::{Look, Pane};
 use crate::test_util::{TempDir, os_path};
 
 pub(in crate::agents) fn session(text: &str, pid: i32) -> Option<Activity> {
@@ -8,7 +12,16 @@ pub(in crate::agents) fn session(text: &str, pid: i32) -> Option<Activity> {
 }
 
 fn claude(dir: Option<&Path>, pid: i32, title: &str) -> Activity {
-    Reader { session: Session::read(dir, pid), ..Reader::default() }.activity(title)
+    Reader { session: Session::read(dir, pid, None), ..Reader::default() }.activity(title)
+}
+
+fn conversation(home: &Path, work: &Path, id: &str, text: &str) {
+    let path = transcript_path(home, work, id).expect("path");
+    std::fs::create_dir_all(path.parent().expect("parent")).expect("project folder");
+    std::fs::write(path, text).expect("transcript");
+    std::fs::create_dir_all(home.join("sessions")).expect("sessions");
+    let session = serde_json::json!({"pid": 7, "sessionId": id, "cwd": work}).to_string();
+    std::fs::write(home.join("sessions/7.json"), session).expect("session");
 }
 
 mod session_file {
@@ -108,10 +121,7 @@ mod config_dir {
 
 mod conversation_files {
     use super::*;
-    use crate::agents::Known;
-    use crate::agents::claude::transcript::transcript_path;
-    use crate::agents::context::tests::pane_look;
-    use crate::agents::context::{Look, Pane, Record};
+    use crate::agents::context::Record;
 
     struct Session {
         home: TempDir,
@@ -184,21 +194,8 @@ mod conversation_files {
 
 mod probe_model {
     use super::*;
-    use crate::agents::Known;
-    use crate::agents::claude::transcript::transcript_path;
-    use crate::agents::context::tests::pane_look;
-    use crate::agents::context::{Look, Pane};
 
     const REPLY: &str = r#"{"type":"assistant","message":{"model":"claude-opus-5-5","usage":{"input_tokens":2,"cache_creation_input_tokens":10,"cache_read_input_tokens":100}}}"#;
-
-    fn conversation(home: &Path, work: &Path, id: &str, text: &str) {
-        let path = transcript_path(home, work, id).expect("path");
-        std::fs::create_dir_all(path.parent().expect("parent")).expect("project folder");
-        std::fs::write(path, text).expect("transcript");
-        std::fs::create_dir_all(home.join("sessions")).expect("sessions");
-        let session = serde_json::json!({"pid": 7, "sessionId": id, "cwd": work}).to_string();
-        std::fs::write(home.join("sessions/7.json"), session).expect("session");
-    }
 
     #[test]
     fn a_new_conversation_without_a_reply_forgets_the_model_of_the_old_one() {
@@ -216,12 +213,40 @@ mod probe_model {
     }
 }
 
+mod session_file_rewritten_in_place {
+    use super::*;
+
+    #[rstest]
+    #[case::read_empty("", Some("one"))]
+    #[case::read_half_written(r#"{"pid":7,"sess"#, Some("one"))]
+    #[case::of_a_new_conversation(r#"{"pid":7,"sessionId":"two","cwd":"/"}"#, None)]
+    fn keeps_the_conversation_until_it_is_whole_again(#[case] text: &str, #[case] expected: Option<&str>) {
+        let (home, work) = (TempDir::new(), TempDir::new());
+        let mut pane = Pane::default();
+        let look = || Look { claude_dir: Some(home.path()), ..pane_look(7) };
+        conversation(home.path(), work.path(), "one", "{}\n");
+        pane.update(Some(Known::Claude), &look());
+        assert_eq!(pane.conversation(), Some("one"));
+
+        std::fs::write(home.path().join("sessions/7.json"), text).expect("rewrite the session");
+        pane.update(Some(Known::Claude), &look());
+
+        assert_eq!(pane.conversation(), expected);
+    }
+
+    #[test]
+    fn never_lends_its_conversation_to_another_process() {
+        let home = TempDir::new();
+        std::fs::create_dir(home.path().join("sessions")).expect("sessions");
+        std::fs::write(home.path().join("sessions/8.json"), "").expect("an empty session");
+        let last = Session::parse(r#"{"pid":7,"sessionId":"one"}"#, 7);
+
+        assert!(Session::read(Some(home.path()), 8, last).is_none());
+    }
+}
+
 mod api_errors {
     use super::*;
-    use crate::agents::Known;
-    use crate::agents::claude::transcript::transcript_path;
-    use crate::agents::context::tests::pane_look;
-    use crate::agents::context::{Look, Pane};
 
     const PROMPT: &str =
         r#"{"type":"user","uuid":"p","origin":{"kind":"human"},"timestamp":"2026-11-13T10:00:00.000Z"}"#;

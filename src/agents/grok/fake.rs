@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use crate::agents::grok::session::encode_path;
-use crate::test_util::{TempDir, append, write_executable};
+use crate::test_util::{TempDir, append, fake_agent};
 use crate::time::Stamp;
 
 pub(crate) struct FakeGrok {
@@ -47,7 +47,7 @@ impl FakeGrok {
         )
         .expect("write the chat");
         let script = dir.path().join("grok");
-        write_executable(&script, "#!/bin/sh\nwhile IFS= read -r line; do :; done\n");
+        fake_agent(&script, "reads");
         Self { dir, script, session, cwd: cwd.to_path_buf() }
     }
 

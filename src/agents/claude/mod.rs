@@ -164,9 +164,9 @@ struct Session {
 }
 
 impl Session {
-    fn read(dir: Option<&Path>, pid: i32) -> Option<Self> {
+    fn read(dir: Option<&Path>, pid: i32, last: Option<Self>) -> Option<Self> {
         let text = std::fs::read_to_string(dir?.join("sessions").join(format!("{pid}.json"))).ok()?;
-        Self::parse(&text, pid)
+        Self::parse(&text, pid).or_else(|| last.filter(|last| last.pid == Some(i64::from(pid))))
     }
 
     fn parse(text: &str, pid: i32) -> Option<Self> {
@@ -213,7 +213,7 @@ impl Reader {
     ) -> Option<SystemTime> {
         let home = self.home(look);
         self.watching = home.is_some();
-        self.session = Session::read(home.as_deref(), look.pid);
+        self.session = Session::read(home.as_deref(), look.pid, self.session.take());
         let found = home.as_deref().zip(self.session.as_ref()).and_then(|(dir, session)| {
             let cwd = session.cwd.as_deref()?;
             Some((dir, cwd, transcript_path(dir, cwd, session.id.as_deref()?)?))

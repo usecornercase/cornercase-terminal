@@ -88,9 +88,9 @@ mod sending_a_todo_to_an_agent {
     fn stays_pending_when_the_agent_shows_a_panel() {
         let mut agent = Agent::new();
         let id = agent.start(None);
-        agent.until("its input box is seen", |a| pane(a, id).input_seen.is_some());
+        agent.refreshing("its input box is seen", |a| pane(a, id).input_seen.is_some());
         done(now(&mut agent.app, None, press_keys(id, &["p", "a", "n", "e", "l", "enter"])));
-        agent.until("the panel shows", |a| pane_screen(a, id).contains("Shell details"));
+        agent.refreshing("the panel shows", |a| pane_screen(a, id).contains("Shell details"));
         let todo = add(&mut agent.app, "fix the login");
 
         let refused = error(now(&mut agent.app, None, todo_send(todo, Some(id))));
@@ -186,7 +186,7 @@ mod the_todo_panel_send_button {
     fn lists_the_agents_and_sends_the_text_to_the_chosen_one() {
         let mut agent = Agent::new();
         let id = agent.start(None);
-        agent.until("the agent is seen", |a| !a.agent_places().is_empty());
+        agent.refreshing("the agent is seen", |a| !a.agent_places().is_empty());
         let todo = add(&mut agent.app, "fix the login");
 
         open_and_press_send(&mut agent.app, 0);
@@ -213,7 +213,7 @@ mod the_todo_panel_send_button {
         let mut agent = Agent::new();
         let first = agent.start(None);
         let second = agent.start(None);
-        agent.until("both agents are seen", |a| a.agent_places().len() == 2);
+        agent.refreshing("both agents are seen", |a| a.agent_places().len() == 2);
 
         let labels = [first, second].map(|id| agent.app.todo_agent_label(id));
 
@@ -236,9 +236,9 @@ mod the_todo_panel_send_button {
     fn a_refusal_toasts_its_reason_and_leaves_the_item_pending() {
         let mut agent = Agent::new();
         let id = agent.start(None);
-        agent.until("its input box is seen", |a| pane(a, id).input_seen.is_some());
+        agent.refreshing("its input box is seen", |a| pane(a, id).input_seen.is_some());
         done(now(&mut agent.app, None, press_keys(id, &["p", "a", "n", "e", "l", "enter"])));
-        agent.until("the panel shows", |a| pane_screen(a, id).contains("Shell details"));
+        agent.refreshing("the panel shows", |a| pane_screen(a, id).contains("Shell details"));
         let todo = add(&mut agent.app, "fix the login");
 
         open_and_press_send(&mut agent.app, 0);

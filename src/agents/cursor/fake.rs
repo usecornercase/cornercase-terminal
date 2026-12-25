@@ -8,7 +8,7 @@ use rusqlite::{Connection, params};
 use sha2::{Digest, Sha256};
 
 use crate::agents::cursor::store::slug;
-use crate::test_util::{Sleeper, TITLE_SIGNAL, TempDir, append, signal, write_executable};
+use crate::test_util::{Sleeper, TempDir, append, fake_agent, signal};
 
 pub(crate) const ID: &str = "22222222-2222-4222-8222-222222222222";
 pub(crate) const BUCKET: &str = "0123456789abcdef0123456789abcdef";
@@ -85,17 +85,6 @@ fn create_store(store: &Path) {
         .expect("create the store");
 }
 
-fn write_script(dir: &Path) -> PathBuf {
-    let script = dir.join("cursor-agent");
-    write_executable(
-        &script,
-        &format!(
-            "#!/bin/sh\nexec 3< \"$1\"\nwhile [ -d \"$2\" ] && [ ! -e \"$2/quit\" ]; do\n  {TITLE_SIGNAL}\n  sleep 0.02\ndone\n"
-        ),
-    );
-    script
-}
-
 impl FakeCursor {
     pub(crate) fn new(cwd: &Path) -> Self {
         let dir = TempDir::new();
@@ -113,7 +102,8 @@ impl FakeCursor {
         .expect("write meta.json");
         let store = chat.join("store.db");
         create_store(&store);
-        let script = write_script(dir.path());
+        let script = dir.path().join("cursor-agent");
+        fake_agent(&script, "holds");
         let fake = Self {
             dir,
             script,

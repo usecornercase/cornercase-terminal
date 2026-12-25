@@ -2,10 +2,15 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
-## 0.14.37
+## Unreleased
 
 - **Codex tabs return to their own conversations after a restart, also when several share a folder.** A tab opened with `codex resume <id>`, as cornercase does when it restores one, keeps its chat whatever else is open, and on macOS Codex can also tell cornercase which chat a tab shows. Two new chats in the same folder that cornercase cannot tell apart open as shells instead of risking the wrong conversation. Where Codex does not report its chat, as on Linux and Windows, an old chat picked inside Codex (with `/resume` or its picker) is no longer identified in a tab started with `codex resume <id>`, as restored tabs are, or while Codex also runs in another folder, so that tab restarts as a shell. In a tab started with `codex resume <id>`, such a chat, or a `/new` one beside a second Codex in the same folder, does not replace the first at once: for up to about a minute, until Codex's app-server closes the first chat, a restart can still bring it back.
 - A Codex prompt written after `--` that reads like an option no longer comes back as the agent's mode after a restart, a reopened agent or an account change.
+
+## 0.14.37
+
+- **A Claude Code agent no longer loses its conversation for an instant.** Claude Code rewrites its session file in place, and when cornercase read it half written it took the agent for one with no conversation until the next read, half a second later. Changing its account in that moment started a new conversation instead of resuming it, closing it left nothing to reopen, and its model and context line could blink.
+- **An agent started after a worktree's setup no longer misses its prompt.** When the shell was slow to start, cornercase could type the prompt before an agent other than Claude Code had drawn its first screen, and the prompt was lost or answered its trust question. On a computer loaded enough to stall cornercase itself, any agent could get its prompt before cornercase had looked at it, and a lost one was reported as sent.
 
 ## 0.14.36
 

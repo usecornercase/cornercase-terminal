@@ -168,6 +168,7 @@ mod behind {
         let remote = git_repo(&[]);
         let (_tmp, clone) = crate::test_util::clone_of(remote.path());
         let (mut app, rx) = app_in(&clone, no_config());
+        app.config.fetch_minutes = 5;
         commit(remote.path());
         let start = Instant::now();
 
@@ -183,6 +184,7 @@ mod behind {
     fn a_repo_without_upstream_shows_nothing() {
         let repo = git_repo(&[]);
         let (mut app, rx) = app_in(repo.path(), no_config());
+        app.config.fetch_minutes = 5;
 
         app.count_behind(Instant::now());
 

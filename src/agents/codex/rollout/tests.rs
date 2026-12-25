@@ -13,7 +13,7 @@ use crate::agents::context::Pane;
 use crate::agents::context::tests::pane_look;
 use crate::test_util::TempDir;
 #[cfg(unix)]
-use crate::test_util::{Running, Sleeper, wait_until, write_executable};
+use crate::test_util::{Running, Sleeper, fake_agent, wait_until, write_executable};
 
 const ID: &str = "019a1234-5678-7000-8000-000000000001";
 const CONTEXT: &str = crate::test_util::fixture!("codex/0.160.0/context.jsonl");
@@ -322,10 +322,6 @@ fn ambiguous_open_rollouts_are_hidden_and_subagent_rollouts_are_excluded() {
     let other = fake.rollout.with_file_name("rollout-2026-10-05T12-00-00-019a1234-5678-7000-8000-000000000002.jsonl");
     let content = CONTEXT.replace(ID, "019a1234-5678-7000-8000-000000000002");
     std::fs::write(&other, &content).expect("other rollout");
-    write_executable(
-        &fake.script,
-        "#!/bin/sh\nexec 3>> \"$1\"\nexec 4>> \"$2\"\nwhile [ -d \"$3\" ] && [ ! -e \"$3/quit\" ]; do sleep 0.02; done\n",
-    );
     let child = Running::spawn(
         std::process::Command::new(&fake.script)
             .args([&fake.rollout, &other, &fake.home])
@@ -344,22 +340,16 @@ fn ambiguous_open_rollouts_are_hidden_and_subagent_rollouts_are_excluded() {
 fn a_codex_child_whose_home_cannot_be_read_does_not_hide_the_session() {
     let fake = FakeCodex::new(ID, "gpt-5.4", false);
     let child = fake.dir.path().join("child/codex");
-    std::fs::create_dir_all(child.parent().expect("child folder")).expect("create child folder");
-    write_executable(&child, "#!/bin/sh\nwhile [ -d \"$1\" ] && [ ! -e \"$1/quit\" ]; do /bin/sleep 0.02; done\n");
-    write_executable(
-        &fake.script,
-        "#!/bin/sh\nexec 3>> \"$1\"\n/usr/bin/env -i \"$3\" \"$2\" &\nwhile [ -d \"$2\" ] && [ ! -e \"$2/quit\" ]; do sleep 0.02; done\n",
-    );
+    fake_agent(&child, "holds");
     let agent = Running::spawn(
-        std::process::Command::new(&fake.script)
-            .args([&fake.rollout, &fake.home, &child])
-            .env("CODEX_HOME", &fake.home),
+        std::process::Command::new(&fake.script).args([&fake.rollout, &fake.home]).env("CODEX_HOME", &fake.home),
     );
     let pid = agent.pid();
+    fake.signal("start", &child.to_string_lossy());
     wait_until("the Codex child runs without an environment", || {
         process::children(pid)
             .into_iter()
-            .any(|c| process::args(c).get(1).is_some_and(|a| Path::new(a) == child) && home(c).is_none())
+            .any(|c| process::args(c).first().is_some_and(|a| Path::new(a) == child) && home(c).is_none())
     });
 
     assert_eq!(rollout_path(pid, SystemTime::UNIX_EPOCH), Some(fake.rollout.clone()));
@@ -602,7 +592,7 @@ mod shared_daemon {
         let native = fake.native("wrapped");
         let mut launcher = match linked_entry {
             None => std::process::Command::new(&fake.script),
-            Some(linked) => node_launcher(&fake.script, project.path(), linked),
+            Some(linked) => node_launcher(project.path(), linked),
         };
         let client = Running::spawn(
             launcher.arg(&native).args(["resume", ID]).current_dir(project.path()).env("CODEX_HOME", &fake.home),
@@ -614,12 +604,15 @@ mod shared_daemon {
         std::fs::remove_file(native.with_extension("hold")).expect("release the native client");
     }
 
-    fn node_launcher(script: &Path, cwd: &Path, linked: bool) -> std::process::Command {
+    fn node_launcher(cwd: &Path, linked: bool) -> std::process::Command {
+        let script = cwd.join("node_modules/@openai/codex/bin/codex.js");
+        std::fs::create_dir_all(script.parent().expect("npm folder")).expect("create the npm package");
+        std::fs::write(&script, "\"$1\" \"$2\" \"$3\" &\nwait\n").expect("write the npm script");
         let entry = cwd.join("codex");
         if linked {
-            crate::os::fs::link_to(script, entry).expect("point the npm entry at its script");
+            crate::os::fs::link_to(&script, entry).expect("point the npm entry at its script");
         } else {
-            std::fs::copy(script, entry).expect("copy the script outside the npm package");
+            std::fs::copy(&script, entry).expect("copy the script outside the npm package");
         }
         let mut launcher = std::process::Command::new("/bin/sh");
         launcher.arg0("node").arg("./codex");

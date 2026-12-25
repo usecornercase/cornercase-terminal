@@ -6,7 +6,10 @@ macro_rules! fixture {
 
 pub(crate) use fixture;
 
+#[cfg(unix)]
+mod agent;
 mod program;
+mod script;
 pub(crate) mod tls;
 
 use std::path::{Path, PathBuf};
@@ -14,30 +17,52 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use crate::os::fs::canonicalize;
 #[cfg(unix)]
 use crate::os::fs::set_mode;
+use crate::os::fs::{canonicalize, link_to};
 #[cfg(unix)]
 use crate::os::process::{Pid, Signal, kill_process};
+
+pub(crate) use script::write_executable;
+#[cfg(unix)]
+pub(crate) use script::write_executable_file;
 
 pub(crate) const SHORTCUT_MEMBER: &str = r#"{"mention_name":"ana","workspace2":{"url_slug":"acme"}}"#;
 
 const PROGRAM: &str = include_str!("test_util/program.rs");
+const PROGRAM_PARTS: &str = concat!(
+    "#[cfg(unix)]\nmod agent {\n",
+    include_str!("test_util/agent.rs"),
+    "\n}\n#[cfg(unix)]\nmod time {\n",
+    include_str!("time.rs"),
+    "\n}\n"
+);
 const PROGRAM_MAIN: &str = r#"fn main() {
     let program = std::env::current_exe().expect("the fake program's path");
     let args: Vec<String> = std::env::args().skip(1).collect();
+    #[cfg(unix)]
+    if let Some(code) = agent::play(&program, &args) {
+        std::process::exit(code);
+    }
     std::process::exit(run(&program, &args, &mut std::io::stdout(), &mut std::io::stderr()));
 }"#;
 
 const PID_WINDOWS_NEVER_GIVES: i32 = i32::MAX - 3;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
+const TIMEOUT_ON_CI: Duration = Duration::from_secs(20);
 const POLL: Duration = Duration::from_millis(20);
 
+#[track_caller]
 pub(crate) fn wait_until(what: &str, cond: impl FnMut() -> bool) {
-    wait_until_within(what, TIMEOUT, cond);
+    wait_until_within(what, patience(), cond);
 }
 
+pub(crate) fn patience() -> Duration {
+    if std::env::var_os("CI").is_some() { TIMEOUT_ON_CI } else { TIMEOUT }
+}
+
+#[track_caller]
 pub(crate) fn wait_until_within(what: &str, timeout: Duration, mut cond: impl FnMut() -> bool) {
     let deadline = Instant::now() + timeout;
     while !cond() {
@@ -167,7 +192,7 @@ impl Sleeper {
 
     fn spawn(name: &Path, dir: &Path, vars: &[(&str, &str)], stdin: std::process::Stdio) -> Self {
         use crate::os::process::CommandExt;
-        let child = std::process::Command::new("/bin/sleep")
+        let child = std::process::Command::new(sleep_program())
             .arg0(name)
             .arg("30")
             .current_dir(dir)
@@ -261,27 +286,32 @@ pub(crate) fn child_running(parent: i32, program: &str) -> i32 {
 }
 
 #[cfg(unix)]
-pub(crate) fn sleep_named(path: &Path) -> Running {
-    let copied = std::process::Command::new("cp").arg("/bin/sleep").arg(path).status().expect("run cp");
-    assert!(copied.success(), "copy sleep to {}", path.display());
-    Running::spawn(std::process::Command::new(path).arg("30"))
+fn sleep_program() -> PathBuf {
+    let sleep = named_program(built_program(), "sleep");
+    let part = sleep.with_extension("plays");
+    make_once(&part, || {
+        let made = part.with_extension("made");
+        std::fs::write(&made, "sleeps").expect("write the sleeper's part");
+        std::fs::rename(made, &part).expect("give the sleeper its part");
+    });
+    sleep
 }
 
-pub(crate) fn write_executable(path: &Path, contents: &str) {
-    if cfg!(windows) {
-        std::fs::write(path, contents).unwrap_or_else(|e| panic!("failed to write {}: {e}", path.display()));
-        return;
+#[cfg(unix)]
+pub(crate) fn sleep_named(path: &Path, cwd: &Path) -> Running {
+    fake_agent(path, "sleeps");
+    Running::spawn(std::process::Command::new(path).arg("30").current_dir(cwd))
+}
+
+#[cfg(unix)]
+pub(crate) fn fake_agent(path: &Path, part: &str) {
+    let folder = path.parent().expect("a folder");
+    let name = path.file_name().and_then(std::ffi::OsStr::to_str).expect("a name");
+    std::fs::create_dir_all(folder).expect("create the fake agent's folder");
+    if !path.exists() {
+        fake_program(folder, name);
     }
-    let mut child = std::process::Command::new("/bin/sh")
-        .arg("-c")
-        .arg("cat > \"$1\" && chmod 755 \"$1\"")
-        .arg("sh")
-        .arg(path)
-        .stdin(std::process::Stdio::piped())
-        .spawn()
-        .expect("run sh");
-    std::io::Write::write_all(&mut child.stdin.take().expect("stdin"), contents.as_bytes()).expect("write script");
-    assert!(child.wait().expect("wait for sh").success(), "failed to write {}", path.display());
+    std::fs::write(path.with_extension("plays"), part).expect("give the fake agent its part");
 }
 
 #[cfg(unix)]
@@ -291,11 +321,6 @@ pub(crate) fn append(path: &Path, text: &str) -> std::fs::File {
     file.write_all(text.as_bytes()).expect("append agent records");
     file
 }
-
-#[cfg(unix)]
-pub(crate) const TITLE_SIGNAL: &str = r#"if mv "$2/title" "$2/.shown" 2>/dev/null; then
-    printf '\033]0;%s\007' "$(cat "$2/.shown")"
-  fi"#;
 
 #[cfg(unix)]
 pub(crate) fn signal(dir: &Path, name: &str, contents: &str) {
@@ -373,10 +398,35 @@ impl BotSleepers {
 pub(crate) fn fake_program(dir: &Path, name: &str) -> PathBuf {
     let path = dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
     let built = built_program();
-    if std::fs::hard_link(built, &path).is_err() {
+    if cfg!(target_os = "macos") {
+        link_to(named_program(built, name), &path).expect("link the fake program");
+    } else if std::fs::hard_link(built, &path).is_err() {
         copy_program(built, &path);
     }
     path
+}
+
+fn named_program(built: &Path, name: &str) -> PathBuf {
+    let folder = built.with_extension("names");
+    let named = folder.join(name);
+    make_once(&named, || {
+        let copy = folder.join(format!(".{name}"));
+        copy_program(built, &copy);
+        std::fs::rename(copy, &named).expect("give the fake program its name");
+    });
+    named
+}
+
+fn make_once(path: &Path, make: impl FnOnce()) {
+    if path.exists() {
+        return;
+    }
+    std::fs::create_dir_all(path.parent().expect("a folder")).expect("create the fake program's folder");
+    let lock = std::fs::File::create(path.with_extension("lock")).expect("open the fake program's lock");
+    lock.lock().expect("wait for whoever is making the fake program");
+    if !path.exists() {
+        make();
+    }
 }
 
 fn copy_program(from: &Path, to: &Path) {
@@ -399,14 +449,12 @@ fn program_cache() -> PathBuf {
 }
 
 fn build_program(cache: &Path) -> PathBuf {
-    let source = format!("{PROGRAM}\n{PROGRAM_MAIN}\n");
+    let source = format!("{PROGRAM}\n{PROGRAM_PARTS}\n{PROGRAM_MAIN}\n");
     let mut hasher = std::hash::DefaultHasher::new();
     std::hash::Hash::hash(&source, &mut hasher);
     let stem = format!("cornercase-test-program-{:016x}", std::hash::Hasher::finish(&hasher));
     let built = cache.join(format!("{stem}{}", std::env::consts::EXE_SUFFIX));
-    if !built.exists() {
-        compile_program(&source, &cache.join(format!("{stem}-{}", std::process::id())), &built);
-    }
+    make_once(&built, || compile_program(&source, &cache.join(format!("{stem}-{}", std::process::id())), &built));
     built
 }
 
@@ -416,15 +464,14 @@ fn compile_program(source: &str, work: &Path, built: &Path) {
     let (main, output) = (work.join("main.rs"), work.join(format!("program{}", std::env::consts::EXE_SUFFIX)));
     std::fs::write(&main, source).expect("write the fake program's source");
     let status = std::process::Command::new("rustc")
-        .args(["--edition", "2024", "-C", "debuginfo=0", "-o"])
+        .args(["--edition", "2024", "-C", "debuginfo=0", "-A", "dead_code", "-o"])
         .arg(&output)
         .arg(&main)
         .status()
         .expect("run rustc");
     assert!(status.success(), "rustc could not build the fake program");
-    let _ = std::fs::rename(&output, built);
+    std::fs::rename(&output, built).expect("put the fake program in place");
     let _ = std::fs::remove_dir_all(work);
-    assert!(built.exists(), "the fake program is not at {}", built.display());
 }
 
 #[cfg(unix)]
@@ -484,6 +531,7 @@ pub(crate) fn git(dir: &Path, args: &[&str]) {
         .arg("-C")
         .arg(dir)
         .args(["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "init.defaultBranch=main"])
+        .args(["-c", "maintenance.auto=false"])
         .args(args)
         .output()
         .expect("run git");
@@ -678,9 +726,15 @@ impl FakeHttp {
     }
 }
 
+const PORTS_PER_PROCESS: u32 = 8;
+
+pub(crate) fn first_port(pid: u32) -> u16 {
+    20_000 + u16::try_from(pid % 1_500 * PORTS_PER_PROCESS).expect("fits")
+}
+
 pub(crate) fn free_port() -> u16 {
     static NEXT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
-    let base = 30_000 + u16::try_from(std::process::id() % 2_500).expect("fits");
+    let base = first_port(std::process::id());
     loop {
         let port = base + NEXT.fetch_add(1, Ordering::SeqCst);
         if std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() {

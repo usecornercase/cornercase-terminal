@@ -151,7 +151,7 @@ fn a_pane_whose_account_is_gone_comes_back_as_a_shell() {
     let toast = setup.app.messages.toast.as_ref().map(|toast| toast.message.clone()).unwrap_or_default();
     assert!(toast.contains("`work`"), "{toast}");
     let env = setup.env_of(id);
-    assert_eq!(value(&env, "CLAUDE_CONFIG_DIR"), None);
+    assert_eq!(value(&env, "CLAUDE_CONFIG_DIR"), own_claude_folder().as_deref());
 }
 
 #[test]
@@ -225,7 +225,7 @@ mod respawning_a_pane {
     }
 
     #[test]
-    fn on_the_agent_s_own_login_has_no_account_variable() {
+    fn on_the_agent_s_own_login_has_only_the_server_s_own_variable() {
         let mut setup = Setup::new();
         setup.add(Known::Claude, "work");
         setup.use_profile("Trabajo", &[("claude", "work")]);
@@ -237,7 +237,7 @@ mod respawning_a_pane {
 
         assert!(setup.pane(0).accounts().is_empty());
         let env = setup.env_of(pane);
-        assert_eq!(value(&env, "CLAUDE_CONFIG_DIR"), None);
+        assert_eq!(value(&env, "CLAUDE_CONFIG_DIR"), own_claude_folder().as_deref());
     }
 
     #[test]

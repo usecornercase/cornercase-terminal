@@ -370,17 +370,7 @@ mod program {
     #[test]
     fn is_the_script_an_interpreter_runs() {
         let dir = TempDir::new();
-        let node = dir.path().join("node");
-        let status = std::process::Command::new("/bin/sh")
-            .arg("-c")
-            .arg("cp /bin/bash \"$1\"")
-            .arg("sh")
-            .arg(&node)
-            .status()
-            .expect("run cp");
-        assert!(status.success(), "copy bash");
-        std::fs::create_dir(dir.path().join("bin")).expect("create bin");
-        std::fs::write(dir.path().join("bin/tool.js"), "read line\n").expect("write script");
+        crate::test_util::fake_agent(&dir.path().join("node"), "reads");
         let (mut term, _rx) = spawn_sh_in(Some(dir.path().to_path_buf()));
 
         term.write(b"./node bin/tool.js\r");

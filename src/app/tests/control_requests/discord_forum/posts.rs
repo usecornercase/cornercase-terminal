@@ -3,6 +3,7 @@
 use rstest::rstest;
 
 use super::*;
+use crate::app::WATCH_AGENTS_EVERY;
 use crate::app::messenger::By;
 use crate::discord::forum::{Checklist, Progress};
 use crate::issues::Secret;
@@ -41,17 +42,37 @@ impl Posting {
         let start = wire::Start { agent: Some("claude".into()), workspace, prompt, ..wire::Start::default() };
         ask(&mut self.agent.app, None, Command::Start(start));
         let id = done(self.agent.answered("the agent is ready")).ids.pane.expect("the agent's pane");
-        self.agent.refreshing("the agent is seen", |a| pane(a, id).agent.status().is_some());
+        self.seeing("the agent is seen", |a| pane(a, id).agent.status().is_some());
         id
+    }
+
+    #[track_caller]
+    fn seeing(&mut self, what: &str, cond: impl Fn(&App) -> bool) {
+        let ahead = (self.at + WATCH_AGENTS_EVERY).saturating_duration_since(Instant::now());
+        wait_until(what, || {
+            self.refresh(Instant::now() + ahead);
+            cond(&self.agent.app)
+        });
+    }
+
+    pub(super) fn turn(&mut self, ahead: Duration) {
+        self.refresh((self.at + ahead).max(Instant::now()));
+    }
+
+    fn refresh(&mut self, at: Instant) {
+        if at < self.at {
+            self.agent.app.agents.set_watched(None);
+        }
+        self.at = at;
+        drain(&mut self.agent.app, &self.agent.rx);
+        self.agent.app.refresh(at);
     }
 
     pub(super) fn report(&mut self, pane: u64, state: &str) {
         let term = self.agent.app.projects.pane_by_mut(pane).expect("the agent's pane");
         term.feed(format!("\x1b]7501;state={state}\x07").as_bytes());
         for _ in 0..2 {
-            self.at = (self.at + Duration::from_secs(2)).max(Instant::now());
-            drain(&mut self.agent.app, &self.agent.rx);
-            self.agent.app.refresh(self.at);
+            self.turn(Duration::from_secs(2));
         }
     }
 
@@ -65,17 +86,24 @@ impl Posting {
         self.orders.try_iter().collect()
     }
 
+    #[track_caller]
     pub(super) fn waits(&mut self, what: &str, pick: impl Fn(&Order) -> bool) -> Vec<Order> {
         let mut got = Vec::new();
         wait_until(what, || {
             drain(&mut self.agent.app, &self.agent.rx);
-            let launching = !self.agent.app.agents.launches.list().is_empty();
-            self.at = if launching { Instant::now() } else { (self.at + Duration::from_secs(3)).max(Instant::now()) };
-            self.agent.app.refresh(self.at);
+            if self.waits_for_a_process() {
+                self.refresh(Instant::now());
+            } else {
+                self.turn(Duration::from_secs(3));
+            }
             got.extend(self.orders.try_iter());
             got.iter().any(&pick)
         });
         got
+    }
+
+    fn waits_for_a_process(&self) -> bool {
+        !self.agent.app.agents.launches.list().is_empty() || wiring::asking(&self.agent.app, Via::Discord)
     }
 
     pub(super) fn link(&mut self, event: LinkEvent) {
@@ -249,7 +277,7 @@ fn a_long_title_is_cut_to_a_hundred_characters() {
 fn a_long_message_starts_the_post_and_the_rest_follows_in_the_thread() {
     let mut posting = Posting::new();
     let id = posting.start_with(None, Some("write a lot"));
-    posting.agent.refreshing("the agent works", |a| pane(a, id).agent.status() == Some(activity::Status::Working));
+    posting.seeing("the agent works", |a| pane(a, id).agent.status() == Some(activity::Status::Working));
     let long = "word ".repeat(799);
     let line = format!(
         r#"{{"type":"assistant","timestamp":"2026-10-13T10:00:00.000Z","message":{{"id":"t2","model":"claude-opus-5-5","content":[{{"type":"text","text":"{}"}}]}}}}"#,

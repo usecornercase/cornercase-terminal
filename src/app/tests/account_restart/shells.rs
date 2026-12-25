@@ -120,6 +120,8 @@ fn shell_with_variable(folder: fn(&Setup) -> PathBuf) -> (Setup, u64) {
     write_executable(&shell, &format!("#!/bin/sh\nCLAUDE_CONFIG_DIR='{}' exec /bin/sh \"$@\"\n", dir.display()));
     setup.app.shells = crate::app::tabs::Shells::new(shell.display().to_string());
     setup.app.open_project(setup.project.path().to_path_buf(), AREA).expect("open the project");
+    type_line(&mut setup.app, "echo shell-\"\"runs");
+    setup.typed("shell-runs");
     wait_until("the shell is at its prompt", || setup.app.term().is_some_and(Term::shell_in_foreground));
     let pane = setup.app.term().expect("the pane").id;
     (setup, pane)

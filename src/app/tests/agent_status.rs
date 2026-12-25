@@ -61,6 +61,7 @@ fn tick(app: &mut App) {
     app.watch_agents(now);
 }
 
+#[track_caller]
 fn watch_until(app: &mut App, rx: &Receiver<AppEvent>, what: &str, cond: impl Fn(&App) -> bool) {
     wait_until(what, || {
         drain(app, rx);
@@ -222,7 +223,9 @@ fn a_shell_tab_says_whether_a_program_runs_in_it() {
     watch_until(&mut app, &rx, "the shell is at its prompt", |a| !running(a));
 
     type_line(&mut app, "sleep 30");
-    watch_until(&mut app, &rx, "sleep runs", running);
+    watch_until(&mut app, &rx, "sleep runs", |a| {
+        running(a) && a.term().and_then(|t| t.program(&a.config)).as_deref() == Some("sleep")
+    });
     send_key(&mut app, KeyCode::Char('c'), KeyModifiers::CONTROL);
 
     watch_until(&mut app, &rx, "the shell is back", |a| !running(a));
