@@ -29,6 +29,16 @@ fn a_key_held_down_does_not_keep_it_waiting_past_the_deadline() {
 }
 
 #[test]
+fn a_silence_is_not_waited_for_past_the_limit() {
+    let (ours, _theirs) = UnixStream::pair().expect("a socket pair");
+    let started = Instant::now();
+
+    hear_for(&ours, DRAIN_QUIET, DRAIN_LIMIT * 5, &mut ThemeProbe::default());
+
+    assert!(started.elapsed() < DRAIN_LIMIT * 4);
+}
+
+#[test]
 fn answers_that_come_right_after_the_deadline_count() {
     let (ours, mut theirs) = UnixStream::pair().expect("a socket pair");
     theirs.write_all(b"\x1b[?69;2$y\x1b[0n\x1b[?62;22c").expect("write the late answers");

@@ -70,16 +70,19 @@ fn query_terminal(query: &[u8], timeout: Duration) -> ThemeProbe {
 
 fn listen(input: &impl AsFd, timeout: Duration) -> ThemeProbe {
     let mut probe = ThemeProbe::default();
-    let deadline = Instant::now() + timeout;
-    let left = || deadline.saturating_duration_since(Instant::now());
-    while !probe.is_done() && !left().is_zero() && hear(input, left(), &mut probe) {}
+    hear_for(input, timeout, timeout, &mut probe);
     drain(input, &mut probe);
     probe
 }
 
 fn drain(input: &impl AsFd, probe: &mut ThemeProbe) {
-    let limit = Instant::now() + DRAIN_LIMIT;
-    while !probe.is_done() && Instant::now() < limit && hear(input, DRAIN_QUIET, probe) {}
+    hear_for(input, DRAIN_LIMIT, DRAIN_QUIET, probe);
+}
+
+fn hear_for(input: &impl AsFd, limit: Duration, quiet: Duration, probe: &mut ThemeProbe) {
+    let end = Instant::now() + limit;
+    let left = || end.saturating_duration_since(Instant::now());
+    while !probe.is_done() && !left().is_zero() && hear(input, left().min(quiet), probe) {}
 }
 
 fn hear(input: &impl AsFd, wait: Duration, probe: &mut ThemeProbe) -> bool {
