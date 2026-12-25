@@ -537,6 +537,19 @@ mod silence {
 }
 
 #[test]
+fn a_trip_no_window_can_have_measured_does_not_stop_the_loop() {
+    let (mut pace, now) = (Pace::new(true, Some(Duration::MAX)), Instant::now());
+    pace.sent(32 * 1024, &[16 * 1024], now);
+
+    let (room, wakes) = (pace.room(now), pace.wake(now));
+    pace.shown(now + ms(150));
+
+    assert_eq!(room, 0);
+    assert!(wakes <= LONGEST * 4, "it would wake in {wakes:?}");
+    assert_eq!(pace.base.trip(), ms(150));
+}
+
+#[test]
 fn a_picture_that_takes_long_to_arrive_is_not_taken_for_lost() {
     let mut run = Run::settled(50 * 1024, ms(150), 12 * 1024);
     run.rest();

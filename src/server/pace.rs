@@ -185,7 +185,7 @@ impl Checks {
 
 impl Pace {
     pub(super) fn new(answers: bool, trip: Option<Duration>) -> Self {
-        let now = Instant::now();
+        let (now, trip) = (Instant::now(), trip.map(|trip| trip.min(LONGEST)));
         Self {
             answers,
             flights: VecDeque::new(),
