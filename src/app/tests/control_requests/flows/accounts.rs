@@ -8,8 +8,8 @@ use crate::agents::Known;
 const ACCOUNTED: &str = r#"#!/bin/sh
 log="LOG"
 record "account ${CLAUDE_CONFIG_DIR:-system}"
-printf 'agent ready> '
 stty -icanon 2>/dev/null
+printf 'agent ready> '
 IFS= read -r line
 record "got $line"
 while [ -d "$log" ]; do sleep 0.1; done

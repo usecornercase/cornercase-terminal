@@ -12,7 +12,7 @@ use crate::control::{GroupInfo, Ids, PaneInfo, ProjectInfo, TabInfo, WorkspaceIn
 use crate::error::Behind;
 use crate::os::socket::UnixStream;
 
-const WAIT: Duration = Duration::from_secs(10);
+const WAIT: Duration = Duration::from_secs(30);
 const HERE: &str = "4242-1";
 const VERSION: &str = "0.12.225";
 

@@ -6,7 +6,7 @@ use std::process::{Child, Command};
 use serde_json::json;
 
 use crate::process::open_files;
-use crate::test_util::{Sleeper, TempDir, fake_program, fixture, wait_until, write_executable};
+use crate::test_util::{Sleeper, TempDir, fake_agent, fake_program, fixture, wait_until};
 
 pub(crate) struct Running(Child);
 
@@ -52,11 +52,7 @@ impl FakeOpencode {
             .expect("create the database");
         std::fs::write(cache.join("models.json"), fixture!("opencode/1.18.35/models.json")).expect("write models.json");
         let script = dir.path().join("bin/opencode");
-        std::fs::create_dir_all(script.parent().expect("bin folder")).expect("create bin folder");
-        write_executable(
-            &script,
-            "#!/bin/sh\nexec 3< \"$1\"\nwhile [ -d \"$2\" ] && [ ! -e \"$2/quit\" ]; do sleep 0.02; done\n",
-        );
+        fake_agent(&script, "holds");
         Self { dir, script, database }
     }
 
@@ -114,12 +110,10 @@ impl FakeOpencode {
     }
 
     pub(crate) fn standalone(&self, launched: &Path, folder: &Path) -> Running {
-        let quote = |path: &Path| crate::agents::quote(&path.to_string_lossy());
         let script = self.dir.path().join("standalone/opencode");
-        std::fs::create_dir_all(script.parent().expect("a folder")).expect("create the folder");
-        let [server, database, dir, cwd] = [&self.script, &self.database, self.dir.path(), folder].map(quote);
-        let body = format!("#!/bin/sh\n{server} {database} {dir} serve --stdio &\ncd {cwd}\nwait\n");
-        write_executable(&script, &body);
+        let [cwd, server, database, dir] =
+            [folder, &self.script, &self.database, self.dir.path()].map(|path| path.display().to_string());
+        fake_agent(&script, &["runs and moves to", &cwd, &server, &database, &dir, "serve", "--stdio"].join("\n"));
         let window = Running(Command::new(&script).current_dir(launched).spawn().expect("start opencode"));
         wait_until("its server holds the database", || {
             crate::process::descendants(window.pid()).iter().any(|&child| open_files(child).contains(&self.database))

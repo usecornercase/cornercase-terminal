@@ -8,12 +8,12 @@ use crate::test_util::git as git_in;
 
 const AT: &str = r#"#!/bin/sh
 log="LOG"
+stty -icanon 2>/dev/null
 record "start in $(pwd -P)"
 record "with $CORNERCASE_RUN_DIR | $*"
 printf 'Do you trust the files in this folder?\n❯ 1. Yes, proceed\n  2. No, exit\n'
 read answer
 printf '\033[2J\033[Hagent ready> '
-stty -icanon 2>/dev/null
 IFS= read -r line
 record "got $line"
 while [ -d "$log" ]; do sleep 0.1; done

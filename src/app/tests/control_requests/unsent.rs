@@ -1,5 +1,6 @@
 use super::*;
-use crate::agents::launch::CONFIRM_EVERY;
+use crate::agents::launch::{CONFIRM_EVERY, Launch};
+use crate::app::WATCH_AGENTS_EVERY;
 
 pub(super) const GIVES_UP: Duration = Duration::from_millis(100);
 pub(super) const RETRIES: Duration = Duration::from_secs(1);
@@ -51,6 +52,28 @@ fn a_waiting_start_whose_prompt_is_never_taken_fails_with_that_text() {
     let message = error(agent.answered("the start fails"));
 
     assert!(message.contains("did not take its prompt"), "{message}");
+}
+
+#[test]
+fn a_prompt_waits_until_the_agent_has_been_read_since_it_drew() {
+    let mut agent = Agent::new();
+    start_with_prompt(&mut agent, false);
+    let stage = |app: &App| app.agents.launches.list().first().map(Launch::stage);
+    agent.refreshing("the command is typed", |app| stage(app) == Some("agent"));
+    let pane = agent.app.agents.launches.list()[0].term;
+    agent.app.agents.set_watched(Some(Instant::now()));
+    pump_until(&mut agent.app, &agent.rx, "the agent drew its input box", |app| {
+        let emulator = &super::pane(app, pane).emulator;
+        emulator.bracketed_paste() && emulator.text().is_ok_and(|text| text.contains('❯'))
+    });
+    let drew = Instant::now();
+    agent.app.agents.set_watched(Some(drew.checked_sub(Duration::from_secs(1)).expect("an earlier time")));
+
+    agent.app.refresh(drew + WATCH_AGENTS_EVERY);
+    let unread = stage(&agent.app);
+    agent.app.refresh(drew + WATCH_AGENTS_EVERY + GIVES_UP);
+
+    assert_eq!((unread, stage(&agent.app)), (Some("agent"), Some("submit")));
 }
 
 #[test]

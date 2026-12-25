@@ -234,7 +234,7 @@ mod agents {
             agent.app.watch_messengers(at);
         }
         let answered = Instant::now() + Duration::from_millis(1_500);
-        agent.until("the last message is read", |_| Instant::now() >= answered);
+        agent.refreshing("the last message is read", |_| Instant::now() >= answered);
         sends(phone, agent)
     }
 

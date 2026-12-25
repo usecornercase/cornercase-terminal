@@ -501,7 +501,7 @@ mod a_flow_run {
 
         let answer = s.asked(&json!({"paths": [a, b, c]}));
 
-        assert_eq!(outcomes(&answer), ["removed", "removed", "removed"]);
+        assert_eq!(outcomes(&answer), ["removed", "removed", "removed"], "{answer}");
         assert_eq!(answer["folders"][1]["removed_with"], json!(a));
         assert_eq!(answer["folders"][2]["removed_with"], Value::Null);
         assert!(!a.exists() && !b.exists() && !c.exists());

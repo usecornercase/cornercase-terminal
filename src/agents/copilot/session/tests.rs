@@ -1,12 +1,12 @@
 #![cfg(unix)]
 
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::time::UNIX_EPOCH;
 
 use super::*;
 use crate::agents::context::counting::{Ledger, tests::sum};
 use crate::agents::copilot::fake::{FakeCopilot, ID};
-use crate::test_util::{Running, TempDir, exited_pid, fixture, wait_until};
+use crate::test_util::{Running, Sleeper, TempDir, exited_pid, fake_agent, fixture, signal, wait_until};
 
 const TURN: &str = fixture!("copilot/1.0.98/turn.jsonl");
 const PERMISSION: &str = fixture!("copilot/1.0.98/permission.jsonl");
@@ -21,6 +21,10 @@ fn running(fake: &FakeCopilot, args: &[&str]) -> Running {
     let process = fake.spawn(&fake.script, args);
     wait_until("copilot holds its session", || fake.hold(ID, process.pid()).exists());
     process
+}
+
+fn idle(fake: &FakeCopilot) -> Sleeper {
+    Sleeper::with_env(&[("COPILOT_HOME", &fake.home.to_string_lossy())])
 }
 
 fn seen(fake: &FakeCopilot, process: &Running) -> Session {
@@ -102,7 +106,7 @@ fn a_lock_left_by_a_dead_process_is_ignored() {
     let dead = exited_pid();
     std::fs::write(fake.session(ID).join(format!("inuse.{dead}.lock")), dead.to_string()).expect("stale lock");
     std::fs::write(fake.hold(ID, dead), "").expect("stale hold");
-    let other = fake.spawn(Path::new("/bin/sleep"), &["30"]);
+    let other = idle(&fake);
 
     assert!(look(other.pid(), &[]).is_none());
 }
@@ -111,7 +115,7 @@ fn a_lock_left_by_a_dead_process_is_ignored() {
 fn a_live_process_that_does_not_hold_the_file_is_not_its_owner() {
     let dir = cwd();
     let fake = FakeCopilot::new(dir.path());
-    let other = fake.spawn(Path::new("/bin/sleep"), &["30"]);
+    let other = idle(&fake);
     std::fs::write(fake.hold(ID, other.pid()), "").expect("a file nobody holds");
 
     assert!(look(other.pid(), &[]).is_none());
@@ -154,25 +158,26 @@ fn a_process_holding_two_sessions_shows_none() {
     let dir = cwd();
     let fake = FakeCopilot::new(dir.path());
     std::fs::create_dir_all(fake.session(OTHER)).expect("second session");
-    let script = format!(
-        "exec 3>\"$1/session-state/{ID}/inuse.$$.hold\"; exec 4>\"$1/session-state/{OTHER}/inuse.$$.hold\"; sleep 30; :"
-    );
-    let mut command = Command::new("/bin/sh");
-    command
-        .args(["-c", &script, "sh"])
-        .arg(&fake.home)
-        .env("COPILOT_HOME", &fake.home)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    let process = Running::spawn(&mut command);
-    wait_until("both files are held", || {
-        std::fs::read_dir(fake.session(OTHER)).is_ok_and(|mut entries| {
-            entries.any(|e| e.is_ok_and(|e| e.file_name().to_string_lossy().starts_with("inuse.")))
-        })
-    });
+    let holder = dir.path().join("copilot");
+    fake_agent(&holder, "holds");
+    let process = Running::spawn(Command::new(&holder).arg(dir.path()).env("COPILOT_HOME", &fake.home));
+    let files = [ID, OTHER].map(|id| fake.hold(id, process.pid()));
+    let holds = |files: &[PathBuf]| {
+        for file in files {
+            std::fs::write(file, "").expect("a file to hold");
+        }
+        let lines: Vec<String> = files.iter().map(|file| file.display().to_string()).collect();
+        signal(dir.path(), "switch", &lines.join("\n"));
+        wait_until("the files are held", || {
+            let open = process::open_files(process.pid());
+            files.iter().all(|file| open.contains(file))
+        });
+        look(process.pid(), &[]).map(|session| session.id)
+    };
 
-    assert!(look(process.pid(), &[]).is_none());
+    let (one, both) = (holds(&files[..1]), holds(&files));
+
+    assert_eq!((one.as_deref(), both), (Some(ID), None));
 }
 
 #[test]
@@ -198,10 +203,10 @@ fn a_resumed_process_is_followed_from_its_arguments_until_it_takes_the_lock() {
 fn a_session_another_live_process_holds_is_not_taken_from_the_arguments() {
     let dir = cwd();
     let fake = FakeCopilot::new(dir.path());
-    let holder = fake.spawn(Path::new("/bin/sleep"), &["30"]);
+    let holder = idle(&fake);
     std::fs::write(fake.session(ID).join(format!("inuse.{}.lock", holder.pid())), "").expect("a live lock");
     let args = vec!["copilot".to_string(), format!("--resume={ID}")];
-    let process = fake.spawn(Path::new("/bin/sleep"), &["30"]);
+    let process = idle(&fake);
 
     assert!(look(process.pid(), &args).is_none());
 }
@@ -210,7 +215,7 @@ fn a_session_another_live_process_holds_is_not_taken_from_the_arguments() {
 fn an_argument_that_names_no_session_folder_finds_nothing() {
     let dir = cwd();
     let fake = FakeCopilot::new(dir.path());
-    let process = fake.spawn(Path::new("/bin/sleep"), &["30"]);
+    let process = idle(&fake);
     let args = vec!["copilot".to_string(), "--resume=nothing-here".to_string()];
 
     assert!(look(process.pid(), &args).is_none());

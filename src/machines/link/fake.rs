@@ -54,8 +54,21 @@ pub(crate) fn respond(theirs: &mut UnixStream, response: &Response) {
 
 pub(crate) fn answer(theirs: &mut UnixStream, boot: &str, version: &str) {
     request(theirs);
+    protocol::send(theirs, &started(boot, version)).expect("answer the link");
+}
+
+#[cfg(unix)]
+pub(crate) fn links(theirs: &mut UnixStream, boot: &str, version: &str) -> bool {
+    let asked = |theirs: &mut UnixStream| {
+        matches!(protocol::recv::<ClientMessage>(theirs), Ok(Some(ClientMessage::Request(_))))
+    };
+    asked(theirs) && protocol::send(theirs, &started(boot, version)).is_ok() && asked(theirs)
+}
+
+fn started(boot: &str, version: &str) -> ServerMessage {
     let started = Started { boot: boot.into(), version: version.into(), ..Started::default() };
-    respond(theirs, &Response::Ok(serde_json::to_value(started).expect("a JSON answer")));
+    let response = Response::Ok(serde_json::to_value(started).expect("a JSON answer"));
+    ServerMessage::Response(serde_json::to_string(&response).expect("an answer"))
 }
 
 pub(crate) fn serve(theirs: &mut UnixStream, revision: u64, report: Report) {

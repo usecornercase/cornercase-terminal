@@ -29,11 +29,13 @@ jobs:
           - os: ubuntu-24.04
             timeout: 30
             threads: 8
+            debug: line-tables-only
           - os: macos-15
             timeout: 45
             threads: 8
+            debug: none
     env:
-      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_PROFILE_DEV_DEBUG: ${{ matrix.debug }}
     steps:
       - uses: actions/checkout@v7
 
@@ -47,6 +49,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
+          prefix-key: v1-rust
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
@@ -55,9 +58,26 @@ jobs:
           tool: cargo-nextest@0.9.151
 
       - name: clippy
+        if: ${{ runner.os == 'Linux' }}
         run: cargo clippy --all-targets --all-features --locked -- -D warnings
 
+      - name: clippy for macOS
+        if: ${{ runner.os == 'Linux' }}
+        env:
+          DOCS_RS: 1
+          CC_aarch64_apple_darwin: 'true'
+          AR_aarch64_apple_darwin: 'true'
+        run: |
+          rustup target add aarch64-apple-darwin
+          cargo clippy --target aarch64-apple-darwin --all-targets --all-features --locked -- -D warnings
+
+      - name: build all but the unit tests
+        if: ${{ runner.os == 'macOS' }}
+        run: cargo test --locked --no-run --test '*'
+
       - name: tests
+        env:
+          NEXTEST_DOUBLE_SPAWN: 0
         run: cargo nextest run --locked --profile ci --test-threads ${{ matrix.threads }}
 
       - if: ${{ !cancelled() }}
@@ -130,6 +150,10 @@ jobs:
       - name: version.sh tests
         if: ${{ !cancelled() }}
         run: .github/version.test.sh
+
+      - name: unstarted.sh tests
+        if: ${{ !cancelled() }}
+        run: .github/unstarted.test.sh
 
       - name: toolchain
         run: rustup toolchain install

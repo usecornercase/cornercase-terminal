@@ -870,6 +870,12 @@ pub(super) fn set_forum(app: &mut App, via: Via, forum: Option<crate::messenger:
 }
 
 #[cfg(test)]
+#[cfg(unix)]
+pub(super) fn asking(app: &App, via: Via) -> bool {
+    !app.messenger(via).asked.is_empty()
+}
+
+#[cfg(test)]
 pub(super) fn run(app: &App, via: Via) -> &str {
     &app.messenger(via).run
 }

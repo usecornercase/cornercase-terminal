@@ -45,7 +45,7 @@ impl Probed {
 
     fn read(&mut self, answers: u64) {
         let id = self.id;
-        self.agent.until("the probe answers", move |a| {
+        self.agent.refreshing("the probe answers", move |a| {
             a.agents.contexts.reads.get(&id).is_some_and(|r| r.probe.answers() >= answers)
         });
     }

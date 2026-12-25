@@ -25,6 +25,8 @@ use ratatui::layout::{Position, Rect};
 use rstest::rstest;
 use sha2::{Digest, Sha256};
 
+use script::{write_executable, write_executable_file};
+
 mod accounts;
 mod agents;
 mod arranging;
@@ -68,6 +70,8 @@ mod recap;
 mod remote;
 mod requests;
 mod run_on;
+#[path = "../../src/test_util/script.rs"]
+mod script;
 mod server;
 mod settings;
 mod sidebar;
@@ -556,6 +560,7 @@ impl Harness {
         wait_until("one server runs after the restart", || self.session.servers() == 1);
     }
 
+    #[track_caller]
     fn wait_for(&mut self, what: &str, cond: impl Fn(&str) -> bool) {
         let deadline = Instant::now() + TIMEOUT;
         loop {
@@ -572,6 +577,7 @@ impl Harness {
         self.child.try_wait().expect("poll child").is_none()
     }
 
+    #[track_caller]
     fn wait_exit(&mut self, what: &str) {
         let deadline = Instant::now() + TIMEOUT;
         while self.is_running() {
@@ -580,6 +586,7 @@ impl Harness {
         }
     }
 
+    #[track_caller]
     fn wait_for_raw(&mut self, what: &str, cond: impl Fn(&str) -> bool) {
         let deadline = Instant::now() + TIMEOUT;
         while !cond(&String::from_utf8_lossy(&self.raw.lock())) {
@@ -591,6 +598,13 @@ impl Harness {
     fn send(&mut self, bytes: &[u8]) {
         self.writer.write_all(bytes).expect("write to pty");
         self.writer.flush().expect("flush pty");
+    }
+
+    #[track_caller]
+    fn wait_for_shell_size(&mut self, what: &str, rows: u16, cols: u16) {
+        let until = format!("until [ \"$(stty size)\" = '{rows} {cols}' ]; do sleep 0.1; done");
+        self.send(format!("{until}; echo fits-\"\"{rows}x{cols}\r").as_bytes());
+        self.wait_for(what, |s| s.contains(&format!("fits-{rows}x{cols}")));
     }
 
     fn resize(&mut self, rows: u16, cols: u16) {
@@ -706,7 +720,7 @@ fn git(dir: &std::path::Path, args: &[&str]) {
     let out = std::process::Command::new("git")
         .arg("-C")
         .arg(dir)
-        .args(["-c", "user.name=test", "-c", "user.email=test@example.com"])
+        .args(["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "maintenance.auto=false"])
         .args(args)
         .output()
         .expect("run git");
@@ -719,19 +733,6 @@ fn repository(dir: &std::path::Path, name: &str) -> PathBuf {
     git(&repo, &["init", "--quiet"]);
     git(&repo, &["commit", "--quiet", "--allow-empty", "-m", "init"]);
     repo
-}
-
-fn write_executable(path: &std::path::Path, contents: &str) {
-    let mut child = std::process::Command::new("/bin/sh")
-        .arg("-c")
-        .arg("cat > \"$1\" && chmod 755 \"$1\"")
-        .arg("sh")
-        .arg(path)
-        .stdin(std::process::Stdio::piped())
-        .spawn()
-        .expect("run sh");
-    child.stdin.take().expect("stdin").write_all(contents.as_bytes()).expect("write script");
-    assert!(child.wait().expect("wait for sh").success(), "failed to write {}", path.display());
 }
 
 #[must_use = "the folder is removed when this is dropped"]
@@ -772,6 +773,7 @@ fn temp_dir(name: &str) -> TempDir {
     temp_dir_named(&format!("cornercase-e2e-{name}-{}", std::process::id()))
 }
 
+#[track_caller]
 fn wait_until(what: &str, mut cond: impl FnMut() -> bool) {
     let deadline = Instant::now() + TIMEOUT;
     while !cond() {
@@ -853,8 +855,8 @@ fn fake_trusting_agent(dir: &std::path::Path) -> PathBuf {
 fn fake_agent_writing(dir: &std::path::Path, redirect: &str) -> PathBuf {
     let agent = dir.join("agent");
     let agent_script = format!(
-        "#!/bin/sh\nprintf 'Do you trust the files in this folder?\\n'\nread answer\n\
-         printf '\\033[2J\\033[Hagent ready> '\nstty -icanon\nread line\nprintf '%s' \"$line\" {redirect} got\n"
+        "#!/bin/sh\nstty -icanon\nprintf 'Do you trust the files in this folder?\\n'\nread answer\n\
+         printf '\\033[2J\\033[Hagent ready> '\nread line\nprintf '%s' \"$line\" {redirect} got\n"
     );
     write_executable(&agent, &agent_script);
     agent
