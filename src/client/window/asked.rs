@@ -1,6 +1,8 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
+use crate::client::input::SHOWN;
+
 const LONGEST: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone, Copy)]
@@ -26,9 +28,20 @@ impl Asked {
 
     pub(super) fn answered(&mut self, link: u64, now: Instant) -> bool {
         self.answers = true;
+        self.give_up(link, now);
+        self.open.pop_front().is_none_or(|question| question.link == link)
+    }
+
+    pub(super) fn in_paste(&mut self, text: &str, link: u64, now: Instant) -> (String, usize) {
+        self.give_up(link, now);
+        let answers = text.matches(SHOWN).count().min(self.open.len());
+        let own = (0..answers).filter(|_| self.answered(link, now)).count();
+        (text.replacen(SHOWN, "", answers), own)
+    }
+
+    fn give_up(&mut self, link: u64, now: Instant) {
         let fresh = |at: Instant| now.saturating_duration_since(at) < LONGEST;
         self.open.retain(|question| question.link == link || fresh(question.at));
-        self.open.pop_front().is_none_or(|question| question.link == link)
     }
 
     pub(in crate::client) fn answers(&self) -> bool {

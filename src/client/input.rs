@@ -11,6 +11,7 @@ use crate::protocol::ClientMessage;
 use crate::{log, panics, paths};
 
 pub(super) use imp::readable;
+pub(super) use parse::SHOWN;
 
 mod parse;
 
@@ -200,10 +201,6 @@ impl Parser {
         emit: &mut impl FnMut(Input) -> bool,
     ) -> bool {
         match result {
-            Some(Ok(Some(Decoded::Event(Event::Paste(text))))) => {
-                self.reset();
-                return pasted(&text, emit);
-            }
             Some(Ok(Some(Decoded::Event(event)))) => {
                 self.reset();
                 return emit(Input::Event(event));
@@ -276,11 +273,6 @@ impl Parser {
         self.doubled = false;
         self.since = None;
     }
-}
-
-fn pasted(text: &str, emit: &mut impl FnMut(Input) -> bool) -> bool {
-    let parts: Vec<&str> = text.split(parse::SHOWN).collect();
-    emit(Input::Event(Event::Paste(parts.concat()))) && parts.iter().skip(1).all(|_| emit(Input::Shown))
 }
 
 fn reply_prefix(bytes: &[u8]) -> bool {

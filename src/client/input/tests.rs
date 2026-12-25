@@ -127,7 +127,7 @@ fn a_parser_panic_discards_its_bytes_and_keeps_the_rest_of_the_read() {
 
 #[test]
 fn replies_inside_a_paste_are_text() {
-    let text = "hello \x1b]4;1;rgb:ff/00/00\x07 \x1b[?1;0;256S \x1b]99;i=x;\x1b\\";
+    let text = "hello \x1b]4;1;rgb:ff/00/00\x07 \x1b[?1;0;256S \x1b[0n\x1b]99;i=x;\x1b\\";
     let stream = format!("\x1b[200~{text}\x1b[201~");
     assert_eq!(events(stream.as_bytes()), [Event::Paste(text.into())]);
 }
@@ -140,16 +140,6 @@ fn an_answer_to_a_mark_says_it_was_shown_and_presses_no_key() {
 #[test]
 fn another_status_report_is_dropped() {
     assert_eq!(events(b"\x1b[3nb"), [key('b')]);
-}
-
-#[test]
-fn an_answer_to_a_mark_in_the_middle_of_a_paste_is_not_pasted() {
-    let stream = b"\x1b[200~one \x1b[0ntwo\x1b[0n\x1b[201~z";
-
-    assert_eq!(
-        events(stream),
-        [Input::Event(Event::Paste("one two".into())), Input::Shown, Input::Shown, Input::Event(key('z'))]
-    );
 }
 
 #[test]

@@ -7,7 +7,7 @@ use crossterm::event::{
 
 use super::Decoded;
 
-pub(super) const SHOWN: &str = "\x1b[0n";
+pub(in crate::client) const SHOWN: &str = "\x1b[0n";
 
 fn could_not_parse_event_error() -> io::Error {
     io::Error::other("Could not parse an event.")

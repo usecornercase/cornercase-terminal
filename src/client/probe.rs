@@ -57,7 +57,7 @@ pub(super) fn probe_host() -> Host {
 }
 
 pub(super) fn settle() {
-    query_terminal(LAST_WORD, THEME_QUERY_TIMEOUT);
+    query_terminal(LAST_WORD, LAST_WORD_TIMEOUT);
 }
 
 fn query_terminal(query: &[u8], timeout: Duration) -> ThemeProbe {
@@ -136,6 +136,7 @@ fn probe_outer(started: Instant, round_trip: Duration, timed_out: &mut bool) -> 
 }
 
 const LAST_WORD: &[u8] = b"\x1b[c";
+const LAST_WORD_TIMEOUT: Duration = Duration::from_secs(10);
 const THEME_QUERY_TIMEOUT: Duration = Duration::from_secs(2);
 const TMUX_CHECK_TIMEOUT: Duration = Duration::from_millis(500);
 const TMUX_CHECK_POLL: Duration = Duration::from_millis(5);

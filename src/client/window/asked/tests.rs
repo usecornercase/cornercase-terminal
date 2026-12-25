@@ -1,3 +1,5 @@
+use rstest::rstest;
+
 use super::*;
 
 fn asked(questions: &[(u16, u64)], at: Instant) -> Asked {
@@ -60,4 +62,31 @@ fn an_answer_nobody_is_waiting_for_says_the_terminal_answers_after_all() {
 
     assert!(asked.answered(1, Instant::now()));
     assert!(asked.answers());
+}
+
+#[rstest]
+#[case::what_was_pasted_when_nothing_was_asked(&[], "one \x1b[0ntwo", 0, 0)]
+#[case::an_answer(&[(2, 1)], "one two", 1, 1)]
+#[case::one_to_a_link_that_is_gone(&[(1, 2)], "one two", 0, 0)]
+fn a_paste_keeps_all_but_the_answers_waited_for(
+    #[case] questions: &[(u16, u64)],
+    #[case] left: &str,
+    #[case] own: usize,
+    #[case] still_open: usize,
+) {
+    let now = Instant::now();
+    let mut asked = asked(questions, now);
+
+    assert_eq!(asked.in_paste("one \x1b[0ntwo", 1, now), (left.into(), own));
+    assert_eq!(asked.open.len(), still_open);
+}
+
+#[test]
+fn a_paste_with_more_answers_than_questions_keeps_the_rest() {
+    let before = Instant::now();
+    let mut asked = asked(&[(1, 2)], before);
+    let now = before + LONGEST;
+    asked.add(1, 1, now);
+
+    assert_eq!(asked.in_paste("\x1b[0none \x1b[0ntwo", 1, now), ("one \x1b[0ntwo".into(), 1));
 }

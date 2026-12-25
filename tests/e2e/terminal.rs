@@ -100,8 +100,10 @@ fn answers_what_the_start_up_questions_leave_to_the_test_only_afterwards() {
     assert_eq!(terminal.answers(b"\x1b[c"), b"\x1b[?62;22c");
 }
 
-#[test]
-fn an_answer_on_its_way_when_the_window_closes_is_not_typed_into_the_shell_it_leaves() {
+#[rstest]
+#[case::as_late_as_the_others(Duration::from_millis(400))]
+#[case::held_back_by_a_line_that_stalls(Duration::from_secs(3))]
+fn an_answer_on_its_way_when_the_window_closes_is_not_typed_into_the_shell_it_leaves(#[case] late: Duration) {
     let bin = env!("CARGO_BIN_EXE_cornercase");
     let script = ["-c", "\"$0\"; echo left-\"\"it; cat -v", bin];
     let mut app = Harness::run(std::path::Path::new("/bin/sh"), &script, Session::new(), (ROWS, COLS), &[]);
@@ -110,12 +112,34 @@ fn an_answer_on_its_way_when_the_window_closes_is_not_typed_into_the_shell_it_le
     app.send(b"while :; do seq -s - 1 5000; done\r");
     wait_until("answers to a program that prints without pause are on their way", || app.upstream.travelling() > 1);
 
-    app.quit();
+    app.click(areas().more.as_position());
+    app.wait_for("the more menu opens", |s| s.contains("quit"));
+    let quit = app.position_of("quit");
+    app.upstream.takes(late);
+    app.click(quit);
     app.wait_for("the window closes", |s| s.contains("left-it"));
+    app.upstream.takes(Duration::ZERO);
     app.upstream.carries()(b"the last word\r".to_vec());
 
     app.wait_for("what was typed last arrives", |s| s.contains("the last word"));
-    assert!(!app.text().contains("[0n"), "an answer reached the shell:\n{}", app.text());
+    let answers = ["[0n", "[?62"].map(|answer| app.text().contains(answer));
+    assert_eq!(answers, [false; 2], "an answer reached the shell:\n{}", app.text());
+}
+
+#[test]
+fn an_answer_that_comes_in_the_middle_of_a_paste_is_not_pasted() {
+    let mut app = Harness::start();
+    let pasted = app.session.folder("pasted").join("text");
+    app.upstream.takes(TIMEOUT);
+    app.send(format!("while seq -s - 1 5000; do :; done & cat > '{}'\r", pasted.display()).as_bytes());
+    wait_until("the file is there to paste into", || pasted.exists());
+    wait_until("the window waits for an answer", || app.upstream.travelling() > 0);
+
+    app.send(b"\x1b[200~one \x1b[0ntwo\x1b[201~\r");
+
+    let read = || std::fs::read_to_string(&pasted).unwrap_or_default();
+    wait_until("the paste arrives", || read().ends_with('\n'));
+    assert_eq!(read(), "one two\n");
 }
 
 #[test]

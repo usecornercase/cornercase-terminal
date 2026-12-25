@@ -236,6 +236,7 @@ impl Window<'_> {
     fn handle(&mut self, incoming: Incoming) -> Result<Option<Ending>> {
         match incoming {
             Incoming::Signal | Incoming::InputEnded => Ok(Some(Ending::Detached)),
+            Incoming::Input(Event::Paste(text)) => self.paste(&text),
             Incoming::Input(ev) => self.input(ev),
             Incoming::Activated(token) => {
                 self.send_out(ClientMessage::Activated(token));
@@ -285,6 +286,14 @@ impl Window<'_> {
         if self.asked.answered(self.generation, Instant::now()) {
             self.send_out(ClientMessage::Shown);
         }
+    }
+
+    fn paste(&mut self, text: &str) -> Result<Option<Ending>> {
+        let (text, answers) = self.asked.in_paste(text, self.generation, Instant::now());
+        for _ in 0..answers {
+            self.send_out(ClientMessage::Shown);
+        }
+        self.input(Event::Paste(text))
     }
 
     fn send_out(&self, message: ClientMessage) {
