@@ -11,6 +11,10 @@ fn devbox() -> Remote {
     Remote { destination: "me@devbox".into(), command: None, option: "--command" }
 }
 
+fn offered(protocol: u32, release: &str) -> Banner {
+    Banner { protocol, release: release.into(), deflates: true }
+}
+
 #[cfg(unix)]
 pub(super) fn exited(code: i32) -> ExitStatus {
     std::os::unix::process::ExitStatusExt::from_raw(code << 8)
@@ -170,9 +174,7 @@ mod one_way {
 
     #[test]
     fn a_link_takes_a_newer_release_and_refuses_an_older_one() {
-        let check = |release: &str| {
-            devbox().check(&Banner { protocol: protocol::VERSION + 1, release: release.into() }, Use::Link)
-        };
+        let check = |release: &str| devbox().check(&offered(protocol::VERSION + 1, release), Use::Link);
         assert!(check(CURRENT).is_ok() && check("999.0.0").is_ok());
         assert!(matches!(check("0.0.1"), Err(Error::RemoteBehind(_))));
     }
@@ -293,7 +295,36 @@ mod banner {
 
     #[test]
     fn round_trips() {
-        assert_eq!(parse_banner(&banner()), Some(Banner { protocol: protocol::VERSION, release: CURRENT.to_string() }));
+        assert_eq!(parse_banner(&banner()), Some(offered(protocol::VERSION, CURRENT)));
+    }
+
+    #[test]
+    fn an_older_proxy_is_not_asked_to_deflate() {
+        let older = parse_banner("cornercase-proxy 14 0.14.36").expect("a banner");
+        let mut sent = Vec::new();
+
+        older.accept(&mut sent).expect("accept it");
+
+        assert_eq!((older.deflates, sent), (false, Vec::new()));
+    }
+
+    #[test]
+    fn a_proxy_that_can_deflate_is_asked_to_before_anything_else() {
+        let mut sent = Vec::new();
+
+        parse_banner(&banner()).expect("a banner").accept(&mut sent).expect("accept it");
+        protocol::send(&mut sent, &ClientMessage::KillServer).expect("the first message");
+
+        assert!(matches!(opening(&mut sent.as_slice()), Ok(Some((ClientMessage::KillServer, true)))));
+    }
+
+    #[test]
+    fn a_window_that_does_not_ask_gets_everything_as_it_is() {
+        let mut sent = Vec::new();
+        protocol::send(&mut sent, &ClientMessage::KillServer).expect("the first message");
+
+        assert!(matches!(opening(&mut sent.as_slice()), Ok(Some((ClientMessage::KillServer, false)))));
+        assert!(matches!(opening(&mut [].as_slice()), Ok(None)));
     }
 
     #[rstest]
@@ -334,11 +365,11 @@ mod versions {
     use super::*;
 
     fn there(release: &str) -> Result<()> {
-        devbox().check(&Banner { protocol: protocol::VERSION, release: release.into() }, Use::Window { again: false })
+        devbox().check(&offered(protocol::VERSION, release), Use::Window { again: false })
     }
 
     fn asked_by_a_command(protocol: u32, release: &str) -> Result<()> {
-        devbox().check(&Banner { protocol, release: release.into() }, Use::Command)
+        devbox().check(&offered(protocol, release), Use::Command)
     }
 
     #[test]
@@ -362,7 +393,7 @@ mod versions {
 
     #[test]
     fn another_protocol_never_attaches() {
-        let banner = Banner { protocol: protocol::VERSION + 1, release: CURRENT.into() };
+        let banner = offered(protocol::VERSION + 1, CURRENT);
 
         assert!(devbox().check(&banner, Use::Window { again: false }).is_err());
     }
@@ -608,6 +639,9 @@ mod proxy {
             graphics: Support::default(),
             probe: String::new(),
             machines: Some(protocol::Machines { here: Some("devbox".into()), known: vec!["devbox".into()] }),
+            answers: true,
+            trip: None,
+            margins: true,
         }
     }
 
@@ -675,6 +709,28 @@ mod proxy {
         fn flush(&mut self) -> io::Result<()> {
             Ok(())
         }
+    }
+
+    #[test]
+    fn a_deflated_message_arrives_whole_without_waiting_for_the_next_one() {
+        let (mut server, proxy) = UnixStream::pair().expect("a socket pair");
+        let (ssh, window) = UnixStream::pair().expect("a socket pair");
+        window.set_read_timeout(Some(Duration::from_secs(10))).expect("a read timeout");
+        let relayed = thread::spawn(move || {
+            let mut deflated = DeflateEncoder::new(ssh, Compression::default());
+            relay(proxy, &mut deflated).is_ok()
+        });
+        let mut reader = Inflated::new(BufReader::new(window), true);
+
+        for text in ["first", "second"] {
+            let frame = text.repeat(2000).into_bytes();
+            protocol::send(&mut server, &protocol::ServerMessage::Frame(frame.clone())).expect("the server draws");
+            let got = protocol::recv(&mut reader).expect("the window reads it");
+            assert!(matches!(got, Some(protocol::ServerMessage::Frame(bytes)) if bytes == frame));
+        }
+        drop(server);
+
+        assert!(relayed.join().expect("the relay ends"));
     }
 
     #[test]

@@ -131,8 +131,24 @@ mod probe {
                 cell: Some(CellSize { width: 10, height: 19 }),
                 registers: None,
                 geometry: None,
+                status: false,
+                margins: false,
             }
         );
+    }
+
+    #[rstest]
+    #[case::both(b"\x1b[?69;2$y\x1b[0n\x1b[?62;22c", (true, true))]
+    #[case::margins_already_on(b"\x1b[?69;1$y\x1b[0n\x1b[?62;22c", (true, true))]
+    #[case::a_mode_it_does_not_know(b"\x1b[?69;0$y\x1b[0n\x1b[?62c", (true, false))]
+    #[case::a_mode_it_never_turns_on(b"\x1b[?69;4$y\x1b[0n\x1b[?62c", (true, false))]
+    #[case::the_answer_about_another_mode(b"\x1b[?2026;2$y\x1b[?62c", (false, false))]
+    #[case::a_terminal_that_says_it_is_broken(b"\x1b[3n\x1b[?62c", (false, false))]
+    #[case::neither(b"\x1b[?62c", (false, false))]
+    fn knows_whether_the_terminal_answers_and_has_side_margins(#[case] input: &[u8], #[case] expected: (bool, bool)) {
+        let replies = replies(input);
+
+        assert_eq!((replies.status, replies.margins), expected);
     }
 
     #[test]
@@ -229,7 +245,10 @@ mod query {
     #[test]
     fn asks_for_colors_and_ends_with_device_attributes() {
         let q = HostTheme::query(false);
-        assert!(q.contains("\x1b]10;?\x1b\\\x1b]11;?\x1b\\") && q.ends_with("\x1b]4;15;?\x1b\\\x1b[>q\x1b[c"));
+        assert!(
+            q.contains("\x1b]10;?\x1b\\\x1b]11;?\x1b\\")
+                && q.ends_with("\x1b]4;15;?\x1b\\\x1b[>q\x1b[?69$p\x1b[5n\x1b[c")
+        );
     }
 
     #[test]
@@ -244,10 +263,10 @@ mod query {
     }
 
     #[rstest]
-    #[case::ghostty("rgb:ffff/ffff/ffff", 862)]
-    #[case::kitty("rgb:ffff/ffff/ffff", 862)]
-    #[case::iterm2_short_rgb("rgb:ff/ff/ff", 754)]
-    #[case::hash_rgb("#ffffff", 664)]
+    #[case::ghostty("rgb:ffff/ffff/ffff", 875)]
+    #[case::kitty("rgb:ffff/ffff/ffff", 875)]
+    #[case::iterm2_short_rgb("rgb:ff/ff/ff", 767)]
+    #[case::hash_rgb("#ffffff", 677)]
     fn the_reply_batch_fits_the_smallest_tty_queue(#[case] color: &str, #[case] size: usize) {
         let query = HostTheme::query(true);
         let mut reply = String::from(
@@ -257,8 +276,8 @@ mod query {
             let osc = part.split("\x1b\\").next().expect("OSC body").trim_end_matches('?');
             write!(reply, "\x1b]{osc}{color}\x1b\\").expect("color reply");
         }
-        write!(reply, "\x1bP>|{}\x1b\\\x1b[?62;1;2;4;6;9;15;18;21;22;28;29;42;52c", "v".repeat(256))
-            .expect("long terminal version and DA1");
+        write!(reply, "\x1bP>|{}\x1b\\", "v".repeat(256)).expect("a long terminal version");
+        reply.push_str("\x1b[?69;2$y\x1b[0n\x1b[?62;1;2;4;6;9;15;18;21;22;28;29;42;52c");
         assert_eq!(reply.len(), size);
         assert!(reply.len() <= 1022, "{} bytes would fill the tty queue", reply.len());
         let mut probe = ThemeProbe::default();

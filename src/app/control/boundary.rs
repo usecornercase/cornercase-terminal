@@ -209,6 +209,8 @@ fn window_name(message: &ClientMessage) -> Option<&'static str> {
         ClientMessage::OpenFailed(_) => Some("open failed"),
         ClientMessage::Machines(_) => Some("machines"),
         ClientMessage::Tunnels(_) => Some("tunnels"),
+        ClientMessage::Shown => Some("shown"),
+        ClientMessage::Deflate => Some("deflate"),
     }
 }
 

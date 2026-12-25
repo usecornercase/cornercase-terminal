@@ -16,8 +16,8 @@ use crate::control::surface::mirror::{Mirror, Unapplied};
 use crate::control::surface::{COLS, ROWS};
 use crate::control::{Command, OpenView, Snapshot, Surface, ViewInfo};
 use crate::error::Error;
-use crate::panics;
 use crate::remote::{self, Killer};
+use crate::{panics, protocol};
 use alarm::{Alarm, Alarms, Timer};
 use orders::{Order, Orders};
 use screen::RemoteScreen;
@@ -371,12 +371,16 @@ impl Running {
     fn frames(&self, surface: &mut Line, opened: &Opened, alarm: &Alarm) -> Outcome {
         let mut frames = Frames::default();
         loop {
-            let text = match link::listen(&mut surface.reader) {
+            let (heard, asks) = link::listen_paced(&mut surface.reader);
+            let text = match heard {
                 Heard::Answer(text) => text,
                 Heard::Ended(said) if frames.live => return Outcome::Dropped(link::why(surface, said)),
                 Heard::Ended(said) => return Outcome::Failed(link::why(surface, said)),
             };
-            match self.take(&mut frames, &text, opened) {
+            let taken = if text.is_empty() { Ok(None) } else { self.take(&mut frames, &text, opened) };
+            let starts = std::mem::take(&mut frames.mirror.paced);
+            let _ = protocol::shown(&mut surface.writer, asks + u16::from(starts));
+            match taken {
                 Ok(Some(screen)) => {
                     alarm.off();
                     frames.live = true;

@@ -1,4 +1,6 @@
-pub(crate) use imp::{AsFd, BorrowedFd, OwnedFd, enter_raw, keep_modes, redirect_stderr, restore_modes, stdin, stdout};
+pub(crate) use imp::{
+    AsFd, BorrowedFd, OwnedFd, enter_raw, keep_modes, output, redirect_stderr, restore_modes, stdin, stdout,
+};
 #[cfg(windows)]
 pub(crate) use imp::{echo_off, off_ctrl, on_ctrl, read_input, set_input_mode, wait_input};
 
@@ -9,6 +11,10 @@ mod imp {
 
     pub(crate) use rustix::stdio::{stdin, stdout};
     pub(crate) use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+
+    pub(crate) fn output() -> io::Result<File> {
+        Ok(stdout().try_clone_to_owned()?.into())
+    }
 
     pub(crate) fn redirect_stderr(file: &File) -> io::Result<()> {
         rustix::stdio::dup2_stderr(file)?;
@@ -33,7 +39,7 @@ mod imp {
     use std::io;
     use std::iter;
     use std::marker::PhantomData;
-    use std::os::windows::io::{AsRawHandle, OwnedHandle};
+    use std::os::windows::io::{AsHandle, AsRawHandle, OwnedHandle};
     use std::time::{Duration, Instant};
 
     use parking_lot::Mutex;
@@ -78,6 +84,10 @@ mod imp {
 
     pub(crate) fn stdout() -> BorrowedFd<'static> {
         BorrowedFd(PhantomData)
+    }
+
+    pub(crate) fn output() -> io::Result<File> {
+        Ok(io::stdout().as_handle().try_clone_to_owned()?.into())
     }
 
     #[derive(Debug)]

@@ -597,18 +597,23 @@ fn seen(report: control::Report) -> control::Report {
 }
 
 pub(super) fn listen(reader: &mut impl Read) -> Heard {
-    loop {
-        match protocol::recv::<ServerMessage>(reader) {
-            Ok(Some(ServerMessage::Response(text))) => return Heard::Answer(text),
-            Ok(Some(ServerMessage::Shutdown)) => return Heard::Ended(Some(STOPPED)),
-            Ok(Some(ServerMessage::Restart(_))) => return Heard::Ended(Some(RESTARTING)),
-            Ok(Some(ServerMessage::Detached)) => return Heard::Ended(Some(LET_GO)),
-            Ok(Some(ServerMessage::Frame(_) | ServerMessage::Rejected(_))) => {}
-            Ok(Some(message)) => debug_assert!(message.window_only()),
+    listen_paced(reader).0
+}
+
+pub(super) fn listen_paced(reader: &mut impl Read) -> (Heard, u16) {
+    let ended = loop {
+        match protocol::recv::<ServerMessage>(reader).map(|message| message.map(ServerMessage::said)) {
+            Ok(Some(Ok((text, asks)))) => return (Heard::Answer(text), asks),
+            Ok(Some(Err(ServerMessage::Shutdown))) => break Some(STOPPED),
+            Ok(Some(Err(ServerMessage::Restart(_)))) => break Some(RESTARTING),
+            Ok(Some(Err(ServerMessage::Detached))) => break Some(LET_GO),
+            Ok(Some(Err(ServerMessage::Frame(_) | ServerMessage::Rejected(_)))) => {}
+            Ok(Some(Err(message))) => debug_assert!(message.window_only()),
             Err(e) if protocol::undecoded(&e) => {}
-            Ok(None) | Err(_) => return Heard::Ended(None),
+            Ok(None) | Err(_) => break None,
         }
-    }
+    };
+    (Heard::Ended(ended), 0)
 }
 
 #[cfg(test)]

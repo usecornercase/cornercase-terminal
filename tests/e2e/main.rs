@@ -78,6 +78,7 @@ mod sidebar;
 mod socket;
 mod startup;
 mod temp_dirs;
+mod terminal;
 mod todos;
 mod tunnels;
 mod updates;
@@ -94,8 +95,9 @@ const COLS: u16 = 100;
 const TIMEOUT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(30);
 const AREA: Rect = Rect { x: 0, y: 0, width: COLS, height: ROWS };
-const HOST_THEME_REPLY: &[u8] = b"\x1b]11;rgb:12/56/9a\x1b\\\x1bP>|ghostty 1.2.0\x1b\\\x1b[?62;22c";
-const GHOSTTY_1_3_1: &[u8] = b"\x1b]11;rgb:20/20/20\x1b\\\x1b[6;20;10t\x1bP>|ghostty 1.3.1\x1b\\\x1b[?62;22;52c";
+const LAST_QUESTIONS: &str = "\x1b]4;15;?\x1b\\\x1b[>q\x1b[?69$p\x1b[5n\x1b[c";
+const HOST_THEME_REPLY: &[u8] = b"\x1b]11;rgb:12/56/9a\x1b\\\x1bP>|ghostty 1.2.0\x1b\\\x1b[0n\x1b[?62;22c";
+const GHOSTTY_1_3_1: &[u8] = b"\x1b]11;rgb:20/20/20\x1b\\\x1b[6;20;10t\x1bP>|ghostty 1.3.1\x1b\\\x1b[0n\x1b[?62;22;52c";
 const UNKNOWN_TERMINAL: &[u8] = b"\x1b]11;rgb:20/20/20\x1b\\\x1b[?62;22c";
 const TERMINAL_ENV: [&str; 17] = [
     "TMUX",
@@ -415,7 +417,8 @@ struct Harness {
     cols: u16,
     screen: Arc<Mutex<vt100::Parser>>,
     raw: Arc<Mutex<Vec<u8>>>,
-    writer: Box<dyn Write + Send>,
+    writer: Arc<Mutex<Box<dyn Write + Send>>>,
+    upstream: terminal::Upstream,
     child: Box<dyn Child + Send + Sync>,
     master: Box<dyn MasterPty + Send>,
 }
@@ -466,7 +469,7 @@ impl Harness {
 
     fn run_answering(session: Arc<Session>, terminal: &Terminal) -> Self {
         let mut harness = Self::spawned(session, terminal);
-        harness.wait_for_raw("app asks for the host colors", |raw| raw.contains("\x1b]4;15;?\x1b\\\x1b[>q\x1b[c"));
+        harness.wait_for_raw("app asks for the host colors", |raw| raw.contains(LAST_QUESTIONS));
         harness.send(terminal.reply);
         harness
     }
@@ -489,11 +492,8 @@ impl Harness {
         cmd.env("SSH_CONNECTION", "e2e");
         cmd.env(MEMORY_ENV, ROOMY);
         cmd.env(PRESSURE_ENV, CALM);
-        cmd.env_remove(NESTED_ENV);
-        cmd.env_remove(PANE_ENV);
-        cmd.env_remove(REMOTE_ENV);
-        cmd.env_remove("CORNERCASE_SERVER");
-        for var in ["SHORTCUT_API_TOKEN", "LINEAR_API_KEY"].into_iter().chain(TERMINAL_ENV) {
+        let ours = [NESTED_ENV, PANE_ENV, REMOTE_ENV, "CORNERCASE_SERVER", "SHORTCUT_API_TOKEN", "LINEAR_API_KEY"];
+        for var in ours.into_iter().chain(TERMINAL_ENV) {
             cmd.env_remove(var);
         }
         for (key, value) in env {
@@ -506,17 +506,19 @@ impl Harness {
         let screen = Arc::new(Mutex::new(vt100::Parser::new(rows, cols, 0)));
         let raw = Arc::new(Mutex::new(Vec::new()));
         let mut reader = pair.master.try_clone_reader().expect("pty reader");
-        let (screen_in, raw_in) = (Arc::clone(&screen), Arc::clone(&raw));
+        let writer = Arc::new(Mutex::new(pair.master.take_writer().expect("pty writer")));
+        let upstream = terminal::Upstream::new(Arc::clone(&writer));
+        let (screen_in, raw_in, answer) = (Arc::clone(&screen), Arc::clone(&raw), upstream.carries());
         thread::spawn(move || {
             let mut buf = [0u8; 8192];
+            let mut terminal = terminal::Terminal::default();
             while let Ok(n @ 1..) = reader.read(&mut buf) {
                 screen_in.lock().process(&buf[..n]);
                 raw_in.lock().extend_from_slice(&buf[..n]);
+                answer(terminal.answers(&buf[..n]));
             }
         });
-
-        let writer = pair.master.take_writer().expect("pty writer");
-        Self { session, cols, screen, raw, writer, child, master: pair.master }
+        Self { session, cols, screen, raw, writer, upstream, child, master: pair.master }
     }
 
     fn text(&self) -> String {
@@ -596,8 +598,9 @@ impl Harness {
     }
 
     fn send(&mut self, bytes: &[u8]) {
-        self.writer.write_all(bytes).expect("write to pty");
-        self.writer.flush().expect("flush pty");
+        let mut writer = self.writer.lock();
+        writer.write_all(bytes).expect("write to pty");
+        writer.flush().expect("flush pty");
     }
 
     #[track_caller]

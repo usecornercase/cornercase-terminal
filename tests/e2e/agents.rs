@@ -44,7 +44,7 @@ fn claude_working_in_a_hidden_tab(app: &mut Harness, name: &str) -> PathBuf {
     let tab = usize::from(ui::workspace_row(workspaces_list(), 1, &tab_lines(&[1]), 0, WorkspaceRow::Tab(0, 0)).y);
     app.wait_for("the tab says claude works", |s| s.lines().nth(tab).unwrap_or_default().contains("◐"));
     app.click(workspace_row(&[1], WorkspaceRow::NewTab(0)));
-    app.wait_for("the second tab is active", |s| s.contains("$ ") && !s.contains(&claude.display().to_string()));
+    app.wait_for("the second tab is active", |s| s.contains("│ $") && !s.contains(&claude.display().to_string()));
     sessions
 }
 

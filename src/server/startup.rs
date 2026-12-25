@@ -5,7 +5,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use ratatui::layout::Rect;
 
-use super::{Graphics, OTHER_BUILD, Server};
+use super::{Graphics, OTHER_BUILD, Pace, Server};
 use crate::app::App;
 use crate::control::{
     self,
@@ -62,6 +62,9 @@ fn log_attached(id: u64, hello: &Hello) {
         tmux = hello.graphics.tmux.id(),
         missing = hello.graphics.why_not(),
         id_hi = hello.graphics.id_hi,
+        answers = hello.answers,
+        trip = hello.trip.map_or_else(|| "unknown".into(), |trip| format!("{}ms", trip.as_millis())),
+        margins = hello.margins,
         probe = hello.probe,
         openers = if hello.openers.is_empty() {
             "none".into()
@@ -92,6 +95,8 @@ impl Server {
         client.openers = if client.browser { Vec::new() } else { hello.openers };
         client.machines = if client.browser { None } else { hello.machines };
         client.pointer = hello.pointer;
+        client.margins = hello.margins;
+        client.pace = Pace::new(hello.answers, hello.trip);
         let background = hello.theme.background.map(|c| (c.r, c.g, c.b));
         client.graphics = Graphics::new(id, hello.graphics, background);
         self.touch(id);

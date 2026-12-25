@@ -8,6 +8,8 @@ use crate::state;
 use crate::test_util::TempDir;
 use crate::version;
 
+const CLEAR_SCREEN: &[u8] = b"\x1b[H\x1b[2J";
+
 mod output;
 mod traced;
 
@@ -147,6 +149,9 @@ pub(super) mod a_bug {
             zone: "UTC".into(),
             openers: Vec::new(),
             machines: Some(Machines::default()),
+            answers: false,
+            trip: None,
+            margins: false,
         }
     }
 
@@ -219,12 +224,12 @@ pub(super) mod a_bug {
         }
 
         pub(super) fn shows_frame(&self, bytes: &[u8]) {
-            self.received(|msg| matches!(msg, ServerMessage::Frame(frame) if frame == bytes));
+            self.received(|msg| painted(msg).is_some_and(|frame| holds(frame, bytes)));
         }
 
         pub(in crate::server) fn messages(&self) -> Vec<ServerMessage> {
             std::iter::from_fn(|| self.client.frames.try_recv().ok())
-                .filter(|message| !matches!(message, ServerMessage::Frame(_)))
+                .filter(|message| painted(message).is_none())
                 .collect()
         }
 
@@ -247,6 +252,21 @@ pub(super) mod a_bug {
             server.serve_with(&rx, run);
             script.join().expect("the script passes");
         }
+    }
+
+    pub(super) fn painted(message: &ServerMessage) -> Option<&[u8]> {
+        match message {
+            ServerMessage::Frame(bytes) | ServerMessage::Paced { bytes, .. } => Some(bytes),
+            _ => None,
+        }
+    }
+
+    fn times(bytes: &[u8], needle: &[u8]) -> usize {
+        bytes.windows(needle.len()).filter(|window| *window == needle).count()
+    }
+
+    pub(super) fn holds(bytes: &[u8], needle: &[u8]) -> bool {
+        times(bytes, needle) > 0
     }
 
     impl Client {
@@ -324,22 +344,28 @@ pub(super) mod a_bug {
             });
         }
 
-        fn drain(&mut self) {
-            let frames: Vec<Vec<u8>> = std::iter::from_fn(|| self.frames.try_recv().ok())
-                .filter_map(|msg| match msg {
-                    ServerMessage::Frame(bytes) => Some(bytes),
-                    _ => None,
-                })
-                .collect();
-            for bytes in frames {
-                self.clears += usize::from(bytes == CLEAR_SCREEN);
-                self.screen.process(&bytes);
-                self.raw.extend_from_slice(&bytes);
+        pub(super) fn drain(&mut self) {
+            while let Ok(message) = self.frames.try_recv() {
+                self.show(&message);
             }
         }
 
+        fn show(&mut self, message: &ServerMessage) {
+            let Some(bytes) = painted(message) else { return };
+            self.clears += usize::from(holds(bytes, CLEAR_SCREEN));
+            self.screen.process(bytes);
+            self.raw.extend_from_slice(bytes);
+            if let ServerMessage::Paced { asks, .. } = message {
+                (0..*asks).for_each(|_| self.send(ServerEvent::Shown(self.id, Instant::now())));
+            }
+        }
+
+        pub(super) fn lose_the_screen(&mut self) {
+            self.screen.process(CLEAR_SCREEN);
+        }
+
         pub(super) fn count(&self, needle: &[u8]) -> usize {
-            self.raw.windows(needle.len()).filter(|w| *w == needle).count()
+            times(&self.raw, needle)
         }
 
         pub(super) fn shows(&mut self, text: &str) {
@@ -389,143 +415,16 @@ pub(super) mod a_bug {
 }
 
 mod bots;
+mod drawing;
 mod machines;
 mod opening;
+mod pacing;
+mod showing_images;
+mod streaming;
 mod tunnels;
 
-mod streaming {
-    use super::a_bug::Attached;
-    use super::*;
-    use crate::control::{Event, Response};
-
-    fn client() -> (Client, Receiver<ServerMessage>) {
-        let (tx, rx) = mpsc::channel();
-        let out = Outbox { tx, queued: Arc::new(AtomicUsize::new(0)) };
-        let writer = thread::spawn(|| {});
-        let graphics = Graphics::default();
-        (
-            Client {
-                zone: "UTC".into(),
-                openers: Vec::new(),
-                machines: None,
-                id: 1,
-                size: None,
-                notify: Channel::Bell,
-                browser: false,
-                sent: notify::Sent::default(),
-                used: 0,
-                pointer: None,
-                shape: None,
-                graphics,
-                screen: None,
-                out,
-                writer,
-                dropped: 0,
-                held: None,
-            },
-            rx,
-        )
-    }
-
-    fn texts(rx: &Receiver<ServerMessage>) -> Vec<String> {
-        rx.try_iter()
-            .map(|msg| match msg {
-                ServerMessage::Response(text) => text,
-                _ => panic!("not an answer"),
-            })
-            .collect()
-    }
-
-    #[test]
-    fn a_reader_that_falls_behind_loses_events_then_is_told_how_many() {
-        let (mut client, rx) = client();
-        for n in 0..EVENTS_QUEUED + 3 {
-            client.stream(n.to_string());
-        }
-        let queued = texts(&rx);
-
-        client.out.queued.store(0, Ordering::Relaxed);
-        client.stream("next".into());
-
-        let after = texts(&rx);
-        let Ok(Response::Ok(notice)) = serde_json::from_str(&after[0]) else { panic!("not a notice: {after:?}") };
-        let notice: Event = serde_json::from_value(notice).expect("an event");
-        assert_eq!(queued.len(), EVENTS_QUEUED);
-        assert_eq!((notice.what, &after[1..]), (What::Dropped { count: 3 }, &["next".to_string()][..]));
-    }
-
-    #[test]
-    fn the_notice_goes_out_once_there_is_room_even_without_a_new_event() {
-        let (mut client, rx) = client();
-        client.out.queued.store(EVENTS_QUEUED, Ordering::Relaxed);
-        client.stream("lost".into());
-
-        client.catch_up();
-        let full = texts(&rx);
-        client.out.queued.store(0, Ordering::Relaxed);
-        client.catch_up();
-
-        assert_eq!((full.len(), texts(&rx).len(), client.dropped), (0, 1, 0));
-    }
-
-    #[test]
-    fn a_slow_watcher_keeps_only_the_newest_snapshot_and_gets_it_once_there_is_room() {
-        let (mut client, rx) = client();
-        client.out.queued.store(SNAPSHOTS_QUEUED, Ordering::Relaxed);
-        for n in 1..=3 {
-            client.held = Some(format!("revision {n}"));
-            client.catch_up();
-        }
-        let full = texts(&rx);
-
-        client.out.queued.store(0, Ordering::Relaxed);
-        client.catch_up();
-
-        assert_eq!((full.len(), texts(&rx), client.held), (0, vec!["revision 3".to_string()], None));
-    }
-
-    #[test]
-    fn an_answer_goes_out_before_a_snapshot_streamed_to_the_same_client_in_that_turn() {
-        const WATCH: &str = r#"{"command":"watch","args":{}}"#;
-        let request =
-            |client, text: &str| Step::Event(ServerEvent::Message(client, ClientMessage::Request(text.into())));
-        let mut attached = Attached::new();
-        let _ = attached.server.step(request(1, WATCH));
-        let _ = attached.server.step(Step::Answer);
-        attached.received(|msg| matches!(msg, ServerMessage::Response(text) if text.contains("revision")));
-
-        let _ = attached.server.step(request(1, r#"{"command":"rename","args":{"name":"renamed"}}"#));
-        let _ = attached.server.step(request(2, WATCH));
-        let _ = attached.server.step(Step::Answer);
-
-        let got = attached.received(|msg| matches!(msg, ServerMessage::Response(text) if text.contains("renamed")));
-        let answers: Vec<&str> = got
-            .iter()
-            .filter_map(|msg| match msg {
-                ServerMessage::Response(text) => Some(text.as_str()),
-                _ => None,
-            })
-            .collect();
-        assert!(
-            matches!(answers[..], [done, snapshot] if !done.contains("revision") && snapshot.contains("renamed")),
-            "{answers:?}"
-        );
-    }
-
-    #[test]
-    fn a_watcher_with_room_gets_each_snapshot_at_once() {
-        let (mut client, rx) = client();
-        client.held = Some("revision 1".into());
-        client.catch_up();
-        client.held = Some("revision 2".into());
-        client.catch_up();
-
-        assert_eq!(texts(&rx), ["revision 1", "revision 2"]);
-    }
-}
-
 mod restarting_when_idle {
-    use super::a_bug::Attached;
+    use super::a_bug::{Attached, painted};
     use super::*;
     use crate::test_util::wait_until;
 
@@ -539,7 +438,7 @@ mod restarting_when_idle {
         attached.server.shutdown();
 
         let told = attached.received(|msg| matches!(msg, ServerMessage::Restart(_)));
-        let last: Vec<&ServerMessage> = told.iter().filter(|msg| !matches!(msg, ServerMessage::Frame(_))).collect();
+        let last: Vec<&ServerMessage> = told.iter().filter(|msg| painted(msg).is_none()).collect();
         assert!(
             matches!(last[..], [ServerMessage::Response(text), ServerMessage::Restart(_)] if text.starts_with(r#"{"ok""#)),
             "{last:?}"
@@ -594,99 +493,6 @@ mod restore {
     }
 }
 
-mod showing_images {
-    use super::a_bug::{Attached, Client};
-    use super::*;
-    use crate::graphics::{CellSize, Protocol, Support, Tmux};
-    use crate::ui;
-
-    const TRANSMIT: &[u8] = b"a=t,";
-    const PLACE: &[u8] = b"a=p,";
-    const KITTY: &[u8] = b"\x1b_G";
-    const ITERM: &[u8] = b"\x1b]1337;File=";
-
-    fn support(protocol: Protocol) -> Support {
-        Support {
-            protocol: Some(protocol),
-            missing: None,
-            cell: Some(CellSize { width: 10, height: 20 }),
-            tmux: Tmux::None,
-            id_hi: 42,
-            nerd_font: false,
-        }
-    }
-
-    fn with_image(graphics: Support) -> Attached {
-        let attached = Attached::seeing(graphics);
-        let pixels = image::RgbaImage::from_pixel(400, 200, image::Rgba([200, 30, 30, 255]));
-        pixels.save_with_format(attached.dir().join("logo.png"), image::ImageFormat::Png).expect("a png");
-        attached
-    }
-
-    fn open_the_image(client: &mut Client) {
-        client.type_line("echo lo\"\"go.png");
-        client.click_on("logo.png");
-        client.shows("400×200");
-    }
-
-    fn more() -> Position {
-        ui::full_layout(
-            Rect::new(0, 0, 100, 20),
-            state::Widths::default(),
-            ui::Screen { changes: true, ..ui::Screen::default() },
-        )
-        .more
-        .as_position()
-    }
-
-    #[test]
-    fn kitty_gets_the_image_once_and_only_a_new_placement_when_the_window_shrinks() {
-        let attached = with_image(support(Protocol::Kitty));
-        attached.serve(Server::step, |client| {
-            open_the_image(client);
-            client.until("the image is sent", |c| c.count(TRANSMIT) == 1);
-            let placed = client.count(PLACE);
-
-            client.input(Event::Resize(100, 12));
-
-            client.until("the image is placed again", |c| c.count(PLACE) > placed);
-            assert_eq!(client.count(TRANSMIT), 1);
-        });
-    }
-
-    #[test]
-    fn an_inline_image_waits_while_a_dialog_is_open_and_comes_back_after() {
-        let attached = with_image(support(Protocol::Iterm));
-        attached.serve(Server::step, |client| {
-            open_the_image(client);
-            client.until("the image is sent", |c| c.count(ITERM) == 1);
-
-            let at = more();
-            client.click(at.x, at.y);
-            client.click_on("settings");
-            client.shows("Worktrees");
-            assert_eq!(client.count(ITERM), 1, "nothing while the dialog is open");
-            client.key(KeyCode::Esc);
-
-            client.until("the image is sent again", |c| c.count(ITERM) == 2);
-        });
-    }
-
-    #[test]
-    fn a_window_without_images_gets_none_while_another_gets_its_own() {
-        let mut attached = with_image(support(Protocol::Kitty));
-        let mut blind = attached.join(Support::default());
-        attached.serve(Server::step, move |client| {
-            open_the_image(client);
-            client.until("the image is sent", |c| c.count(TRANSMIT) == 1);
-
-            blind.shows("400×200");
-            blind.until("the window says why", |c| !c.text().contains("reading"));
-            assert_eq!((blind.count(KITTY), blind.count(ITERM)), (0, 0));
-        });
-    }
-}
-
 mod pointing {
     use crossterm::event::{KeyModifiers, MouseEvent};
 
@@ -718,6 +524,7 @@ mod pointing {
         for (column, row) in [(border.x, 1), (border.x, 2), (border.x, 3), (border.x + 3, 3), (border.x + 4, 3)] {
             hover(server, 2, column, row);
         }
+        server.deliver();
 
         window.until("the pointer is back to the default", |c| c.count(RESET) == 2);
         assert_eq!(window.count(SIDEWAYS), 1);
@@ -725,7 +532,7 @@ mod pointing {
 }
 
 mod sounding {
-    use super::a_bug::{Attached, hello};
+    use super::a_bug::{Attached, hello, holds, painted};
     use super::*;
     use crate::graphics::Support;
     use crate::host::clipboard;
@@ -767,9 +574,10 @@ mod sounding {
         let copy = b"\x1b]52;c;aGVsbG8=\x07".to_vec();
         let _ = attached.server.handle(ServerEvent::App(AppEvent::Output(pane, 0, copy.into())));
         attached.server.flush();
+        attached.server.deliver();
 
         let copied = clipboard::osc52("hello");
-        let got = browser.received(|m| matches!(m, ServerMessage::Frame(frame) if *frame == copied));
+        let got = browser.received(|m| painted(m).is_some_and(|frame| holds(frame, &copied)));
         assert!(!got.iter().any(|m| matches!(m, ServerMessage::Sound(_))), "the browser got a sound");
         assert!(
             attached
@@ -787,131 +595,6 @@ mod sounding {
         attached.server.flush();
 
         assert_eq!(sounds(&attached), []);
-    }
-}
-
-mod drawing {
-    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-
-    use super::a_bug::Attached;
-    use super::*;
-    use crate::control::{Report, Response};
-    use crate::host::clipboard;
-
-    fn drawn_just_now(attached: &mut Attached) -> Instant {
-        attached.server.draw();
-        attached.server.drawn.expect("a frame was drawn")
-    }
-
-    pub(super) fn shown_pane(attached: &mut Attached) -> u64 {
-        let server = &mut attached.server;
-        server.app.request(1, r#"{"command":"status","args":{}}"#, server.area, Instant::now());
-        let (_, text) = server.app.take_answers().pop().expect("an answer");
-        let Ok(Response::Ok(value)) = serde_json::from_str(&text) else { panic!("status failed: {text}") };
-        let report: Report = serde_json::from_value(value).expect("a report");
-        report.projects[0].workspaces[0].tabs[0].panes[0].id
-    }
-
-    #[test]
-    fn output_nobody_can_see_draws_nothing() {
-        let mut attached = Attached::new();
-        let now = drawn_just_now(&mut attached);
-
-        let _ = attached.server.handle(ServerEvent::App(AppEvent::Output(u64::MAX, 0, b"hidden".to_vec().into())));
-
-        assert!(!attached.server.due(now));
-    }
-
-    #[test]
-    fn output_on_screen_draws_at_most_once_a_frame() {
-        let mut attached = Attached::new();
-        let pane = shown_pane(&mut attached);
-        let now = drawn_just_now(&mut attached);
-        attached.server.printed_at = Some(now);
-
-        let _ = attached.server.handle(ServerEvent::App(AppEvent::Output(pane, 0, b"shown".to_vec().into())));
-
-        let server = &attached.server;
-        assert_eq!((server.due(now), server.due(now + FRAME), server.next_frame(now)), (false, true, Some(FRAME)));
-    }
-
-    #[test]
-    fn input_draws_at_once() {
-        let mut attached = Attached::new();
-        let now = drawn_just_now(&mut attached);
-        let key = Event::Key(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE));
-
-        let _ = attached.server.handle(ServerEvent::Message(1, ClientMessage::Event(key)));
-
-        assert!(attached.server.due(now));
-    }
-
-    #[test]
-    fn a_key_does_not_hold_back_its_echo() {
-        let mut attached = Attached::new();
-        let pane = shown_pane(&mut attached);
-        drawn_just_now(&mut attached);
-        let key = Event::Key(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE));
-        let _ = attached.server.handle(ServerEvent::Message(1, ClientMessage::Event(key)));
-        attached.server.draw();
-
-        let _ = attached.server.handle(ServerEvent::App(AppEvent::Output(pane, 0, b"a".to_vec().into())));
-
-        assert!(attached.server.due(Instant::now()));
-    }
-
-    #[test]
-    fn a_quiet_server_still_draws_every_tick() {
-        let mut attached = Attached::new();
-        let now = drawn_just_now(&mut attached);
-
-        assert_eq!((attached.server.due(now), attached.server.due(now + TICK)), (false, true));
-    }
-
-    #[test]
-    fn output_nobody_can_see_still_sends_what_it_copied() {
-        let mut attached = Attached::new();
-        let pane = shown_pane(&mut attached);
-        let server = &mut attached.server;
-        server.app.request(1, r#"{"command":"new-tab","args":{"focus":true}}"#, server.area, Instant::now());
-        drawn_just_now(&mut attached);
-        let copy = b"\x1b]52;c;aGVsbG8=\x07".to_vec();
-
-        let _ = attached.server.handle(ServerEvent::App(AppEvent::Output(pane, 0, copy.into())));
-        attached.server.flush();
-
-        assert!(!attached.server.app.shows(pane));
-        attached.shows_frame(&clipboard::osc52("hello"));
-    }
-
-    #[test]
-    fn a_window_coming_back_into_focus_is_drawn_whole() {
-        Attached::new().serve(Server::step, |client| {
-            client.shows("More");
-            client.type_line("echo pane-\"\"output");
-            client.shows("pane-output");
-            let before = client.clears;
-            client.input(Event::FocusLost);
-            client.input(Event::FocusGained);
-            client.until("the screen is cleared", |client| client.clears > before);
-            client.shows("More");
-            client.shows("pane-output");
-        });
-    }
-
-    #[test]
-    fn a_settled_session_is_still_saved() {
-        let mut attached = Attached::new();
-        let session = attached.server.session.clone();
-        std::fs::remove_file(&session).expect("forget the saved session");
-        attached.server.saver = Saver::new(session.clone(), None);
-        let t0 = Instant::now();
-
-        attached.server.save(t0);
-        attached.server.save(t0 + SAVE_EVERY / 2);
-        attached.server.save(t0 + persist::SETTLE + SAVE_EVERY);
-
-        assert!(session.exists(), "the session settles and is written");
     }
 }
 

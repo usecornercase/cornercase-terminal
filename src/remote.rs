@@ -7,14 +7,18 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use flate2::Compression;
+use flate2::write::DeflateEncoder;
 use parking_lot::Mutex;
 use serde_json::Value;
 
 use self::attempts::{Ask, Attempt, Failed};
 use self::hints::Printed;
+use self::inflated::Inflated;
 use self::shell::RemoteShell;
 use crate::control;
 use crate::error::{Behind, Error, Result};
+use crate::os::console;
 use crate::os::process::{Pid, Signal, kill_process};
 use crate::os::socket::UnixStream;
 use crate::process;
@@ -23,6 +27,7 @@ use crate::version::{self, CURRENT};
 
 mod attempts;
 pub(crate) mod hints;
+pub(crate) mod inflated;
 mod known;
 pub(crate) mod machines;
 mod shell;
@@ -31,6 +36,7 @@ pub(crate) mod tunnels;
 
 pub(crate) const SSH: &str = "ssh";
 const BANNER: &str = "cornercase-proxy";
+const DEFLATES: &str = "deflate";
 const BANNER_LINES: usize = 64;
 const BANNER_BYTES: u64 = 4096;
 const KEPT_HEAD: usize = 8;
@@ -95,6 +101,16 @@ impl Use {
 struct Banner {
     protocol: u32,
     release: String,
+    deflates: bool,
+}
+
+impl Banner {
+    fn accept(&self, to: &mut impl Write) -> Result<()> {
+        if self.deflates {
+            protocol::send(to, &ClientMessage::Deflate)?;
+        }
+        Ok(())
+    }
 }
 
 #[derive(Default)]
@@ -162,7 +178,7 @@ impl Stderr {
 
 pub(crate) struct Piped {
     pub(crate) release: String,
-    pub(crate) reader: BufReader<ChildStdout>,
+    pub(crate) reader: Inflated<ChildStdout>,
     pub(crate) writer: ChildStdin,
     pub(crate) child: Child,
     pub(crate) stderr: Stderr,
@@ -258,7 +274,7 @@ impl Remote {
 
     fn attempt(&self, usage: Use, shell: RemoteShell, killer: &Killer) -> Result<Attempt<Piped>> {
         let line = self.command_for(shell, &["proxy"], false)?;
-        let (child, input, output, errors) = spawn_piped(self.ssh_line(usage.options(), Run::Plain, line))?;
+        let (child, mut input, output, errors) = spawn_piped(self.ssh_line(usage.options(), Run::Plain, line))?;
         let stderr = Stderr::default();
         let collector = stderr.clone().collect(errors);
         let mut reader = BufReader::new(output);
@@ -268,10 +284,10 @@ impl Remote {
             return Err(Error::Ssh { host: self.destination.clone(), reason: SILENT.into() });
         };
         match found {
-            Found::Line(banner) => match self.check(&banner, usage) {
+            Found::Line(banner) => match self.check(&banner, usage).and_then(|()| banner.accept(&mut input)) {
                 Ok(()) => Ok(Attempt::Linked(Piped {
                     release: banner.release,
-                    reader,
+                    reader: Inflated::new(reader, banner.deflates),
                     writer: input,
                     child,
                     stderr,
@@ -550,14 +566,14 @@ fn quote_word(text: &str) -> String {
 }
 
 fn banner() -> String {
-    format!("{BANNER} {} {CURRENT}", protocol::VERSION)
+    format!("{BANNER} {} {CURRENT} {DEFLATES}", protocol::VERSION)
 }
 
 fn parse_banner(line: &str) -> Option<Banner> {
     let mut words = line.trim().strip_prefix(BANNER)?.strip_prefix(' ')?.split_whitespace();
     let protocol = words.next()?.parse().ok()?;
     let release = words.next()?.to_string();
-    Some(Banner { protocol, release })
+    Some(Banner { protocol, release, deflates: words.any(|word| word == DEFLATES) })
 }
 
 fn read_line<T>(reader: &mut impl BufRead, parse: impl Fn(&str) -> Option<T>) -> Found<T> {
@@ -666,10 +682,9 @@ fn starts(first: &ClientMessage) -> bool {
 pub(crate) fn proxy(connect: impl FnOnce(bool) -> Result<UnixStream>) -> Result<()> {
     #[cfg(windows)]
     process::handles::hand_down_nothing();
-    let mut out = io::stdout().lock();
-    writeln!(out, "{}", banner())?;
-    out.flush()?;
-    let Some(first) = protocol::recv::<ClientMessage>(&mut io::stdin().lock())? else { return Ok(()) };
+    let mut out = console::output()?;
+    out.write_all(format!("{}\n", banner()).as_bytes())?;
+    let Some((first, deflates)) = opening(&mut io::stdin().lock())? else { return Ok(()) };
     let stream = connect(starts(&first))?;
     let mut to_server = stream.try_clone()?;
     protocol::send(&mut to_server, &rebuilt(first, version::build_id()))?;
@@ -677,7 +692,20 @@ pub(crate) fn proxy(connect: impl FnOnce(bool) -> Result<UnixStream>) -> Result<
         let _ = io::copy(&mut io::stdin().lock(), &mut to_server);
         let _ = to_server.shutdown(Shutdown::Write);
     });
-    relay(stream, &mut out)
+    if !deflates {
+        return relay(stream, &mut out);
+    }
+    let mut packed = DeflateEncoder::new(out, Compression::default());
+    relay(stream, &mut packed)?;
+    packed.finish()?.flush()?;
+    Ok(())
+}
+
+fn opening(from: &mut impl Read) -> Result<Option<(ClientMessage, bool)>> {
+    match protocol::recv(from)? {
+        Some(ClientMessage::Deflate) => Ok(protocol::recv(from)?.map(|first| (first, true))),
+        first => Ok(first.map(|first| (first, false))),
+    }
 }
 
 fn relay(mut from: impl Read + Send + 'static, to: &mut impl Write) -> Result<()> {

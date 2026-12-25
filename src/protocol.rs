@@ -1,6 +1,7 @@
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use crossterm::event::Event;
 use serde::de::DeserializeOwned;
@@ -17,7 +18,8 @@ use crate::os::socket::UnixStream;
 use crate::paths;
 use crate::{host::pointer, process};
 
-pub(crate) const VERSION: u32 = 14;
+pub(crate) const VERSION: u32 = 15;
+pub(crate) const ASK: &[u8] = b"\x1b[5n";
 pub const NESTED_ENV: &str = "CORNERCASE";
 pub const REMOTE_ENV: &str = "CORNERCASE_REMOTE";
 pub(crate) const RESTARTED_ENV: &str = "CORNERCASE_RESTARTED";
@@ -37,6 +39,8 @@ pub(crate) enum ClientMessage {
     OpenFailed(Failed),
     Machines(Machines),
     Tunnels(Holding),
+    Shown,
+    Deflate,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -54,6 +58,9 @@ pub(crate) struct Hello {
     pub(crate) zone: String,
     pub(crate) openers: Vec<Opener>,
     pub(crate) machines: Option<Machines>,
+    pub(crate) answers: bool,
+    pub(crate) trip: Option<Duration>,
+    pub(crate) margins: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -146,9 +153,18 @@ pub(crate) enum ServerMessage {
     Machine(MachineOrder),
     Tunnel(TunnelOrder),
     Link(Link),
+    Paced { bytes: Vec<u8>, asks: u16 },
 }
 
 impl ServerMessage {
+    pub(crate) fn said(self) -> Result<(String, u16), Self> {
+        match self {
+            Self::Response(text) => Ok((text, 0)),
+            Self::Paced { bytes, asks } => Ok((String::from_utf8(bytes).unwrap_or_default(), asks)),
+            other => Err(other),
+        }
+    }
+
     pub(crate) fn window_only(&self) -> bool {
         match self {
             Self::Sound(_) | Self::Open(_) | Self::Browse(_) | Self::Machine(_) | Self::Tunnel(_) | Self::Link(_) => {
@@ -156,6 +172,7 @@ impl ServerMessage {
             }
             Self::Rejected(_)
             | Self::Frame(_)
+            | Self::Paced { .. }
             | Self::Detached
             | Self::Shutdown
             | Self::Restart(_)
@@ -165,13 +182,23 @@ impl ServerMessage {
 }
 
 pub(crate) fn send<T: Serialize>(w: &mut impl Write, msg: &T) -> io::Result<()> {
-    let body = postcard::to_stdvec(msg).map_err(io::Error::other)?;
-    let len = u32::try_from(body.len()).map_err(io::Error::other)?;
-    let mut frame = Vec::with_capacity(4 + body.len());
-    frame.extend_from_slice(&len.to_le_bytes());
-    frame.extend_from_slice(&body);
-    w.write_all(&frame)?;
+    send_all(w, std::slice::from_ref(msg))
+}
+
+pub(crate) fn send_all<T: Serialize>(w: &mut impl Write, msgs: &[T]) -> io::Result<()> {
+    let mut frames = Vec::new();
+    for msg in msgs {
+        let body = postcard::to_stdvec(msg).map_err(io::Error::other)?;
+        let len = u32::try_from(body.len()).map_err(io::Error::other)?;
+        frames.extend_from_slice(&len.to_le_bytes());
+        frames.extend_from_slice(&body);
+    }
+    w.write_all(&frames)?;
     w.flush()
+}
+
+pub(crate) fn shown(w: &mut impl Write, times: u16) -> io::Result<()> {
+    (0..times).try_for_each(|_| send(w, &ClientMessage::Shown))
 }
 
 pub(crate) fn recv<T: DeserializeOwned>(r: &mut impl Read) -> io::Result<Option<T>> {

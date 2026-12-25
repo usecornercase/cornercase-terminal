@@ -2,6 +2,19 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.38
+
+- **cornercase is light over ssh, on a slow connection too.** The server now sends your terminal no more than it has had time to show, so keys no longer wait behind screens that are still on their way. On a line of 50 KB/s and 150 ms, a key typed while a build printed its log took 3 seconds to show, or never did; now it shows as soon as in a quiet window. When the line cannot keep up, you see the latest screen instead of every one in between.
+- **Screens take far fewer bytes.** Only the cells that changed are sent, in the shortest form your terminal takes, and a pane, a list or a side panel that scrolls moves the rows already there. Turning the wheel through a pane's history sends 10 KB where it sent 239 KB in a terminal that can scroll some of its columns alone, as Ghostty does, and about half of what it was in the others, tmux among them. A window where nothing happens sends nothing.
+- **`cornercase remote` compresses what it receives**, whatever your ssh config says, and so do machines' tabs and the commands with `--remote`. Both computers need this version. If you open `cornercase` inside your own `ssh` session, `ssh -C` does the same where the server supports it.
+- **Moving the mouse over a `cornercase remote` window no longer holds up what you do next.** Every cell the pointer crossed and every step of the wheel was a packet of its own to the other computer, and on that same line a key typed right after took up to twice as long to show. Now they go together, 50 times a second at most; keys and clicks go at once.
+- **A machine's tab in your window, and `cornercase --remote … surface`, keep up in the same way**: on a slow connection there are fewer updates, each with the screen as it is by then.
+- **Coming back to the window no longer clears it first**: it is redrawn in place, without a flash.
+- **A terminal more than a second away gets its own colours**: cornercase waits for its answer up to 2 seconds at start, not 1, and one that comes later still makes the window keep pace.
+- **`Esc` no longer types stray characters when something arrives together with it.** On a slow connection a key and the mouse's next move often come in one piece, and the program in the pane got `[<35;50;12M` typed after its `Esc`.
+- **Emoji no longer leave stray letters behind** where the terminal gives them another width than cornercase does, as tmux does with `⚠️` and `❤️`.
+- **For programs that read the socket themselves**: the first line of `surface` has `"paced": true`. A program that answers it is sent no more than it can take, over ssh too; one that does not works as before.
+
 ## 0.14.37
 
 - **A Claude Code agent no longer loses its conversation for an instant.** Claude Code rewrites its session file in place, and when cornercase read it half written it took the agent for one with no conversation until the next read, half a second later. Changing its account in that moment started a new conversation instead of resuming it, closing it left nothing to reopen, and its model and context line could blink.

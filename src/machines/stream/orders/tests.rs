@@ -3,7 +3,7 @@ use serde_json::json;
 
 use super::*;
 use crate::control::surface::Size;
-use crate::control::terminal::{End, InputEvent, Key, Point};
+use crate::control::terminal::{End, InputEvent, Key, Mouse, Point};
 use crate::machines::link::fake::{ended, request};
 use crate::machines::stream::Stream;
 use crate::machines::stream::tests::{BOOT, Rig, TAB, VIEW, complete, say, shown};
@@ -28,6 +28,10 @@ fn typed(events: Vec<InputEvent>) -> Order {
 
 fn key(code: &str) -> InputEvent {
     InputEvent::Key(Key { code: code.into(), ..Key::default() })
+}
+
+fn mouse(kind: MouseKind, x: u16) -> InputEvent {
+    InputEvent::Mouse(Mouse { kind, x, ..Mouse::default() })
 }
 
 fn picked(x: u16) -> Selection {
@@ -267,6 +271,30 @@ mod input {
         assert_eq!((&first["command"], &first["view"], &first["boot"]), (&json!("input"), &Value::Null, &json!(BOOT)));
         assert_eq!(events(&first), [key("a")]);
         assert_eq!(events(&next), [key("b"), key("c"), InputEvent::Paste("two\nlines".into())]);
+    }
+
+    #[test]
+    fn of_the_mouse_s_moves_in_a_row_while_one_waits_only_the_last_goes() {
+        let rig = Rig::new();
+        let _streams = rig.opened();
+        let mut orders = sent(&rig, typed(vec![mouse(MouseKind::Moved, 1)]));
+        let waiting = [
+            mouse(MouseKind::Moved, 2),
+            mouse(MouseKind::Moved, 3),
+            mouse(MouseKind::ScrollUp, 3),
+            mouse(MouseKind::ScrollUp, 3),
+            mouse(MouseKind::Moved, 4),
+            mouse(MouseKind::Moved, 5),
+            key("a"),
+        ];
+
+        for event in waiting {
+            rig.stream.send(typed(vec![event]));
+        }
+
+        let turned = mouse(MouseKind::ScrollUp, 3);
+        let expected = [mouse(MouseKind::Moved, 3), turned.clone(), turned, mouse(MouseKind::Moved, 5), key("a")];
+        assert_eq!(events(&next(&mut orders)), expected);
     }
 
     #[test]
