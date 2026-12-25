@@ -127,6 +127,7 @@ fn status_and_its_streams_name_the_conversation_the_places_of_a_recap_carry() {
     app.session.says(&["send", "--pane", &pane, "--enter", &line]);
     let running = |report: Report| panes(report).any(|p| p.id.to_string() == pane && p.status.is_some());
     app.session.wait_for_report("the agent runs", running);
+    wait_until("the agent has its folders", || dir.join("sessions").is_dir());
     let unnamed = conversation_in(&status_json(&app.session), &pane);
 
     std::fs::write(dir.join("write"), "").expect("the cue");

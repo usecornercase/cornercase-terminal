@@ -6,7 +6,7 @@ use std::time::SystemTime;
 
 use serde_json::{Value, json};
 
-use crate::test_util::{Running, TempDir, append, signal, write_executable};
+use crate::test_util::{Running, TempDir, append, fake_agent, signal};
 use crate::time::Stamp;
 
 pub(crate) const ID: &str = "33333333-3333-4333-8333-333333333333";
@@ -30,36 +30,7 @@ impl FakeCopilot {
         std::fs::create_dir_all(home.join("session-state").join(ID)).expect("create the Copilot session");
         std::fs::create_dir_all(&signals).expect("create the signal folder");
         let script = dir.path().join("copilot");
-        write_executable(
-            &script,
-            &format!(
-                "#!/bin/sh
-[ -n \"$COPILOT_HOME\" ] || exec env COPILOT_HOME={home} \"$0\" \"$@\"
-signals={signals}
-[ -d \"$signals\" ] || exit 0
-id={ID}
-resumed=
-for arg in \"$@\"; do case $arg in --resume=*) id=${{arg#--resume=}}; resumed=1 ;; esac; done
-dir=\"$COPILOT_HOME/session-state/$id\"
-mkdir -p \"$dir\"
-hold() {{ printf '%s' \"$$\" > \"$dir/inuse.$$.lock\"; exec 3>\"$dir/inuse.$$.hold\"; }}
-[ -n \"$resumed\" ] || hold
-while [ -d \"$signals\" ] && [ ! -e \"$signals/quit\" ]; do
-  if [ -n \"$resumed\" ] && [ -e \"$signals/prompted\" ]; then hold; resumed=; fi
-  if mv \"$signals/clear\" \"$signals/.cleared\" 2>/dev/null; then
-    exec 3>&-
-    rm -f \"$dir/inuse.$$.lock\" \"$dir/inuse.$$.hold\"
-    dir=\"$COPILOT_HOME/session-state/$(cat \"$signals/.cleared\")\"
-    mkdir -p \"$dir\"
-    hold
-  fi
-  sleep 0.02
-done
-",
-                home = crate::agents::quote(&home.to_string_lossy()),
-                signals = crate::agents::quote(&signals.to_string_lossy()),
-            ),
-        );
+        fake_agent(&script, &format!("env COPILOT_HOME={}\ncopilot\n{}\n{ID}", home.display(), signals.display()));
         let fake = Self { dir, script, home, signals, cwd: cwd.to_path_buf(), counter: AtomicU64::new(0) };
         fake.working(false);
         fake
@@ -87,11 +58,7 @@ done
 
     pub(crate) fn loader(&self) -> PathBuf {
         let path = self.dir.path().join("node_modules/@github/copilot/npm-loader.js");
-        std::fs::create_dir_all(path.parent().expect("loader folder")).expect("create the loader folder");
-        write_executable(
-            &path,
-            &format!("#!/bin/sh\n{} \"$@\"\nexit $?\n", crate::agents::quote(&self.script.to_string_lossy())),
-        );
+        fake_agent(&path, &format!("runs\n{}", self.script.display()));
         path
     }
 

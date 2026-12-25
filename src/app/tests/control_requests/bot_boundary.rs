@@ -366,7 +366,7 @@ fn a_bots_enter_is_not_pressed_when_its_client_left_before_it() {
 fn a_bots_enter_is_not_pressed_once_its_agent_shows_a_dialog() {
     let mut agent = Agent::new();
     let id = agent.start(None);
-    agent.until("its input box is seen", |a| pane(a, id).input_seen.is_some());
+    agent.refreshing("its input box is seen", |a| pane(a, id).input_seen.is_some());
     agent.app.clients.bots.marked(CLIENT, "prs");
     ask(&mut agent.app, None, text(id, "go on", true));
     let panel = b"\x1b[H\x1b[2J  Shell details\r\n  x to stop\r\n";

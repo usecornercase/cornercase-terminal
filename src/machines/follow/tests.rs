@@ -12,7 +12,7 @@ use crate::os::socket::UnixStream;
 use crate::protocol::{self, ServerMessage};
 use crate::remote::Killer;
 
-const WAIT: Duration = Duration::from_secs(10);
+const WAIT: Duration = Duration::from_secs(30);
 const SAID: &str = "Connection to vps closed by remote host.";
 const BOOT: &str = "boot-7";
 

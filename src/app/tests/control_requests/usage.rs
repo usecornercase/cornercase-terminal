@@ -162,9 +162,11 @@ fn each_account_is_asked_with_its_folder_and_the_active_profile_is_marked() {
     let mut homes: Vec<&str> = homes.lines().collect();
     homes.sort_unstable();
     let root = accounts.path().canonicalize().expect("canonical");
-    let expected = [root.join("claude/home"), root.join("claude/work")];
-    assert_eq!(homes[..2], expected.iter().map(|p| p.to_str().expect("utf-8")).collect::<Vec<_>>()[..]);
-    assert_eq!(homes[2], "system");
+    let own = own_claude_folder().unwrap_or_else(|| "system".into());
+    let mut expected = ["home", "work"].map(|name| root.join("claude").join(name).display().to_string()).to_vec();
+    expected.push(own);
+    expected.sort_unstable();
+    assert_eq!(homes, expected);
 }
 
 #[test]

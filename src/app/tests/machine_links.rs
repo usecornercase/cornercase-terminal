@@ -138,6 +138,7 @@ impl Rig {
         self.app.refresh_at(self.start + after, CLOCK + i64::try_from(after.as_secs()).expect("seconds"));
     }
 
+    #[track_caller]
     fn until(&mut self, what: &str, mut done: impl FnMut(&App) -> bool) {
         let (app, rx) = (&mut self.app, &self.rx);
         wait_until(what, || {

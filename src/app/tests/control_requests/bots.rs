@@ -128,8 +128,9 @@ fn a_reset_makes_the_next_message_start_a_new_session(
     let mut b = bots_of(agent, out);
     b.ask("bot", &json!({"action": "new", "name": "PRs", "agent": agent.name(), "access": access}));
     b.ask("bot", &json!({"action": "say", "bot": "prs", "text": "hi", "wait": true}));
-    b.ask("bot", &json!({"action": "say", "bot": "prs", "text": "and now?", "wait": true}));
+    let second = b.ask("bot", &json!({"action": "say", "bot": "prs", "text": "and now?", "wait": true}));
     let argvs = b.argvs();
+    assert_eq!(argvs.len(), 2, "{second}");
     assert!(!argvs[0].contains(resume) && argvs[1].contains(resume), "{argvs:?}");
     b.ask("bot", &json!({"action": "reset", "bot": "prs"}));
     b.ask("bot", &json!({"action": "say", "bot": "prs", "text": "again", "wait": true}));

@@ -1,6 +1,6 @@
 use super::*;
 use crate::control::{PaneInfo, ProjectInfo, TabInfo, WorkspaceInfo};
-use crate::machines::link::fake::{request, serve};
+use crate::machines::link::fake::{links, request, serve};
 use crate::project::group::GroupEntry;
 
 const BOOT: &str = "vps-1";
@@ -13,11 +13,13 @@ fn watched() -> (Rig, Ends) {
 }
 
 fn linked(ends: &Ends) -> UnixStream {
-    wait_until("the link connects", || !ends.lock().is_empty());
-    let mut theirs = ends.lock().remove(0);
-    answer(&mut theirs, BOOT, version::CURRENT);
-    request(&mut theirs);
-    theirs
+    loop {
+        wait_until("the link connects", || !ends.lock().is_empty());
+        let mut theirs = ends.lock().remove(0);
+        if links(&mut theirs, BOOT, version::CURRENT) {
+            return theirs;
+        }
+    }
 }
 
 fn report(projects: &[(&str, Option<&str>)]) -> control::Report {

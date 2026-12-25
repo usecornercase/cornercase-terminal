@@ -105,7 +105,7 @@ fn start_types_the_agent_and_submits_its_prompt_in_a_tab_of_its_own() {
 
     let id = agent.start(Some("fix the login"));
 
-    agent.until("the agent reads the prompt", |a| pane(a, id).context.prompted().is_some());
+    agent.refreshing("the agent reads the prompt", |a| pane(a, id).context.prompted().is_some());
     let tab = &agent.app.projects[0].workspaces[0].tabs[1];
     assert_eq!((tab.name.as_deref(), agent.app.focus()), (Some("fixer"), before));
     agent.finish();
@@ -206,7 +206,7 @@ fn send_refuses_an_agent_showing_a_panel_and_says_when_a_forced_prompt_was_not_t
     };
     ask(&mut agent.app, None, Command::Send(forced));
     let unconfirmed = error(agent.answered("the confirmation gives up"));
-    agent.until("the panel closes", |a| pane_screen(a, id).contains('❯'));
+    agent.refreshing("the panel closes", |a| pane_screen(a, id).contains('❯'));
 
     assert_eq!((shown, in_status(&mut agent.app, id).dialog), (true, false));
     assert!(refused.contains("shows a dialog, a panel or its shell mode"), "{refused}");
@@ -215,9 +215,9 @@ fn send_refuses_an_agent_showing_a_panel_and_says_when_a_forced_prompt_was_not_t
 
 pub(super) fn showing_a_panel(agent: &mut Agent) -> u64 {
     let id = agent.start(None);
-    agent.until("its input box is seen", |a| pane(a, id).input_seen.is_some());
+    agent.refreshing("its input box is seen", |a| pane(a, id).input_seen.is_some());
     done(now(&mut agent.app, None, press_keys(id, &["p", "a", "n", "e", "l", "enter"])));
-    agent.until("the panel shows", |a| pane_screen(a, id).contains("Shell details"));
+    agent.refreshing("the panel shows", |a| pane_screen(a, id).contains("Shell details"));
     id
 }
 
@@ -252,14 +252,14 @@ fn a_send_after_a_paste_is_still_refused(#[case] shown: fn(&mut Agent) -> u64, #
 fn send_refuses_an_agent_showing_the_survey_until_keys_dismiss_it() {
     let mut agent = Agent::new();
     let id = agent.start(None);
-    agent.until("its input box is seen", |a| pane(a, id).input_seen.is_some());
+    agent.refreshing("its input box is seen", |a| pane(a, id).input_seen.is_some());
     done(now(&mut agent.app, None, press_keys(id, &["s", "u", "r", "v", "e", "y", "enter"])));
-    agent.until("the survey shows", |a| pane_screen(a, id).contains("0: Dismiss"));
+    agent.refreshing("the survey shows", |a| pane_screen(a, id).contains("0: Dismiss"));
 
     let shown = in_status(&mut agent.app, id);
     let refused = error(now(&mut agent.app, None, send_text(id, "2", true, false)));
     done(now(&mut agent.app, None, press_keys(id, &["0", "enter"])));
-    agent.until("the survey goes", |a| !pane_screen(a, id).contains("0: Dismiss"));
+    agent.refreshing("the survey goes", |a| !pane_screen(a, id).contains("0: Dismiss"));
     let gone = in_status(&mut agent.app, id);
     ask(&mut agent.app, None, send_text(id, "2", true, false));
     done(agent.answered("the agent records the prompt"));

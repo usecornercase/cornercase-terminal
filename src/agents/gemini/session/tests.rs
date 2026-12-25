@@ -224,12 +224,8 @@ fn a_process_the_agent_starts_during_the_scan_is_not_another_gemini() {
     fake.append(REPLY);
     let go = project.path().join("go");
     let parent = project.path().join("gemini");
-    crate::test_util::write_executable(
-        &parent,
-        &format!("#!/bin/sh\n{}\n\"$2\" \"$3\" \"$4\"\n", crate::test_util::gate("$1")),
-    );
+    crate::test_util::fake_agent(&parent, &format!("runs once there is\n{}", go.display()));
     let mut forker = std::process::Command::new(&parent)
-        .arg(&go)
         .arg(&fake.script)
         .arg(&fake.session)
         .arg(fake.dir.path())

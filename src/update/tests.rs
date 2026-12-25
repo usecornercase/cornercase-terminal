@@ -2,7 +2,7 @@ use rstest::rstest;
 
 use super::*;
 #[cfg(unix)]
-use crate::test_util::write_executable;
+use crate::test_util::write_executable_file;
 use crate::test_util::{FakeHttp, TempDir};
 
 fn assert_refused_as_not_running(result: Result<()>, exe: &Path) {
@@ -214,7 +214,7 @@ pub(crate) mod replace {
     fn archive_for(tmp: &TempDir, target: &str, script: &str) -> Vec<u8> {
         let dir = tmp.path().join("build").join(format!("cornercase-{target}"));
         fs::create_dir_all(&dir).expect("archive folder");
-        write_executable(&dir.join("cornercase"), script);
+        write_executable_file(&dir.join("cornercase"), script);
         let file = tmp.path().join("build.tar.gz");
         let status = Command::new("tar")
             .arg("-czf")

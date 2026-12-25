@@ -7,7 +7,7 @@ use super::App;
 use super::control::boundary::takes_a_bots_enter;
 use super::event::Start;
 use super::toast::Toast;
-use crate::agents::launch::{self, Launch, Refusal, Step, Trust};
+use crate::agents::launch::{self, Launch, Pace, Refusal, Step, Trust};
 use crate::agents::{self, PaneShell};
 use crate::config::Config;
 use crate::error::Result;
@@ -30,6 +30,7 @@ pub(super) enum Launched {
 pub(super) struct Launches {
     list: Vec<Launch>,
     trust_prompt: agents::TrustPrompt,
+    pace: Pace,
 }
 
 impl Launches {
@@ -80,6 +81,11 @@ impl Launches {
     }
 
     #[cfg(test)]
+    pub(super) fn set_pace(&mut self, pace: Pace) {
+        self.pace = pace;
+    }
+
+    #[cfg(test)]
     pub(super) fn list(&self) -> &[Launch] {
         &self.list
     }
@@ -92,16 +98,20 @@ impl Launches {
 }
 
 impl App {
+    fn launch_trust(&self) -> Trust {
+        if self.config.accept_trust_prompts { Trust::Accepted } else { Trust::LeftToYou }
+    }
+
     pub(super) fn drive_launches(&mut self, now: Instant) {
         if self.agents.launches.list.is_empty() {
             return;
         }
         let held = self.held_launch_panes();
         let (bots, mut barred) = (self.bot_request_keys(), Vec::new());
+        let (pace, read, trust) = (self.agents.launches.pace, self.agents.watched(), self.launch_trust());
         let regex = self.agents.launches.trust_prompt.regex(&self.config.trust_prompt_pattern);
         let asks = |screen: &str| regex.is_some_and(|re| agents::asks_trust(re, screen));
-        let trust = if self.config.accept_trust_prompts { Trust::Accepted } else { Trust::LeftToYou };
-        let round = Round { now, trust, asks: &asks };
+        let round = Round { now, trust, asks: &asks, pace, read };
         let mut out = Outcomes::default();
         let mut finished = Vec::new();
         let starting: Vec<u64> = self.agents.launches.list.iter().map(|launch| launch.term).collect();
@@ -192,6 +202,8 @@ struct Round<'a> {
     now: Instant,
     trust: Trust,
     asks: &'a dyn Fn(&str) -> bool,
+    pace: Pace,
+    read: Option<Instant>,
 }
 
 #[derive(Default)]
@@ -238,6 +250,8 @@ fn step_launch(launch: &mut Launch, term: &mut Term, round: &Round) -> Step {
     let emulator = &mut term.emulator;
     let mut screen = || emulator.active_contents().unwrap_or_default();
     let mut seen = launch::Seen {
+        pace: round.pace,
+        read: round.read,
         shell_in_foreground,
         bracketed_paste,
         agent,

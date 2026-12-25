@@ -216,6 +216,7 @@ fn answers(app: &mut App) -> Vec<Response> {
 }
 
 #[cfg(unix)]
+#[track_caller]
 fn answered(app: &mut App, rx: &Receiver<AppEvent>, what: &str) -> Response {
     let mut got = Vec::new();
     wait_until(what, || {
@@ -308,11 +309,7 @@ impl Agent {
         self.fake.signal("osc");
     }
 
-    fn until(&mut self, what: &str, cond: impl Fn(&App) -> bool) {
-        let (app, rx) = (&mut self.app, &self.rx);
-        pump_until(app, rx, what, |a| cond(a));
-    }
-
+    #[track_caller]
     fn refreshing(&mut self, what: &str, cond: impl Fn(&App) -> bool) {
         refreshing(&mut self.app, &self.rx, what, cond);
     }
@@ -321,6 +318,7 @@ impl Agent {
         pane(&self.app, id).agent.status()
     }
 
+    #[track_caller]
     fn answered(&mut self, what: &str) -> Response {
         answered(&mut self.app, &self.rx, what)
     }

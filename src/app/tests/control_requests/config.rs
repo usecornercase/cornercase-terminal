@@ -61,9 +61,10 @@ pub(super) fn shortcut(s: &mut Setup, status: u16) -> crate::test_util::FakeHttp
 #[test]
 fn get_lists_the_settings_with_their_values_defaults_and_notes() {
     let mut s = setup();
+    s.app.config.fetch_minutes = 9;
     let got = ok(&mut s, &json!({"action": "get"}));
     let fetch = setting(&got, "fetch_minutes");
-    assert_eq!((fetch.value.clone(), fetch.default.clone()), (json!(5), json!(5)));
+    assert_eq!((fetch.value.clone(), fetch.default.clone()), (json!(9), json!(5)));
     assert_eq!(setting(&got, "sidebar").choices.len(), 4);
     assert!(got.connections.iter().any(|c| c.key == "shortcut"));
     let listed = got.agents.iter().any(|agent| agent.name == "claude" && agent.reads_status && agent.flows);

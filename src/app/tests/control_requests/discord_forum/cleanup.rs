@@ -196,9 +196,7 @@ impl Posting {
     fn waits_a_while(&mut self) -> Vec<Order> {
         let mut got = Vec::new();
         for _ in 0..3 {
-            self.at = (self.at + Duration::from_secs(5)).max(Instant::now());
-            drain(&mut self.agent.app, &self.agent.rx);
-            self.agent.app.refresh(self.at);
+            self.turn(Duration::from_secs(5));
             got.extend(self.sent());
         }
         got

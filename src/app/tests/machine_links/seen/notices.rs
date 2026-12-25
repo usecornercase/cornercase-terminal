@@ -232,6 +232,7 @@ fn go_for_a_view_is_refused_and_picks_nothing() {
     assert!(refused.message.contains("drop --view"), "{}", refused.message);
 }
 
+#[track_caller]
 fn watch_until(rig: &mut Rig, what: &str, done: impl Fn(&App) -> bool) {
     let (app, rx) = (&mut rig.app, &rig.rx);
     wait_until(what, || {

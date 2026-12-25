@@ -61,10 +61,8 @@ fn dragging_a_border_resizes_the_shell_and_is_saved() {
     let (from, to, y) = (border.x + 1, border.x + 11, border.y + 2);
 
     app.send(format!("\x1b[<0;{from};{y}M\x1b[<32;{to};{y}M\x1b[<0;{to};{y}m").as_bytes());
-    app.send(b"stty size\r");
 
-    let pane = areas().pane.width - 10;
-    app.wait_for("the shell sees the narrower pane", |s| s.contains(&format!("{ROWS} {pane}")));
+    app.wait_for_shell_size("the shell sees the narrower pane", ROWS, areas().pane.width - 10);
     let widths = format!("\"projects\": {}", ui::SIDEBAR_WIDTH + 10);
     app.session.wait_for_saved("the widths are saved", |saved| saved.contains(&widths));
 }
@@ -108,16 +106,12 @@ fn a_pane_splits_from_its_menu_and_closes_on_exit() {
     app.wait_for("the pane menu opens", |s| s.contains("split right"));
     app.pick(at, &items, 0);
     app.wait_for("the divider shows", |s| screen_column(s, divider.x).iter().all(|c| *c == '│'));
-    app.send(b"stty size\r");
 
-    app.wait_for("the new shell has its half", |s| s.contains(&format!("{} {}", right.height, right.width)));
+    app.wait_for_shell_size("the new shell has its half", right.height, right.width);
     app.session.wait_for_saved("the layout is saved", |saved| saved.contains("\"right\""));
     app.send(b"exit\r");
     app.wait_for("the divider goes", |s| screen_column(s, divider.x).iter().all(|c| *c != '│'));
-    app.send(b"stty size\r");
-    app.wait_for("the first shell has the whole pane again", |s| {
-        s.contains(&format!("{} {}", pane().height, pane().width))
-    });
+    app.wait_for_shell_size("the first shell has the whole pane again", pane().height, pane().width);
 }
 
 fn screen_column(screen: &str, x: u16) -> Vec<char> {
