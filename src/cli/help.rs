@@ -323,8 +323,8 @@ window, or a view), so size can differ from rect. With --view ID it streams the 
 shows, at the view's size, and follows the view to other tabs (each line carries view and
 projection); it pauses while the view is inactive or has no size, and ends when the view closes.
 The window keeps showing what it showed, also when the tab is not the one on screen. It ends when the tab closes, the
-server stops or what reads it is gone (status 0); stopping it leaves the shells running. A reader that falls behind gets
-fewer lines, each complete.
+server stops or what reads it is gone (status 0); stopping it leaves the shells running. A reader that falls behind, or
+a slow connection with --remote, gets fewer lines, each with the state as it is by then.
 
 With --popup it streams the plugin popup open in the window (see `cornercase plugin run`) instead of a tab:
 one pane, its program's terminal, at the popup's own size, with `popup` naming the plugin and the action,
@@ -333,8 +333,8 @@ one pane, its program's terminal, at the popup's own size, with `popup` naming t
 With --patches, each line after the first carries only what changed since the line before: `base` is the
 revision it applies to, and each changed pane has its cursor and what changed of the rest (`lines` by
 row number, `copy` for rows that moved, `wrapped` whole). A complete line, without `base`, comes again
-whenever the layout, a size, the panes or the view change, after the reader fell behind, and when
-`cornercase redraw --surface ID` asks for one.
+whenever the layout, a size, the panes or the view change, sometimes after the reader fell behind, and
+when `cornercase redraw --surface ID` asks for one.
 
 Examples:
   cornercase surface --tab 3 --cols 120 --rows 40

@@ -11,15 +11,27 @@ impl Server {
         self.clients.iter().filter(|c| c.out.queued() < SURFACES_QUEUED).map(|c| c.id).collect()
     }
 
-    pub(super) fn surfaces(&mut self) {
+    fn surfaced(&mut self, id: u64, text: String, now: Instant) {
+        let Some(client) = self.client_mut(id) else { return };
+        let asks = client.pace.sent(text.len(), &[], now);
+        client.send(if asks {
+            ServerMessage::Paced { bytes: text.into_bytes(), asks: 1 }
+        } else {
+            ServerMessage::Response(text)
+        });
+    }
+
+    pub(super) fn surfaces(&mut self, now: Instant) {
         if !self.app.streams_surfaces() {
             return;
         }
+        let waiting: Vec<u64> = self.clients.iter().filter(|c| c.pace.room(now) == 0).map(|c| c.id).collect();
+        self.app.put_off_surfaces(&waiting, now);
         let ready = self.with_room();
         let mut ended = Vec::new();
-        for (id, surfaced) in self.app.render_surfaces(&ready, Instant::now()) {
+        for (id, surfaced) in self.app.render_surfaces(&ready, now) {
             match surfaced {
-                Surfaced::Frame(text) => self.send_to(id, ServerMessage::Response(text)),
+                Surfaced::Frame(text) => self.surfaced(id, text, now),
                 Surfaced::End => ended.push(id),
             }
         }

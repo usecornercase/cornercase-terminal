@@ -43,6 +43,7 @@ pub(crate) struct Mirror {
     pub(crate) surface: u64,
     pub(crate) tab: u64,
     pub(crate) projection: Option<u64>,
+    pub(crate) paced: bool,
     pub(crate) shown: Shown,
     held: usize,
 }
@@ -135,6 +136,7 @@ impl Mirror {
             surface: frame.surface,
             tab: frame.tab,
             projection: frame.projection,
+            paced: frame.paced,
             shown,
             held,
         }

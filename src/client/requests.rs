@@ -285,10 +285,7 @@ pub(crate) fn follow_held(
     if each(answer)? {
         return Ok(StreamEnd::Left);
     }
-    match follow_on(&mut link.reader, None, link.guard.remote.as_ref(), each) {
-        Err(Error::ServerLost) => Err(lost(link, Error::ServerLost)),
-        followed => followed,
-    }
+    follow_rest(link, None, each)
 }
 
 pub(crate) fn use_flow_when_free() -> Result<()> {
@@ -603,7 +600,7 @@ fn received(link: &mut Link, name: &'static str) -> Option<Result<String>> {
         Ok(Some(ServerMessage::Response(text))) => Some(Ok(text)),
         Ok(Some(ServerMessage::Rejected(_))) => Some(Err(Error::OldServer(name))),
         Err(e) if e.kind() == io::ErrorKind::InvalidData => Some(Err(Error::OldServer(name))),
-        Ok(Some(ServerMessage::Frame(_) | ServerMessage::Detached)) => None,
+        Ok(Some(ServerMessage::Frame(_) | ServerMessage::Paced { .. } | ServerMessage::Detached)) => None,
         Ok(Some(ServerMessage::Shutdown | ServerMessage::Restart(_))) => Some(Err(Error::ServerGone)),
         Ok(Some(message)) => {
             debug_assert!(message.window_only());
@@ -763,10 +760,20 @@ fn follow_link(
     mut each: impl FnMut(Value) -> Result<bool>,
 ) -> Result<StreamEnd> {
     let answer = ask_on(link, name, command)?;
+    let paced = answer["paced"] == true;
     if first && each(answer)? {
         return Ok(StreamEnd::Left);
     }
-    match follow_on(&mut link.reader, watched(console::stdout()), link.guard.remote.as_ref(), each) {
+    let _ = protocol::shown(&mut link.writer, u16::from(paced));
+    follow_rest(link, watched(console::stdout()), each)
+}
+
+fn follow_rest(
+    link: &mut Link,
+    out: Option<BorrowedFd<'_>>,
+    each: impl FnMut(Value) -> Result<bool>,
+) -> Result<StreamEnd> {
+    match follow_on(&mut link.reader, &mut link.writer, out, link.guard.remote.as_ref(), each) {
         Err(Error::ServerLost) => Err(lost(link, Error::ServerLost)),
         followed => followed,
     }
@@ -774,6 +781,7 @@ fn follow_link(
 
 fn follow_on(
     mut stream: impl Source,
+    mut back: impl Write,
     mut out: Option<BorrowedFd<'_>>,
     remote: Option<&Remote>,
     mut each: impl FnMut(Value) -> Result<bool>,
@@ -783,17 +791,18 @@ fn follow_on(
             stream.close();
             return Ok(StreamEnd::Left);
         }
-        match protocol::recv::<ServerMessage>(&mut stream) {
-            Ok(Some(ServerMessage::Response(text))) => {
-                if each(answered_through(&text, remote)?)? {
+        match protocol::recv::<ServerMessage>(&mut stream).map(|message| message.map(ServerMessage::said)) {
+            Ok(Some(Ok((text, asks)))) => {
+                if !text.is_empty() && each(answered_through(&text, remote)?)? {
                     return Ok(StreamEnd::Left);
                 }
+                let _ = protocol::shown(&mut back, asks);
             }
-            Ok(Some(ServerMessage::Detached)) => return Ok(StreamEnd::Detached),
-            Ok(Some(ServerMessage::Shutdown)) => return Ok(StreamEnd::Stopped),
-            Ok(Some(ServerMessage::Restart(_))) => return Ok(StreamEnd::Restarted),
-            Ok(Some(ServerMessage::Frame(_) | ServerMessage::Rejected(_))) => {}
-            Ok(Some(message)) => debug_assert!(message.window_only()),
+            Ok(Some(Err(ServerMessage::Detached))) => return Ok(StreamEnd::Detached),
+            Ok(Some(Err(ServerMessage::Shutdown))) => return Ok(StreamEnd::Stopped),
+            Ok(Some(Err(ServerMessage::Restart(_)))) => return Ok(StreamEnd::Restarted),
+            Ok(Some(Err(ServerMessage::Frame(_) | ServerMessage::Rejected(_)))) => {}
+            Ok(Some(Err(message))) => debug_assert!(message.window_only()),
             Ok(None) | Err(_) => return Err(Error::ServerLost),
         }
     }

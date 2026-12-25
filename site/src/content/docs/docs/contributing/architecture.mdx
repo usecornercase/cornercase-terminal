@@ -21,14 +21,14 @@ cornercase is a single Rust binary that plays two roles: a **server** that owns 
 
 - `src/main.rs` hands the arguments to `cli.rs`, which parses them with `clap`: none for the client, `server`, or `kill-server`; `restart` restarts the server; `update` installs the latest release and restarts the server; `--version` only prints the version; the [commands for scripts and agents](../../guides/scripts-and-agents/) send one request to the running server and print its answer.
 - The **client** (`client.rs`) starts the server if needed, queries the outer terminal's colours and name, sets up raw mode, mouse capture, bracketed paste and the kitty keyboard flags, sends a `Hello`, then has two jobs: write every frame it receives to stdout, and decode keyboard, mouse and paste input into crossterm events and send them to the server. Its input decoder drops late startup replies and recovers from malformed input; a lost terminal detaches the window.
-- The **server** (`server.rs`) owns the `App`, every PTY and every emulator. It renders a ratatui frame for each client and sends the bytes.
+- The **server** (`server.rs`) owns the `App`, every PTY and every emulator. It renders a ratatui frame for each client and sends the bytes that turn what the client's terminal shows into it.
 
 ## The server loop
 
 The accept thread, one reader thread per client, the signal thread and a forwarder for PTY output all send `ServerEvent`s down one `mpsc` channel. Each turn of the loop:
 
 1. drives pending agent launches, answers the waits of the commands for scripts whose condition holds and, at most once a second, looks for new git worktrees;
-2. draws one frame per client;
+2. draws one frame per client. A client whose terminal has not shown enough of what it was sent, on a slow connection, waits: it gets the screen as it is once there is room, not every one in between (see [`design/drawing.md`](https://github.com/usecornercase/cornercase-terminal/blob/main/design/drawing.md));
 3. lets the session `Saver` decide whether to write the session to disk;
 4. waits for an event or a 500 ms tick, then drains everything queued, feeding input and PTY output to the `App`.
 
@@ -177,8 +177,8 @@ Each holds a model and its own I/O jobs, and never uses `app` or `ui`.
 | `client.rs` | Terminal setup and teardown. `client/window.rs` forwards events, writes frames and reconnects a remote window, `client/probe.rs` asks the outer terminal for its colours and what it can show, `client/requests.rs` sends a command's request, `client/server_process.rs` starts and stops the server (`kill-server`). |
 | `control.rs` | The JSON of requests and answers, shared by the commands and the server. |
 | `protocol.rs` | Messages and framing. |
-| `remote.rs` | `cornercase remote`: the ssh command, the proxy at the other end and reconnecting. |
-| `server.rs` | The daemon: owns `App` and every terminal, accepts clients, draws a frame per client. |
+| `remote.rs` | `cornercase remote`: the ssh command, the proxy at the other end, which deflates what it sends (`remote/inflated.rs` reads it), and reconnecting. |
+| `server.rs` | The daemon: owns `App` and every terminal, accepts clients, draws a frame per client. `server/paint.rs` writes the bytes of a frame, `server/pace.rs` decides how many a client can take now. |
 | `web/` | Browser access: the loopback listener, pairing, one WebSocket per browser as a client of the server, the vendored page, and `tailscale serve` (`web/tailscale.rs`). |
 
 <Aside type="note">

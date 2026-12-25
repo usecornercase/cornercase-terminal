@@ -350,6 +350,40 @@ mod frames {
         assert_eq!((first.as_str(), shown(rig.event()).as_str()), ("hello", "world"));
     }
 
+    fn answers(theirs: &mut UnixStream) -> usize {
+        theirs.set_read_timeout(Some(Duration::from_millis(50))).expect("a read timeout");
+        std::iter::from_fn(|| link::fake::shown(theirs).then_some(())).count()
+    }
+
+    #[test]
+    fn a_server_there_that_can_wait_is_told_so_and_answered_whenever_it_asks() {
+        let rig = Rig::new();
+        let (_view, mut surface) = rig.opened();
+        let mut first = complete(1, 1, "first");
+        first["ok"]["paced"] = json!(true);
+        say(&mut surface, &first);
+        assert_eq!((shown(rig.event()).as_str(), answers(&mut surface)), ("first", 1));
+
+        let asks = |text: String| ServerMessage::Paced { bytes: text.into_bytes(), asks: 1 };
+        protocol::send(&mut surface, &asks(patch(2, 1, "second").to_string())).expect("a frame that asks");
+        protocol::send(&mut surface, &asks(String::new())).expect("a check");
+        say(&mut surface, &patch(3, 2, "third"));
+
+        assert_eq!((shown(rig.event()).as_str(), shown(rig.event()).as_str()), ("second", "third"));
+        assert_eq!(answers(&mut surface), 2);
+    }
+
+    #[test]
+    fn a_server_there_that_does_not_say_it_can_wait_is_told_nothing() {
+        let rig = Rig::new();
+        let (_view, mut surface) = rig.opened();
+        say(&mut surface, &complete(1, 1, "first"));
+        say(&mut surface, &patch(2, 1, "second"));
+
+        assert_eq!((shown(rig.event()).as_str(), shown(rig.event()).as_str()), ("first", "second"));
+        assert_eq!(answers(&mut surface), 0);
+    }
+
     #[test]
     fn a_frame_of_an_older_projection_is_not_shown() {
         let rig = Rig::new();

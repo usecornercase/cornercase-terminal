@@ -94,6 +94,22 @@ pub(super) enum Side {
 }
 
 impl App {
+    pub(crate) fn scrolling(&self, area: Rect) -> Vec<Rect> {
+        let areas = self.layout(area).shown(self.screen.nav);
+        let mut columns = self.shown_panes(areas.pane);
+        columns.extend([areas.changes, areas.list, areas.workspaces_list, areas.agents_list]);
+        columns
+    }
+
+    fn shown_panes(&self, area: Rect) -> Vec<Rect> {
+        if let Some(screen) = self.watched().and_then(|watched| watched.screen.as_ref()) {
+            return screen.panes.iter().filter_map(|pane| ui::remote_rect(pane.rect, area)).collect();
+        }
+        let tab = self.tab().filter(|_| self.shown_remote().is_none() && !self.bots_page());
+        let split = tab.and_then(|tab| Some(tab.layout_by_index()?.visible(area, tab.active)));
+        split.map_or_else(|| vec![area], |panes| panes.into_iter().map(|(_, rect)| rect).collect())
+    }
+
     pub(super) fn sidebar(&self) -> config::Sidebar {
         config::Sidebar::from_setting(&self.config.sidebar)
     }

@@ -47,6 +47,8 @@ pub(crate) struct Replies {
     pub(crate) cell: Option<CellSize>,
     pub(crate) registers: Option<u32>,
     pub(crate) geometry: Option<(u32, u32)>,
+    pub(crate) status: bool,
+    pub(crate) margins: bool,
 }
 
 impl Replies {

@@ -10,9 +10,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime};
 
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers, MouseEventKind};
-use ratatui::backend::CrosstermBackend;
 use ratatui::layout::Rect;
-use ratatui::{Terminal, TerminalOptions, Viewport};
 
 use crate::app::{App, AppEvent, Streamed};
 use crate::control::start_server::SizeFrom;
@@ -38,13 +36,17 @@ use crate::version;
 
 mod backend;
 mod bots;
+mod drawing;
 mod images;
+mod pace;
+mod paint;
 mod startup;
 mod surfaces;
 mod windows;
 
-use backend::{CropBackend, FrameWriter};
+use drawing::{Screen, Unsent};
 use images::Graphics;
+use pace::Pace;
 use startup::Startup;
 
 const TICK: Duration = Duration::from_millis(500);
@@ -54,7 +56,6 @@ const SAVE_EVERY: Duration = Duration::from_millis(500);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(1);
 const EVENTS_QUEUED: usize = 1024;
 const SNAPSHOTS_QUEUED: usize = 4;
-const CLEAR_SCREEN: &[u8] = b"\x1b[H\x1b[2J";
 const OTHER_BUILD: &str = "the running cornercase server comes from another build. \
     Run `cornercase kill-server` (it closes all its terminals) and start cornercase again";
 
@@ -62,6 +63,7 @@ enum ServerEvent {
     App(AppEvent),
     Accepted(UnixStream),
     Message(u64, ClientMessage),
+    Shown(u64, Instant),
     Incompatible(u64),
     Gone(u64),
     Shutdown,
@@ -72,6 +74,7 @@ enum Step {
     Answer,
     Flush,
     Draw,
+    Deliver,
     Surfaces,
     Save,
     Event(ServerEvent),
@@ -84,6 +87,7 @@ impl Step {
             Self::Answer => "answer",
             Self::Flush => "flush",
             Self::Draw => "draw",
+            Self::Deliver => "deliver",
             Self::Surfaces => "surfaces",
             Self::Save => "save",
             Self::Event(ServerEvent::App(AppEvent::Output(..))) => "output",
@@ -92,6 +96,7 @@ impl Step {
             Self::Event(ServerEvent::Message(_, ClientMessage::Event(_))) => "input",
             Self::Event(ServerEvent::Message(_, ClientMessage::Request(_))) => "request",
             Self::Event(ServerEvent::Message(..)) => "message",
+            Self::Event(ServerEvent::Shown(..)) => "shown",
             Self::Event(ServerEvent::Incompatible(_) | ServerEvent::Gone(_)) => "client gone",
             Self::Event(ServerEvent::Shutdown) => "signal",
         }
@@ -100,7 +105,13 @@ impl Step {
     fn traced(&self) -> Option<Trace> {
         match self {
             Self::Refresh => Some(Trace::Refresh),
-            Self::Answer | Self::Flush | Self::Draw | Self::Surfaces | Self::Save => None,
+            Self::Answer
+            | Self::Flush
+            | Self::Draw
+            | Self::Deliver
+            | Self::Surfaces
+            | Self::Save
+            | Self::Event(ServerEvent::Shown(..)) => None,
             Self::Event(ServerEvent::App(ev)) if matches!(ev, AppEvent::Output(..)) || ev.remote_frame() => None,
             Self::Event(ServerEvent::App(ev)) if ev.echoes_a_flood() => Some(Trace::Flood),
             Self::Event(ServerEvent::Message(_, ClientMessage::Request(text)))
@@ -143,8 +154,6 @@ impl Outbox {
     }
 }
 
-type Screen = Terminal<CropBackend>;
-
 struct Client {
     id: u64,
     size: Option<(u16, u16)>,
@@ -158,7 +167,11 @@ struct Client {
     pointer: Option<pointer::Terminal>,
     shape: Option<pointer::Shape>,
     graphics: Graphics,
+    margins: bool,
     screen: Option<Screen>,
+    pace: Pace,
+    behind: bool,
+    unsent: Unsent,
     out: Outbox,
     writer: JoinHandle<()>,
     dropped: u64,
@@ -166,15 +179,39 @@ struct Client {
 }
 
 impl Client {
-    fn send(&self, msg: ServerMessage) {
+    fn new(id: u64, out: Outbox, writer: JoinHandle<()>) -> Self {
+        Self {
+            id,
+            size: None,
+            zone: "UTC".into(),
+            openers: Vec::new(),
+            machines: None,
+            used: 0,
+            notify: Channel::Bell,
+            browser: false,
+            sent: notify::Sent::default(),
+            pointer: None,
+            shape: None,
+            graphics: Graphics::default(),
+            margins: false,
+            screen: None,
+            pace: Pace::new(false, None),
+            behind: false,
+            unsent: Unsent::default(),
+            out,
+            writer,
+            dropped: 0,
+            held: None,
+        }
+    }
+
+    fn send(&mut self, msg: ServerMessage) {
+        self.deliver(Instant::now());
         self.out.send(msg);
     }
 
-    fn leave(&self, msg: ServerMessage) {
-        let closes = self.sent.closes();
-        if !closes.is_empty() {
-            self.send(ServerMessage::Frame(closes));
-        }
+    fn leave(&mut self, msg: ServerMessage) {
+        self.write(&self.sent.closes());
         self.send(msg);
     }
 
@@ -203,31 +240,6 @@ impl Client {
             self.send(ServerMessage::Response(text));
         }
         self.dropped = 0;
-    }
-
-    fn reset_screen(&mut self, area: Rect) {
-        let Some((width, height)) = self.size else { return };
-        self.send(ServerMessage::Frame(CLEAR_SCREEN.to_vec()));
-        self.graphics.reset(Instant::now());
-        let inner = CrosstermBackend::new(FrameWriter { buf: Vec::new(), out: self.out.clone() });
-        let visible = Rect::new(0, 0, width, height);
-        let backend = CropBackend { inner, area, visible, watched: None, damaged: false };
-        self.screen = Terminal::with_options(backend, TerminalOptions { viewport: Viewport::Fixed(area) }).ok();
-    }
-
-    fn draw(&mut self, app: &mut App, picture: Option<u64>, now: Instant) {
-        let (Some(screen), Some((cols, rows))) = (self.screen.as_mut(), self.size) else { return };
-        let sight = self.graphics.sight(Rect::new(0, 0, cols, rows), picture);
-        screen.backend_mut().watched = self.graphics.watched();
-        let mut placed = None;
-        let _ = screen.draw(|f| placed = app.draw(f, &sight, now));
-        if std::mem::take(&mut screen.backend_mut().damaged) {
-            self.graphics.damaged();
-        }
-        let bytes = self.graphics.after(picture, placed.as_ref(), now);
-        if !bytes.is_empty() {
-            self.send(ServerMessage::Frame(bytes));
-        }
     }
 }
 
@@ -386,7 +398,11 @@ fn forward_messages(id: u64, stream: &mut UnixStream, tx: &Sender<ServerEvent>) 
     loop {
         match protocol::recv::<ClientMessage>(stream) {
             Ok(Some(msg)) => {
-                if tx.send(ServerEvent::Message(id, msg)).is_err() {
+                let event = match msg {
+                    ClientMessage::Shown => ServerEvent::Shown(id, Instant::now()),
+                    msg => ServerEvent::Message(id, msg),
+                };
+                if tx.send(event).is_err() {
                     return None;
                 }
             }
@@ -469,6 +485,7 @@ impl Server {
         if self.due(Instant::now()) {
             self.contain(Step::Draw, run);
         }
+        self.contain(Step::Deliver, run);
         self.contain(Step::Surfaces, run);
         self.contain(Step::Save, run);
         ControlFlow::Continue(())
@@ -511,7 +528,8 @@ impl Server {
             Step::Answer => self.answer(),
             Step::Flush => self.flush(),
             Step::Draw => self.draw(),
-            Step::Surfaces => self.surfaces(),
+            Step::Deliver => self.deliver(),
+            Step::Surfaces => self.surfaces(Instant::now()),
             Step::Save => self.save(Instant::now()),
             Step::Event(ev) => return self.handle(ev),
         }
@@ -553,7 +571,7 @@ impl Server {
 
     fn answer(&mut self) {
         for (id, text) in self.app.take_answers() {
-            if let Some(client) = self.clients.iter().find(|c| c.id == id) {
+            if let Some(client) = self.client_mut(id) {
                 client.send(ServerMessage::Response(text));
             }
         }
@@ -599,8 +617,8 @@ impl Server {
         self.flush_pointer();
         let Self { app, clients, .. } = self;
         for bytes in app.take_host_writes() {
-            for client in clients.iter().filter(|c| c.screen.is_some()) {
-                client.send(ServerMessage::Frame(bytes.clone()));
+            for client in clients.iter_mut().filter(|c| c.screen.is_some()) {
+                client.write(&bytes);
             }
         }
         self.flush_notifications();
@@ -622,37 +640,8 @@ impl Server {
                 && client.shape != Some(shape)
             {
                 client.shape = Some(shape);
-                client.send(ServerMessage::Frame(terminal.encode(shape)));
+                client.write(&terminal.encode(shape));
             }
-        }
-    }
-
-    fn due(&self, now: Instant) -> bool {
-        let since = |at: Option<Instant>| at.map_or(Duration::MAX, |at| now.saturating_duration_since(at));
-        self.changed || since(self.drawn) >= TICK || (self.printed && since(self.printed_at) >= FRAME)
-    }
-
-    fn next_frame(&self, now: Instant) -> Option<Duration> {
-        let images = self.clients.iter().filter_map(|c| c.graphics.wake(now)).min();
-        let at = self.printed_at.filter(|_| self.printed);
-        let printed = at.map(|at| FRAME.saturating_sub(now.saturating_duration_since(at)));
-        printed.into_iter().chain(images).min()
-    }
-
-    fn draw(&mut self) {
-        let now = Instant::now();
-        self.drawn = Some(now);
-        if self.printed {
-            self.printed_at = Some(now);
-        }
-        self.changed = false;
-        self.printed = false;
-        let Self { app, clients, area, .. } = self;
-        let Some(area) = *area else { return };
-        app.resize(area);
-        let picture = app.picture();
-        for client in clients.iter_mut() {
-            client.draw(app, picture, now);
         }
     }
 
@@ -663,6 +652,7 @@ impl Server {
         match &ev {
             ServerEvent::App(AppEvent::Output(id, ..)) => self.printed = self.printed || self.app.shows(*id),
             ServerEvent::App(ev) if ev.remote_frame() => self.printed = true,
+            ServerEvent::Shown(..) => {}
             _ => {
                 self.changed = true;
                 self.app.touch_surfaces();
@@ -684,6 +674,7 @@ impl Server {
             ServerEvent::App(ev) => self.handle_app(ev),
             ServerEvent::Accepted(stream) => self.accept(stream),
             ServerEvent::Message(id, message) => return self.message(id, message),
+            ServerEvent::Shown(id, at) => self.shown(id, at),
             ServerEvent::Incompatible(id) => self.reject(id, OTHER_BUILD),
             ServerEvent::Gone(id) => self.remove(id),
         }
@@ -714,6 +705,8 @@ impl Server {
             ClientMessage::Graphics(graphics) => self.images_changed(id, graphics),
             ClientMessage::Machines(machines) => self.machines_changed(id, machines),
             ClientMessage::Tunnels(holding) => self.tunnels_reported(id, holding),
+            ClientMessage::Shown => self.shown(id, Instant::now()),
+            ClientMessage::Deflate => {}
         }
         ControlFlow::Continue(())
     }
@@ -761,26 +754,7 @@ impl Server {
         let out = Outbox { tx, queued: Arc::new(AtomicUsize::new(0)) };
         let writer = spawn_client_writer(stream, out_rx, Arc::clone(&out.queued));
         spawn_client_reader(id, reader, self.tx.clone());
-        let (notify, graphics) = (Channel::Bell, Graphics::default());
-        self.clients.push(Client {
-            id,
-            size: None,
-            zone: "UTC".into(),
-            openers: Vec::new(),
-            machines: None,
-            used: 0,
-            notify,
-            browser: false,
-            sent: notify::Sent::default(),
-            pointer: None,
-            shape: None,
-            graphics,
-            screen: None,
-            out,
-            writer,
-            dropped: 0,
-            held: None,
-        });
+        self.clients.push(Client::new(id, out, writer));
     }
 
     fn send_to(&mut self, id: u64, msg: ServerMessage) {
@@ -794,16 +768,16 @@ impl Server {
     }
 
     fn input(&mut self, id: u64, ev: Event) {
-        let shown = self.area;
         let Some(client) = self.client_mut(id).filter(|c| c.size.is_some()) else { return };
+        client.pace.used(Instant::now());
         if let Event::Resize(cols, rows) = ev {
             client.size = Some((cols, rows));
             self.fit(Some(id));
             return;
         }
         if let Event::FocusGained | Event::FocusLost = ev {
-            if let (Event::FocusGained, Some(area)) = (&ev, shown) {
-                client.reset_screen(area);
+            if ev == Event::FocusGained {
+                client.repaint();
             }
             self.app.window_focus(id, ev == Event::FocusGained, Instant::now());
             return;
@@ -898,7 +872,7 @@ impl Server {
         self.app.flush_heavy_learned();
         self.app.stop_background();
         self.answer();
-        for client in self.clients.drain(..) {
+        for mut client in self.clients.drain(..) {
             client.leave(self.restart.clone().map_or(ServerMessage::Shutdown, ServerMessage::Restart));
             let Client { out, screen, writer, .. } = client;
             drop((out, screen));
@@ -928,7 +902,11 @@ fn describe(ev: &ServerEvent) {
         }
         ServerEvent::Message(id, ClientMessage::Request(_)) => log::debug!("server", "request", client = id),
         ServerEvent::Message(id, ClientMessage::Hello(_)) => log::debug!("server", "hello", client = id),
-        ServerEvent::Message(..) | ServerEvent::Incompatible(_) | ServerEvent::Gone(_) | ServerEvent::Shutdown => {}
+        ServerEvent::Message(..)
+        | ServerEvent::Shown(..)
+        | ServerEvent::Incompatible(_)
+        | ServerEvent::Gone(_)
+        | ServerEvent::Shutdown => {}
     }
 }
 

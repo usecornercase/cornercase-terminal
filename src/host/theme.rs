@@ -10,6 +10,7 @@ pub(crate) const PALETTE_LEN: usize = 256;
 const THEMED_COLORS: usize = 16;
 const ESC: u8 = 0x1b;
 const BEL: u8 = 0x07;
+const SIDE_MARGINS: u32 = 69;
 const LIGHT_LUMINANCE: u32 = 128_000;
 const WHITE: usize = 7;
 const BRIGHT_BLACK: usize = 8;
@@ -77,7 +78,7 @@ impl HostTheme {
         for i in 0..THEMED_COLORS {
             let _ = write!(query, "\x1b]4;{i};?\x1b\\");
         }
-        query.push_str("\x1b[>q\x1b[c");
+        query.push_str("\x1b[>q\x1b[?69$p\x1b[5n\x1b[c");
         query
     }
 
@@ -175,6 +176,10 @@ impl ThemeProbe {
                 _ => {}
             },
             (None, false, b't') => self.apply_cell(&params),
+            (None, false, b'n') => self.replies.status = params == [Some(0)],
+            (Some(b'?'), true, b'y') => {
+                self.replies.margins = matches!(params[..], [Some(SIDE_MARGINS), Some(1 | 2)]);
+            }
             _ => {}
         }
     }

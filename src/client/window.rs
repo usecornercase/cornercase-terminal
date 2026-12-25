@@ -12,6 +12,7 @@ use ratatui::backend::{Backend, ClearType};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 
+pub(super) use self::asked::Asked;
 use self::imp::{Handle, read, watch_signals};
 use self::switch::Switch;
 use self::tunnels::{Ssh, Tunnels};
@@ -32,12 +33,15 @@ use crate::remote::{self, Stderr};
 use crate::ui::remote::{self as notice, Notice, Shown};
 use crate::{host::pointer, version};
 
+mod asked;
+mod mouse;
 mod switch;
 mod tunnels;
 
 enum Incoming {
     Input(Event),
     Activated(String),
+    Shown,
     OpenFailed(u64, Failed),
     InputEnded,
     Server(u64, Received),
@@ -56,6 +60,7 @@ enum Received {
 
 enum Next {
     Show(Vec<u8>),
+    Paced(Vec<u8>, u16),
     End(Ending),
     Reconnect,
     Sound(Cue),
@@ -70,6 +75,7 @@ enum Next {
 fn next(received: Received, reconnects: bool) -> Result<Next> {
     Ok(match received {
         Received::Message(ServerMessage::Frame(bytes)) => Next::Show(bytes),
+        Received::Message(ServerMessage::Paced { bytes, asks }) => Next::Paced(bytes, asks),
         Received::Message(ServerMessage::Rejected(reason)) => return Err(Error::Rejected(reason)),
         Received::Invalid => return Err(Error::Rejected(INCOMPATIBLE.into())),
         Received::Message(ServerMessage::Restart(_)) | Received::Ended if reconnects => Next::Reconnect,
@@ -149,10 +155,12 @@ struct Window<'a> {
     facts: Facts,
     graphics: Support,
     probe: String,
+    trip: Option<Duration>,
     tty: Option<String>,
     tmux_check: TmuxCheck,
     generation: u64,
     ids: u64,
+    asked: &'a mut Asked,
     out: Option<Sender<ClientMessage>>,
     guard: Option<Guard>,
     lost: Option<Lost>,
@@ -171,7 +179,7 @@ impl Window<'_> {
         let Link { reader, writer, guard } = link;
         self.remember(self.lost.is_some());
         let hello = self.hello(&self.target, &self.openers)?;
-        let out = spawn_writer(writer);
+        let out = spawn_writer(writer, &self.target);
         let _ = out.send(ClientMessage::Hello(Box::new(hello)));
         spawn_reader(self.generation, reader, self.tx.clone());
         self.out = Some(out);
@@ -210,6 +218,9 @@ impl Window<'_> {
             zone: crate::queue::clock::local_zone(),
             openers: openers.ids(),
             machines: Some(Self::machines_at(here)),
+            answers: self.asked.answers(),
+            trip: trip_to(here, self.trip),
+            margins: self.facts.replies.margins,
         })
     }
 
@@ -225,9 +236,14 @@ impl Window<'_> {
     fn handle(&mut self, incoming: Incoming) -> Result<Option<Ending>> {
         match incoming {
             Incoming::Signal | Incoming::InputEnded => Ok(Some(Ending::Detached)),
+            Incoming::Input(Event::Paste(text)) => self.paste(&text),
             Incoming::Input(ev) => self.input(ev),
             Incoming::Activated(token) => {
                 self.send_out(ClientMessage::Activated(token));
+                Ok(None)
+            }
+            Incoming::Shown => {
+                self.shown();
                 Ok(None)
             }
             Incoming::OpenFailed(generation, failed) => {
@@ -248,20 +264,36 @@ impl Window<'_> {
             }
             Incoming::Server(generation, received) if generation == self.generation => self.handle_server(received),
             Incoming::Server(id, received) if self.pending_id() == Some(id) => self.answered(received),
-            Incoming::Linked(generation, linked) if generation == self.generation => {
-                match linked {
-                    Ok(link) => self.link(link)?,
-                    Err(e) if remote::fatal(&e) => return Err(e),
-                    Err(e) => self.failed(&e)?,
-                }
-                Ok(None)
-            }
+            Incoming::Linked(generation, linked) if generation == self.generation => self.linked(linked),
             Incoming::Switched(id, linked) => {
                 self.switched(id, linked)?;
                 Ok(None)
             }
             Incoming::Server(..) | Incoming::Linked(..) => Ok(None),
         }
+    }
+
+    fn linked(&mut self, linked: Result<Link>) -> Result<Option<Ending>> {
+        match linked {
+            Ok(link) => self.link(link)?,
+            Err(e) if remote::fatal(&e) => return Err(e),
+            Err(e) => self.failed(&e)?,
+        }
+        Ok(None)
+    }
+
+    fn shown(&mut self) {
+        if self.asked.answered(self.generation, Instant::now()) {
+            self.send_out(ClientMessage::Shown);
+        }
+    }
+
+    fn paste(&mut self, text: &str) -> Result<Option<Ending>> {
+        let (text, answers) = self.asked.in_paste(text, self.generation, Instant::now());
+        for _ in 0..answers {
+            self.send_out(ClientMessage::Shown);
+        }
+        self.input(Event::Paste(text))
     }
 
     fn send_out(&self, message: ClientMessage) {
@@ -276,11 +308,10 @@ impl Window<'_> {
             return Ok(None);
         };
         match next {
-            Next::Show(bytes) => {
-                self.retries.showed();
-                let mut out = stdout();
-                out.write_all(&bytes)?;
-                out.flush()?;
+            Next::Show(bytes) => self.show(&bytes)?,
+            Next::Paced(bytes, asks) => {
+                self.asked.add(asks, self.generation, Instant::now());
+                self.show(&bytes)?;
             }
             Next::End(ending) => return Ok(Some(ending)),
             Next::Reconnect => self.lose()?,
@@ -300,6 +331,13 @@ impl Window<'_> {
             Next::Nothing => {}
         }
         Ok(None)
+    }
+
+    fn show(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.retries.showed();
+        let mut out = stdout();
+        out.write_all(bytes)?;
+        out.flush()
     }
 
     fn report_failure(&self) -> impl FnOnce(Failed) + Send + 'static {
@@ -481,8 +519,18 @@ struct TmuxCheck {
     again: bool,
 }
 
-pub(super) fn attach(link: Link, target: &Target, terminal: &mut DefaultTerminal, host: Host) -> Result<Ending> {
-    let Host { theme, facts, graphics, probe, tty, probe_timed_out, pointer } = host;
+fn trip_to(target: &Target, trip: Option<Duration>) -> Option<Duration> {
+    trip.filter(|_| !target.reconnects())
+}
+
+pub(super) fn attach(
+    link: Link,
+    target: &Target,
+    terminal: &mut DefaultTerminal,
+    host: Host,
+    asked: &mut Asked,
+) -> Result<Ending> {
+    let Host { theme, facts, graphics, probe, trip, tty, probe_timed_out, pointer } = host;
     let name = facts.replies.terminal.clone();
     let notify = notify::detect(name.as_deref(), env);
     let (tx, rx) = mpsc::channel();
@@ -497,10 +545,12 @@ pub(super) fn attach(link: Link, target: &Target, terminal: &mut DefaultTerminal
         facts,
         graphics,
         probe,
+        trip,
         tty,
         tmux_check: TmuxCheck::default(),
         generation: 0,
         ids: 0,
+        asked,
         out: None,
         guard: None,
         lost: None,
@@ -565,14 +615,15 @@ fn run_window(window: &mut Window<'_>, rx: &Receiver<Incoming>) -> Result<Ending
     }
 }
 
-fn spawn_writer(mut writer: Box<dyn Write + Send>) -> Sender<ClientMessage> {
+fn spawn_writer(mut writer: Box<dyn Write + Send>, target: &Target) -> Sender<ClientMessage> {
     let (tx, rx) = mpsc::channel();
+    let far = target.reconnects();
     thread::spawn(move || {
-        for msg in rx {
-            if protocol::send(&mut writer, &msg).is_err() {
-                return;
-            }
-        }
+        let _ = if far {
+            mouse::batched(&rx, |batch| protocol::send_all(&mut writer, batch))
+        } else {
+            rx.iter().try_for_each(|message| protocol::send(&mut writer, &message))
+        };
     });
     tx
 }
@@ -632,6 +683,7 @@ fn read_input(tx: &Sender<Incoming>, stop: &AtomicBool, probe_timed_out: bool) {
             tx.send(match input {
                 input::Input::Event(event) => Incoming::Input(event),
                 input::Input::Activated(token) => Incoming::Activated(token),
+                input::Input::Shown => Incoming::Shown,
             })
             .is_ok()
         },

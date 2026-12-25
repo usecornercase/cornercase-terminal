@@ -9,7 +9,7 @@ use serde_json::Value;
 use super::{Group, Shared, StreamEvent, Tell, reply};
 use crate::control::contract::{Code, Refusal};
 use crate::control::surface::COLS;
-use crate::control::terminal::InputEvent;
+use crate::control::terminal::{InputEvent, MouseKind};
 use crate::control::{Command, Focus, Input, Item, Ratio, Redraw, Scroll, Selection, SetView};
 use crate::machines::ask::LATE;
 use crate::machines::link::{self, Asked, Connect, Control, Envelope, Heard, Line};
@@ -129,11 +129,18 @@ fn joined(waiting: Option<&mut Order>, order: Order) -> Option<Order> {
             if (last.pane, last.popup, last.size) == (next.pane, next.popup, next.size)
                 && weight(&last.events) + weight(&next.events) <= JOINED_BYTES =>
         {
+            if next.events.first().is_some_and(is_move) {
+                last.events.pop_if(|waiting| is_move(waiting));
+            }
             last.events.extend(next.events);
             None
         }
         (_, order) => Some(order),
     }
+}
+
+fn is_move(event: &InputEvent) -> bool {
+    matches!(event, InputEvent::Mouse(mouse) if mouse.kind == MouseKind::Moved)
 }
 
 fn weight(events: &[InputEvent]) -> usize {

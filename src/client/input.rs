@@ -3,7 +3,7 @@ use std::io::{self, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
-use crossterm::event::Event;
+use crossterm::event::{Event, KeyCode};
 
 use crate::host::notify;
 use crate::os::fs::OpenOptionsExt;
@@ -11,6 +11,7 @@ use crate::protocol::ClientMessage;
 use crate::{log, panics, paths};
 
 pub(super) use imp::readable;
+pub(super) use parse::SHOWN;
 
 mod parse;
 
@@ -26,6 +27,7 @@ type Decode<'a> = dyn FnMut(&[u8], bool) -> io::Result<Option<Decoded>> + 'a;
 pub(crate) enum Input {
     Event(Event),
     Activated(String),
+    Shown,
 }
 
 impl From<Input> for ClientMessage {
@@ -33,6 +35,7 @@ impl From<Input> for ClientMessage {
         match input {
             Input::Event(event) => Self::Event(event),
             Input::Activated(token) => Self::Activated(token),
+            Input::Shown => Self::Shown,
         }
     }
 }
@@ -51,11 +54,13 @@ pub(super) struct Source<P: FnMut(Duration) -> io::Result<bool>, R: FnMut(&mut [
 pub(super) enum Decoded {
     Event(Event),
     Reply,
+    Shown,
 }
 
 #[derive(Default)]
 pub(crate) struct Parser {
     pending: Vec<u8>,
+    doubled: bool,
     since: Option<Instant>,
     replies_until: Option<Instant>,
     failures: u64,
@@ -67,7 +72,7 @@ impl Parser {
     }
 
     pub(crate) fn feed(&mut self, bytes: &[u8], full: bool, emit: &mut impl FnMut(Input) -> bool) -> bool {
-        self.feed_with(bytes, full, emit, &mut parse::parse_event)
+        self.typed_after_all(emit) && self.feed_with(bytes, full, emit, &mut parse::parse_event)
     }
 
     fn feed_with(
@@ -77,20 +82,49 @@ impl Parser {
         emit: &mut impl FnMut(Input) -> bool,
         decode: &mut Decode<'_>,
     ) -> bool {
-        if bytes.first() == Some(&0x1b) && self.pending == b"\x1b" {
-            self.reset();
-            if !emit(Input::Event(Event::Key(crossterm::event::KeyCode::Esc.into()))) {
+        for (at, &byte) in bytes.iter().enumerate() {
+            if !self.after_escape(byte, at == 0, emit) {
                 return false;
             }
-        }
-        for (at, &byte) in bytes.iter().enumerate() {
-            let more = at + 1 < bytes.len() || full;
+            let more = at + 1 < bytes.len() || full || self.doubled;
             let Some(remainder) = self.feed_byte(byte, more, emit, decode) else { return false };
             if !remainder.is_empty() && !self.feed_with(&remainder, full, emit, decode) {
                 return false;
             }
         }
         true
+    }
+
+    fn after_escape(&mut self, byte: u8, separate: bool, emit: &mut impl FnMut(Input) -> bool) -> bool {
+        if self.doubled && self.pending == b"\x1b" && byte == b'[' {
+            return true;
+        }
+        let doubled = std::mem::take(&mut self.doubled);
+        if self.pending != b"\x1b" {
+            return true;
+        }
+        if doubled {
+            self.reset();
+        } else if byte == 0x1b {
+            let goes_on = self.escape(emit);
+            self.doubled = !separate;
+            return goes_on;
+        }
+        true
+    }
+
+    fn typed_after_all(&mut self, emit: &mut impl FnMut(Input) -> bool) -> bool {
+        if !(self.doubled && self.since.is_some_and(|since| since.elapsed() >= ESC_WAIT)) {
+            return true;
+        }
+        let typed = self.pending.split_off(1);
+        self.reset();
+        self.feed(&typed, false, emit)
+    }
+
+    fn escape(&mut self, emit: &mut impl FnMut(Input) -> bool) -> bool {
+        self.reset();
+        emit(Input::Event(Event::Key(KeyCode::Esc.into())))
     }
 
     fn feed_byte(
@@ -175,6 +209,10 @@ impl Parser {
                 self.replies_until = Some(Instant::now() + REPLY_WAIT);
                 self.reset();
             }
+            Some(Ok(Some(Decoded::Shown))) => {
+                self.reset();
+                return emit(Input::Shown);
+            }
             Some(Err(_)) => self.reset(),
             Some(Ok(None)) => {
                 if self.pending.len() > SEQUENCE_LIMIT && !self.pending.starts_with(b"\x1b[200~") {
@@ -193,9 +231,11 @@ impl Parser {
     }
 
     pub(crate) fn idle(&mut self, emit: &mut impl FnMut(Input) -> bool) -> bool {
+        if self.doubled {
+            return self.typed_after_all(emit);
+        }
         if self.since.is_some_and(|since| since.elapsed() >= ESC_WAIT) && self.pending == b"\x1b" {
-            self.reset();
-            return emit(Input::Event(Event::Key(crossterm::event::KeyCode::Esc.into())));
+            return self.escape(emit);
         }
         if self.since.is_some_and(|since| since.elapsed() >= ESC_WAIT) && reply_prefix(&self.pending) {
             let bytes = std::mem::take(&mut self.pending);
@@ -218,7 +258,7 @@ impl Parser {
     }
 
     fn wait(&self) -> Duration {
-        let hold = if self.pending == b"\x1b" || reply_prefix(&self.pending) {
+        let hold = if self.doubled || self.pending == b"\x1b" || reply_prefix(&self.pending) {
             ESC_WAIT
         } else if reply(&self.pending).is_some() {
             REPLY_WAIT
@@ -230,6 +270,7 @@ impl Parser {
 
     pub(super) fn reset(&mut self) {
         self.pending.clear();
+        self.doubled = false;
         self.since = None;
     }
 }

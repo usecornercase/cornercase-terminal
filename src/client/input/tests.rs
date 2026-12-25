@@ -28,6 +28,11 @@ fn key(c: char) -> Event {
     Event::Key(KeyCode::Char(c).into())
 }
 
+fn pressed_at(column: u16, row: u16) -> Event {
+    let kind = MouseEventKind::Down(MouseButton::Left);
+    Event::Mouse(MouseEvent { kind, column, row, modifiers: KeyModifiers::NONE })
+}
+
 #[rstest]
 #[case::sixel(b"\x1b[?1;0;256S", None)]
 #[case::geometry(b"\x1b[?2;0;1000;570S", None)]
@@ -50,15 +55,7 @@ fn late_replies_leave_the_next_click_and_key_alone(#[case] reply: &[u8], #[case]
     let click = b"\x1b[<0;8;5M";
     let stream = [reply, click, b"z"].concat();
     let mut expected: Vec<Input> = token.map(activated).into_iter().collect();
-    expected.extend([
-        Input::Event(Event::Mouse(MouseEvent {
-            kind: MouseEventKind::Down(MouseButton::Left),
-            column: 7,
-            row: 4,
-            modifiers: KeyModifiers::NONE,
-        })),
-        Input::Event(key('z')),
-    ]);
+    expected.extend([Input::Event(pressed_at(7, 4)), Input::Event(key('z'))]);
     assert_eq!(events(&stream), expected);
     for at in 1..stream.len() {
         let mut parser = Parser::new(true);
@@ -130,9 +127,19 @@ fn a_parser_panic_discards_its_bytes_and_keeps_the_rest_of_the_read() {
 
 #[test]
 fn replies_inside_a_paste_are_text() {
-    let text = "hello \x1b]4;1;rgb:ff/00/00\x07 \x1b[?1;0;256S \x1b]99;i=x;\x1b\\";
+    let text = "hello \x1b]4;1;rgb:ff/00/00\x07 \x1b[?1;0;256S \x1b[0n\x1b]99;i=x;\x1b\\";
     let stream = format!("\x1b[200~{text}\x1b[201~");
     assert_eq!(events(stream.as_bytes()), [Event::Paste(text.into())]);
+}
+
+#[test]
+fn an_answer_to_a_mark_says_it_was_shown_and_presses_no_key() {
+    assert_eq!(events(b"a\x1b[0nb"), [Input::Event(key('a')), Input::Shown, Input::Event(key('b'))]);
+}
+
+#[test]
+fn another_status_report_is_dropped() {
+    assert_eq!(events(b"\x1b[3nb"), [key('b')]);
 }
 
 #[test]
@@ -204,6 +211,74 @@ fn consecutive_escapes_keep_the_original_read_boundaries(
     parser.since = Instant::now().checked_sub(ESC_WAIT);
     parser.idle(&mut emit);
     assert_eq!(received, vec![Event::Key(KeyCode::Esc.into()); count]);
+}
+
+#[rstest]
+#[case::an_answer(b"\x1b\x1b[0n", Input::Shown)]
+#[case::the_mouse(b"\x1b\x1b[<0;8;5M", Input::Event(pressed_at(7, 4)))]
+#[case::an_arrow(b"\x1b\x1b[C", Input::Event(Event::Key(KeyCode::Right.into())))]
+fn escape_right_before_a_sequence_in_the_same_read_is_a_key_of_its_own(#[case] bytes: &[u8], #[case] next: Input) {
+    assert_eq!(events(bytes), [Input::Event(Event::Key(KeyCode::Esc.into())), next]);
+}
+
+#[rstest]
+#[case::a_letter(b"\x1b\x1bx", 'x')]
+#[case::a_bracket(b"\x1b\x1b[", '[')]
+fn escape_twice_before_a_key_in_the_same_read_is_still_one_escape(#[case] bytes: &[u8], #[case] next: char) {
+    let mut parser = Parser::default();
+    let mut received = Vec::new();
+    let mut emit = |event| {
+        received.push(event);
+        true
+    };
+    parser.feed(bytes, false, &mut emit);
+    parser.since = Instant::now().checked_sub(ESC_WAIT);
+    parser.idle(&mut emit);
+
+    assert_eq!(received, [Event::Key(KeyCode::Esc.into()), key(next)]);
+}
+
+#[test]
+fn a_bracket_typed_long_after_escape_twice_in_one_read_is_a_key() {
+    let mut parser = Parser::default();
+    let mut received = Vec::new();
+    let mut emit = |event| {
+        received.push(event);
+        true
+    };
+    parser.feed(b"\x1b\x1b", false, &mut emit);
+    parser.since = Instant::now().checked_sub(ESC_WAIT);
+    parser.feed(b"[", false, &mut emit);
+    parser.feed(b"x", false, &mut emit);
+
+    assert_eq!(received, [Event::Key(KeyCode::Esc.into()), key('['), key('x')]);
+}
+
+#[test]
+fn what_may_follow_escape_twice_bounds_the_next_poll_too() {
+    let mut parser = Parser::default();
+    parser.feed(b"\x1b\x1b[", false, &mut |_| true);
+    parser.since = Instant::now().checked_sub(ESC_WAIT);
+
+    assert_eq!(parser.wait(), Duration::ZERO);
+}
+
+#[rstest]
+#[case::short_reads(false)]
+#[case::full_reads(true)]
+fn an_answer_right_after_escape_is_read_wherever_the_read_ends(#[case] full: bool) {
+    let stream = b"\x1b\x1b[0n";
+    for at in 1..stream.len() {
+        let mut parser = Parser::default();
+        let mut received = Vec::new();
+        let mut emit = |input| {
+            received.push(input);
+            true
+        };
+        parser.feed(&stream[..at], full, &mut emit);
+        parser.feed(&stream[at..], false, &mut emit);
+        assert_eq!(received, [Input::Event(Event::Key(KeyCode::Esc.into())), Input::Shown], "split at {at}");
+    }
 }
 
 #[rstest]

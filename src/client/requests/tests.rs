@@ -5,6 +5,7 @@ use crate::control::Response;
 use crate::os::socket::UnixStream;
 
 mod held;
+mod paced;
 
 fn old_server(answer: ServerMessage) -> Result<Value> {
     let (ours, mut theirs) = UnixStream::pair().expect("a socket pair");
@@ -56,7 +57,7 @@ mod how_a_follow_ends {
         protocol::send(&mut theirs, &message).expect("the end");
         let mut heard = Vec::new();
 
-        let ended = follow_on(ours, None, None, |value| {
+        let ended = follow_on(ours, io::sink(), None, None, |value| {
             heard.push(value);
             Ok(false)
         });
@@ -369,7 +370,8 @@ mod a_follow {
             let (told, heard) = mpsc::channel();
             let (done, ended) = mpsc::channel();
             thread::spawn(move || {
-                let followed = follow_on(ours, watched(out.as_fd()), None, |value| Ok(told.send(value).is_err()));
+                let told = |value| Ok(told.send(value).is_err());
+                let followed = follow_on(ours, io::sink(), watched(out.as_fd()), None, told);
                 let _ = done.send(followed.map_err(|e| e.to_string()));
             });
             Self { server, heard, ended }
@@ -977,7 +979,7 @@ mod an_answer_through_another_machine {
         protocol::send(&mut server, &ServerMessage::Response(r#"{"ok":{"n":1}}"#.into())).expect("a message");
         protocol::send(&mut server, &ServerMessage::Response(text)).expect("a message");
 
-        let followed = follow_on(ours, None, Some(&vps()), |_| Ok(false));
+        let followed = follow_on(ours, io::sink(), None, Some(&vps()), |_| Ok(false));
 
         assert!(matches!(&followed, Err(Error::Control(message)) if message == NAMED), "{followed:?}");
     }
