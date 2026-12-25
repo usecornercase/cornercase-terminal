@@ -216,8 +216,8 @@ fn peer_here(home: Option<&Path>, folder: Option<PathBuf>, (shared, cwd): (&Path
     if home.is_some_and(|home| home != shared) {
         return None;
     }
-    let place = folder.or_else(|| home.map(|_| cwd.to_path_buf()))?;
-    Some(place == cwd)
+    let here = folder.or_else(|| home.map(|_| cwd.to_path_buf()))? == cwd;
+    (home.is_some() || here).then_some(here)
 }
 
 fn named_account(root: Option<&Path>, home: &Path) -> Option<CodexAccount> {

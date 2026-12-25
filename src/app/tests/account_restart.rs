@@ -444,7 +444,9 @@ fn a_codex_without_a_known_chat_takes_only_its_own_options_to_the_new_account(#[
     accounts::add(&root, Known::Codex, "personal", None).expect("personal");
     let fake = FakeCodex::new("019a1234-5678-7000-8000-000000000001", "gpt-5.4", false);
     app.open_project(project.path().to_path_buf(), AREA).expect("open the project");
-    type_line(&mut app, &format!("{} {args}", agents::quote(&fake.native("first").to_string_lossy())));
+    let quoted = |path: &Path| agents::quote(&path.to_string_lossy());
+    let line = format!("env -u CODEX_HOME HOME={} {} {args}", quoted(config.path()), quoted(&fake.native("first")));
+    type_line(&mut app, &line);
     refreshing(&mut app, &rx, "codex is known", |a| a.term().is_some_and(|term| term.agent.agent() == Some("codex")));
     let restarted = bin.path().join("codex");
     write_executable(&restarted, "#!/bin/sh\necho \"restarted:${*:+ $*}.\"\n");

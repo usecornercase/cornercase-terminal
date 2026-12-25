@@ -90,7 +90,7 @@ fn a_peer_naming_the_known_thread_revokes_folder_recovery() {
 #[case::another_folder(Some("home"), Some("there"), Some(false))]
 #[case::unreadable_folder(Some("home"), None, Some(true))]
 #[case::unreadable_home_and_folder(None, None, None)]
-#[case::unreadable_home_in_another_folder(None, Some("there"), Some(false))]
+#[case::unreadable_home_in_another_folder(None, Some("there"), None)]
 #[case::unreadable_home_in_the_same_folder(None, Some("here"), Some(true))]
 fn a_peer_counts_as_here_unless_it_is_proven_to_be_elsewhere(
     #[case] home: Option<&str>,
