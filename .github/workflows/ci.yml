@@ -48,7 +48,7 @@ jobs:
         run: cargo clippy --target ${{ matrix.target }} --all-targets --all-features --locked -- -D warnings
 
   test:
-    name: tests (${{ matrix.os }})
+    name: tests (${{ matrix.os }}${{ matrix.part && format(', {0} of 2', matrix.part) }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
@@ -56,6 +56,12 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04
+            part: 1
+            timeout: 30
+            threads: 8
+            debug: line-tables-only
+          - os: ubuntu-24.04
+            part: 2
             timeout: 30
             threads: 8
             debug: line-tables-only
@@ -80,7 +86,7 @@ jobs:
         with:
           prefix-key: v1-rust
           cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.part != 2 }}
 
       - uses: taiki-e/install-action@v2
         with:
@@ -93,12 +99,14 @@ jobs:
       - name: tests
         env:
           NEXTEST_DOUBLE_SPAWN: 0
-        run: cargo nextest run --locked --profile ci --test-threads ${{ matrix.threads }}
+        run: >-
+          cargo nextest run --locked --profile ci --test-threads ${{ matrix.threads }}
+          ${{ matrix.part && format('--partition slice:{0}/2', matrix.part) }}
 
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: junit-${{ matrix.os }}
+          name: junit-${{ matrix.os }}${{ matrix.part && format('-{0}', matrix.part) }}
           path: target/nextest/ci/junit.xml
           retention-days: 14
           overwrite: true
