@@ -1,3 +1,47 @@
+mod locale {
+    use rstest::rstest;
+
+    use super::super::locale_override;
+
+    #[rstest]
+    #[case::missing([None; 3], Some("UTF-8"), Some("UTF-8"))]
+    #[case::empty([Some(""); 3], Some("C.utf8"), Some("C.utf8"))]
+    #[case::unavailable([None, Some(""), None], None, None)]
+    #[case::all([Some("C"), None, None], Some("UTF-8"), None)]
+    #[case::ctype([None, Some("UTF-8"), None], Some("C.utf8"), None)]
+    #[case::lang([None, None, Some("es_ES.UTF-8")], Some("UTF-8"), None)]
+    #[case::posix([Some(""), None, Some("POSIX")], Some("UTF-8"), None)]
+    #[case::legacy([None, Some("de_DE.ISO-8859-1"), Some("")], Some("UTF-8"), None)]
+    #[case::mixed([Some("C.utf8"), Some("C"), Some("fr_FR.UTF-8")], Some("UTF-8"), None)]
+    fn only_a_missing_locale_needs_a_fallback(
+        #[case] values: [Option<&str>; 3],
+        #[case] fallback: Option<&'static str>,
+        #[case] expected: Option<&str>,
+    ) {
+        let env = locale_override(values.map(|value| value.map(Into::into)), || fallback);
+        assert_eq!(env, expected.map(|value| ("LC_CTYPE".into(), value.into())));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[rstest]
+    #[case::prefer_c("en_US.utf8\nC.UTF-8\n", Some("C.UTF-8"))]
+    #[case::listed_spelling("C\nC.utf8\nPOSIX\n", Some("C.utf8"))]
+    #[case::another_locale("C\nes_ES.UtF8\n", Some("es_ES.UtF8"))]
+    #[case::with_modifier("C\nPOSIX\nsr_RS.utf8@latin\n", Some("sr_RS.utf8@latin"))]
+    #[case::modifier_is_not_the_codeset("sr_RS.ISO-8859-2@utf8\n", None)]
+    #[case::no_match("C\nPOSIX\nutf8\nxx.notutf8\nyy.utf8x\n", None)]
+    #[case::empty("", None)]
+    fn linux_uses_a_listed_utf8_locale(#[case] names: &str, #[case] expected: Option<&str>) {
+        assert_eq!(super::super::imp::listed_utf8(names), expected);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_passes_the_locale_through() {
+        assert_eq!(super::super::imp::utf8_locale(), None);
+    }
+}
+
 #[cfg(unix)]
 mod on_unix {
     use std::ffi::OsString;

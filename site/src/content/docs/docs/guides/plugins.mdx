@@ -225,6 +225,8 @@ A program that draws cornercase itself keeps them running with [`cornercase plug
 
 Commands also inherit the server's environment (or, for window processes, the window's, or that of the `plugin windows` running them), including `CORNERCASE_SOCKET` when it is set, so `cornercase` reaches the right server. Claude Code's session variables and the issue trackers' token variables (`SHORTCUT_API_TOKEN`, `LINEAR_API_KEY`, `JIRA_API_TOKEN`, `PLANE_API_KEY`) are removed.
 
+Actions, popups, event hooks and services get the same [UTF-8 character locale](../../reference/files-and-environment/#set-by-cornercase-in-every-pane) as new panes when the server starts without a locale.
+
 ## An example
 
 A plugin that sends a desktop notification when an agent needs you, adds **show pane id** to the pane menu, and has a **Nudge** button that lists every pane in a popup:

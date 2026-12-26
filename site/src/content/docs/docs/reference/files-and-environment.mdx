@@ -168,6 +168,7 @@ They are set only for the project's [setup and teardown](../../guides/worktrees/
 | Variable | Value | Why |
 | --- | --- | --- |
 | `TERM` | `xterm-256color` | Tells programs what the emulator supports. |
+| `LC_CTYPE` | `UTF-8` on macOS, an installed UTF-8 locale on Linux if available | Only when the server started with `LC_ALL`, `LC_CTYPE` and `LANG` all unset or empty. This lets programs such as `pbcopy` read accented letters correctly. Linux uses a UTF-8 locale from `/usr/bin/locale -a`, preferring `C` in UTF-8. |
 | `CORNERCASE` | `1` | Lets scripts know they run inside cornercase, and stops `cornercase` from opening its window inside itself. |
 | `CORNERCASE_PANE` | The pane's id | Tells the [commands for scripts and agents](../../guides/scripts-and-agents/#ids-and-where-commands-act) which pane they run in. |
 | `OSC7577_TOKEN` | A fresh token in each macOS shell pane; editor tabs and plugin popups get none | Lets eligible local Codex sessions report their thread. cornercase discards inherited values of this variable and `PROGRAM_RESUME_TOKEN` when it starts a pane. |

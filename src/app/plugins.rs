@@ -20,6 +20,7 @@ use crate::plugins::{Context, Kind, Places, Plugin, Registry, Supervisor, Watch,
 use crate::project::Hierarchy;
 use crate::protocol;
 use crate::settings::PluginRow;
+use crate::term::shell;
 use crate::ui;
 
 const CHECK_EVERY: Duration = Duration::from_secs(1);
@@ -126,7 +127,9 @@ fn home_folder() -> PathBuf {
 }
 
 fn server_env() -> Vec<(String, String)> {
-    vec![(protocol::NESTED_ENV.to_string(), "1".to_string())]
+    let mut env = vec![(protocol::NESTED_ENV.to_string(), "1".to_string())];
+    env.extend(shell::pane_locale());
+    env
 }
 
 fn action_env(ids: &control::Ids, action: &Action, context: Context) -> Vec<(String, String)> {

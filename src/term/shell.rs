@@ -1,9 +1,25 @@
+use std::ffi::OsString;
 use std::path::Path;
 
 use crate::config;
 use crate::text;
 
 pub(crate) use imp::{default, found};
+
+pub(crate) fn pane_locale() -> Option<(String, String)> {
+    let values = ["LC_ALL", "LC_CTYPE", "LANG"].map(std::env::var_os);
+    locale_override(values, imp::utf8_locale)
+}
+
+fn locale_override(
+    values: [Option<OsString>; 3],
+    fallback: impl FnOnce() -> Option<&'static str>,
+) -> Option<(String, String)> {
+    if values.into_iter().flatten().any(|value| !value.is_empty()) {
+        return None;
+    }
+    fallback().map(|locale| ("LC_CTYPE".into(), locale.into()))
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Found {
@@ -41,6 +57,43 @@ mod imp {
     const NOT_FOUND: &str = "it was not found on the PATH";
     const NO_PROGRAM: &str = "there is no program there";
     const RELATIVE: &str = "use a full path, one starting with ~/, or a name on the PATH";
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn utf8_locale() -> Option<&'static str> {
+        static LOCALE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+        LOCALE.get_or_init(installed_locale).as_deref()
+    }
+
+    #[cfg(target_os = "linux")]
+    fn installed_locale() -> Option<String> {
+        let output = std::process::Command::new("/usr/bin/locale").arg("-a").env("LC_ALL", "C").output().ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        listed_utf8(std::str::from_utf8(&output.stdout).ok()?).map(str::to_owned)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn listed_utf8(names: &str) -> Option<&str> {
+        let mut first = None;
+        for name in names.lines() {
+            let Some((base, suffix)) = name.split_once('.') else { continue };
+            let codeset = suffix.split_once('@').map_or(suffix, |(codeset, _)| codeset);
+            if !codeset.eq_ignore_ascii_case("utf8") && !codeset.eq_ignore_ascii_case("utf-8") {
+                continue;
+            }
+            if base.eq_ignore_ascii_case("C") {
+                return Some(name);
+            }
+            first.get_or_insert(name);
+        }
+        first
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub(super) fn utf8_locale() -> Option<&'static str> {
+        cfg!(target_os = "macos").then_some("UTF-8")
+    }
 
     pub(crate) fn default() -> String {
         std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into())
@@ -108,6 +161,10 @@ mod imp {
     const NETWORK: &str = "it is on the network, which would hold up every new pane";
     const NOT_EXE: &str = "Windows starts only an .exe or a .com";
     const WSL: &str = "WSL runs Linux, whose folders and programs cornercase cannot follow from Windows";
+
+    pub(super) fn utf8_locale() -> Option<&'static str> {
+        None
+    }
 
     pub(super) struct Env<'a> {
         pub(super) path: Option<&'a OsStr>,
