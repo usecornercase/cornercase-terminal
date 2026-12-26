@@ -2,6 +2,10 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.40
+
+- **Accented text copied from a new pane on macOS keeps its accents.** When the server starts without a locale, programs such as `pbcopy` now read `devolución` as UTF-8. Linux panes also use UTF-8 when available. cornercase respects any locale you set.
+
 ## 0.14.39
 
 - **Codex tabs return to their own conversations after a restart, also when several share a folder.** A tab opened with `codex resume <id>`, as cornercase does when it restores one, can keep its chat even when other tabs share its folder, and on macOS Codex can also tell cornercase which chat a tab shows. Two new chats in the same folder that cornercase cannot tell apart open as shells instead of risking the wrong conversation. Where Codex does not report its chat, as on Linux and Windows, an old chat picked inside Codex (with `/resume` or its picker) is no longer identified in a tab started with `codex resume <id>`, as restored tabs are, or once cornercase has seen Codex in another folder on that account, so that tab restarts as a shell. In a tab started with `codex resume <id>`, such a chat, or a `/new` one beside a second Codex in the same folder, does not replace the first at once: for up to about a minute, until Codex's app-server closes the first chat, a restart can still bring it back.

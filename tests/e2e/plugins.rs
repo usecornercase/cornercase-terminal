@@ -324,7 +324,13 @@ contexts = ["button"]
 placement = "popup"
 width = 40
 height = 6
-command = ["/bin/sh", "-c", 'echo popup-""ready; read x; echo "$x" > "$CORNERCASE_PLUGIN_STATE/said"']
+command = ["/bin/sh", "-c", 'echo "$LANG|$LC_ALL|$LC_CTYPE" > "$CORNERCASE_PLUGIN_STATE/popup"; echo popup-""ready; read x; echo "$x" > "$CORNERCASE_PLUGIN_STATE/said"']
+
+[[actions]]
+id = "locale"
+title = "record locale"
+contexts = ["pane"]
+command = ["/bin/sh", "-c", 'echo "$LANG|$LC_ALL|$LC_CTYPE" > "$CORNERCASE_PLUGIN_STATE/action"']
 "#;
 
 fn popup_plugin(session: &Session) {
@@ -337,6 +343,24 @@ fn popup_plugin(session: &Session) {
 fn pane_text(app: &Harness) -> String {
     let p = pane();
     (p.y..p.bottom()).map(|y| app.row(y).chars().skip(usize::from(p.x)).collect::<String>() + "\n").collect()
+}
+
+#[test]
+fn plugin_actions_and_popups_get_the_same_locale_as_a_new_pane() {
+    let mut app = Harness::open_with(Session::new(), ROWS, COLS, &[("LANG", ""), ("LC_ALL", ""), ("LC_CTYPE", "")]);
+    app.wait_for("a pane opens", |s| s.contains(&first_entry()));
+    let expected = server::check_pane_locale(&app.session);
+    popup_plugin(&app.session);
+    app.wait_for("the plugin's button shows", |s| s.contains("Popper"));
+    let pane = app.session.report().shown.pane.expect("active pane").to_string();
+    app.session.says(&["plugin", "run", "acme.popup", "locale", "--pane", &pane]);
+    app.click(app.position_of("Popper"));
+    app.wait_for("the popup wrote its locale", |s| s.contains("popup-ready"));
+
+    for action in ["action", "popup"] {
+        let file = app.session.dir.join("plugins/state/acme.popup").join(action);
+        assert_eq!(std::fs::read_to_string(file).expect("plugin locale").trim_end(), expected, "{action}");
+    }
 }
 
 fn popup_over_cat() -> Harness {

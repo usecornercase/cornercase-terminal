@@ -105,6 +105,7 @@ impl App {
         if let Some(socket) = &self.shells.pane_socket {
             env.push((paths::SOCKET_ENV.to_string(), socket.clone()));
         }
+        env.extend(crate::term::shell::pane_locale());
         env.extend(accounts.env());
         env
     }

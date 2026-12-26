@@ -232,6 +232,68 @@ fn shells_do_not_inherit_the_agent_session_that_started_the_server() {
     app.wait_for("only the unrelated variable reaches the shell", |s| s.contains("session-[]-kept"));
 }
 
+fn server_with_locale(lang: Option<&str>) -> Arc<Session> {
+    let session = Session::new();
+    let mut command = session.cold_command();
+    command.env_remove("LC_ALL").env_remove("LC_CTYPE").env_remove("LANG");
+    if let Some(value) = lang {
+        command.env("LANG", value);
+    }
+    let started = command.arg("start-server").output().expect("start the server");
+    assert!(started.status.success(), "{started:?}");
+    session
+}
+
+#[test]
+fn a_new_pane_keeps_the_servers_explicit_locale() {
+    let session = server_with_locale(Some("en_US.UTF-8"));
+
+    assert_eq!(pane_locale(&session), "en_US.UTF-8||");
+}
+
+#[test]
+fn a_server_without_a_locale_gives_new_panes_utf8() {
+    let session = server_with_locale(None);
+
+    check_pane_locale(&session);
+}
+
+pub(super) fn check_pane_locale(session: &Session) -> String {
+    let values = pane_locale(session);
+    let ctype = values.strip_prefix("||").expect("LANG and LC_ALL stay unset");
+    if cfg!(target_os = "macos") {
+        assert_eq!(ctype, "UTF-8");
+    } else {
+        let locales = std::process::Command::new("/usr/bin/locale").arg("-a").env("LC_ALL", "C").output();
+        let listed = locales.ok().filter(|out| out.status.success()).map(|out| out.stdout).unwrap_or_default();
+        let names = String::from_utf8_lossy(&listed);
+        let lower = names.to_ascii_lowercase();
+        let available = lower.lines().any(|name| {
+            let locale = name.split_once('@').map_or(name, |(locale, _)| locale);
+            matches!(locale.split_once('.'), Some((_, "utf8" | "utf-8")))
+        });
+        if available {
+            assert!(names.lines().any(|name| name == ctype), "pane locale: {values:?}");
+        } else {
+            assert_eq!(ctype, "");
+        }
+    }
+    if !ctype.is_empty() {
+        let map = std::fs::read_to_string(session.dir.join("locale")).expect("locale");
+        assert!(map.ends_with("UTF-8\n"), "{map:?}");
+    }
+    values
+}
+
+fn pane_locale(session: &Session) -> String {
+    let command =
+        r#"{ echo "$LANG|$LC_ALL|$LC_CTYPE"; locale charmap || echo missing; } > "${CORNERCASE_SOCKET%/*}/locale""#;
+    session.says(&["new-tab", "--", command]);
+    session.wait_for_file("locale", "the pane writes its character map", |s| s.lines().count() == 2);
+    let data = std::fs::read_to_string(session.dir.join("locale")).expect("the pane's locale");
+    data.lines().next().expect("the pane's variables").to_string()
+}
+
 #[test]
 fn sigterm_restores_the_terminal() {
     let mut app = Harness::start();
