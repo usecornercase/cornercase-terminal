@@ -140,7 +140,8 @@ jobs:
         run: |
           case "$TARGET" in *-windows-msvc) export RUSTFLAGS=-Ctarget-feature=+crt-static ;; esac
           for attempt in 1 2 3; do
-            cargo build --locked --profile dist --target "$TARGET" -p libghostty-vt-sys && exit 0
+            rustup target add "$TARGET" &&
+              cargo build --locked --profile dist --target "$TARGET" -p libghostty-vt-sys && exit 0
             echo "::warning::building Ghostty failed (attempt $attempt of 3)"
             if [ "$attempt" -lt 3 ]; then sleep 60; fi
           done
