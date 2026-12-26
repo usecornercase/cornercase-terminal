@@ -84,10 +84,17 @@ fn claude_comes_back_in_its_conversation_and_mode() {
 #[test]
 fn codex_comes_back_in_its_conversation() {
     let (mut app, rx, _dirs) = app_with(1);
-    let codex = FakeCodex::new(CODEX_ID, "gpt-5.4", false);
-    type_line(&mut app, &codex.command_line());
+    let homes = TempDir::new();
+    let home = homes.path().join("codex");
+    let codex = FakeCodex::new(CODEX_ID, "gpt-5.4", false).with_home(&home);
+    let client = codex.direct_client("manual");
+    app.set_default_homes(homes.path());
+    type_line(
+        &mut app,
+        &format!("CODEX_HOME={} {}", agents::quote(&home.to_string_lossy()), agents::quote(&client.to_string_lossy())),
+    );
     let saved = remembered(&mut app, &rx);
-    codex.signal("quit", "");
+    drop(app);
     let (mut back, rx, _bin) = restored(&saved, agents::Known::Codex.name(), true);
 
     wait_resumed(&mut back, &rx, &format!("resume {CODEX_ID}"));

@@ -3,11 +3,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
+use parking_lot::Mutex;
 use ratatui::layout::Rect;
 
 use super::{Asker, Handled, conflict, json, malformed, sized};
 use crate::accounts::login::{self, Login};
-use crate::accounts::{self, Accounts, links};
+use crate::accounts::{self, Accounts, links, transfer};
 use crate::agents::launch::Launch;
 use crate::agents::{self, Known};
 use crate::app::App;
@@ -40,6 +41,7 @@ pub(in crate::app) struct Logins {
 
 pub(in crate::app) struct AccountState {
     dir: PathBuf,
+    removals: Mutex<HashMap<Key, transfer::Removal>>,
     default_homes: Option<PathBuf>,
     pub(in crate::app) logins: Logins,
 }
@@ -65,7 +67,18 @@ impl Logins {
 impl AccountState {
     pub(in crate::app) fn new(config_path: &Path) -> Self {
         let logins = Logins { listed: accounts::no_accounts(), ..Logins::default() };
-        Self { dir: config_path.with_file_name("accounts"), default_homes: None, logins }
+        Self { dir: config_path.with_file_name("accounts"), removals: Mutex::default(), default_homes: None, logins }
+    }
+
+    pub(in crate::app) fn move_home(&self, kind: Known, name: &str, path: PathBuf) -> transfer::Home {
+        let removal = self.removals.lock().entry((kind, name.to_string())).or_default().clone();
+        transfer::Home::Named(path, removal)
+    }
+
+    fn removed(&mut self, kind: Known, name: &str) {
+        if let Some(removal) = self.removals.get_mut().remove(&(kind, name.to_string())) {
+            removal.invalidate();
+        }
     }
 
     pub(in crate::app) fn dir(&self) -> &Path {
@@ -489,11 +502,12 @@ impl App {
             return Err(conflict(uses.message()));
         }
         accounts::remove(&self.accounts.dir, kind, &remove.name).map_err(|e| e.to_string())?;
+        self.accounts.removed(kind, &remove.name);
+        self.forget_restarts_to(kind, &remove.name);
         log::info!("accounts", "account removed", provider = kind.name(), account = remove.name);
         self.relist_accounts();
         let (provider, name) = (kind.name(), remove.name.as_str());
         self.change_config_for(|config| config.forget_account(provider, name))?;
-        self.forget_restarts_to(kind, &remove.name);
         Ok(Some(json(&self.accounts_info(None))))
     }
 

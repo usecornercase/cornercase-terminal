@@ -266,6 +266,15 @@ impl Known {
         }
     }
 
+    pub(crate) fn options(self, args: &[String]) -> &[String] {
+        match self {
+            Self::Codex => codex::options(args),
+            Self::Claude | Self::Gemini | Self::Opencode | Self::Grok | Self::Cursor | Self::Copilot | Self::Vibe => {
+                args
+            }
+        }
+    }
+
     pub(crate) fn resume(self, args: Vec<String>, conversation: String) -> Option<Vec<String>> {
         match self {
             Self::Claude => claude::resume(args, conversation),

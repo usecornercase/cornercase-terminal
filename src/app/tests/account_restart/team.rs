@@ -2,7 +2,6 @@ use ratatui::layout::Position;
 
 use super::*;
 use crate::app::account_restart::Asked;
-use crate::app::event::AppEvent;
 use crate::app::flow_panel::FlowAccountNow;
 use crate::flows::run::{Member, Run, Sent};
 use crate::flows::{Flow, ORCHESTRATOR, Role};
@@ -135,20 +134,7 @@ impl Team {
     }
 
     fn moved(&mut self) -> AppEvent {
-        let (app, rx) = (&mut self.setup.app, &self.setup.rx);
-        let mut arrived = None;
-        wait_until("the conversations moved", || {
-            while arrived.is_none()
-                && let Ok(ev) = rx.try_recv()
-            {
-                match ev {
-                    AppEvent::TeamRestarted(_) => arrived = Some(ev),
-                    ev => app.handle_event(ev, AREA).expect("handle event"),
-                }
-            }
-            arrived.is_some()
-        });
-        arrived.expect("the move's answer")
+        self.setup.moved()
     }
 
     fn conversations(&self, panes: &[u64]) -> Vec<PathBuf> {

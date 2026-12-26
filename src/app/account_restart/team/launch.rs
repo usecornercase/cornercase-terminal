@@ -1,8 +1,9 @@
 use std::time::Instant;
 
-use super::super::{PANE_CHANGED, Plan, conversation};
+use super::super::{Plan, conversation};
 use super::{TeamChange, TeamOutcome, TeamPlan, TeamRestarted};
 use crate::accounts::transfer::Tally;
+use crate::agents::Known;
 use crate::agents::launch::{Launch, Spec};
 use crate::app::App;
 use crate::app::closed_agents::reopen::Place;
@@ -54,13 +55,17 @@ impl App {
             let message = format!("no agent of the team restarted{}", skipped_text(&outcome.seats.skipped));
             return self.team_failed(run, change, message);
         }
-        let to = self.team_labels(change);
-        let text = to.iter().map(|(agent, label)| format!("{label} for {agent}")).collect::<Vec<_>>().join(", ");
-        let mut message = format!("the team restarted on {text}");
-        if !outcome.seats.skipped.is_empty() {
-            message = format!("{message}, but not everywhere{}", skipped_text(&outcome.seats.skipped));
-        }
-        self.messages.toast = Some(Toast::new(message, ui::ToastIcon::Check));
+        let text =
+            outcome.labels.iter().map(|(agent, label)| format!("{label} for {agent}")).collect::<Vec<_>>().join(", ");
+        let toast = if let Some((pane, why)) = outcome.seats.skipped.first() {
+            let role = self.runs.get(run).and_then(|run| run.role_of(*pane)).unwrap_or("agent");
+            let rest = skipped_text(&outcome.seats.skipped[1..]);
+            let message = format!("{role} skipped (pane {pane}): {why}{rest}. Others restarted on {text}");
+            Toast::new(message, ui::ToastIcon::Warning)
+        } else {
+            Toast::new(format!("the team restarted on {text}"), ui::ToastIcon::Check)
+        };
+        self.messages.toast = Some(toast);
         self.flow_account_answered(run, change, &Ok(outcome));
     }
 
@@ -71,10 +76,14 @@ impl App {
     }
 
     pub(in crate::app) fn team_labels(&self, change: &TeamChange) -> Vec<(String, String)> {
-        let label = |(kind, to): &(crate::agents::Known, String)| {
+        self.labels_for(change, |_| true)
+    }
+
+    fn labels_for(&self, change: &TeamChange, include: impl Fn(Known) -> bool) -> Vec<(String, String)> {
+        let label = |(kind, to): &(Known, String)| {
             (kind.name().to_string(), self.config.account_label(kind.name(), to).to_string())
         };
-        change.to.iter().map(label).collect()
+        change.to.iter().filter(|(kind, _)| include(*kind)).map(label).collect()
     }
 
     fn relaunch_team(
@@ -87,6 +96,7 @@ impl App {
         let TeamPlan { plans, shells, seats, .. } = plan;
         let mut outcome = TeamOutcome { seats, ..TeamOutcome::default() };
         let mut lead = None;
+        let mut providers = Vec::new();
         for ((plan, role), tally) in plans.into_iter().zip(tallies) {
             match self.respawn_seat(plan) {
                 Err((pane, why)) => {
@@ -95,10 +105,12 @@ impl App {
                     outcome.seats.fresh.retain(|name| *name != role.name);
                 }
                 Ok(Lead { plan, label }) if role.name == ORCHESTRATOR => {
+                    providers.push(plan.kind);
                     outcome.restarted.push(plan.pane);
                     lead = Some(Lead { plan, label });
                 }
                 Ok(Lead { plan, label }) => {
+                    providers.push(plan.kind);
                     outcome.restarted.push(plan.pane);
                     self.launch_member(id, plan, &role, (&label, tally.as_ref()));
                 }
@@ -106,18 +118,22 @@ impl App {
         }
         for (pane, kind, to) in shells {
             match self.respawn_team_shell(pane, kind, &to) {
-                Ok(()) => outcome.restarted.push(pane),
+                Ok(()) => {
+                    providers.push(kind);
+                    outcome.restarted.push(pane);
+                }
                 Err(why) => outcome.seats.skipped.push((pane, why)),
             }
         }
         self.forget_cut_work(id, &outcome.restarted);
-        self.brief_lead(id, lead, &outcome, change);
+        outcome.labels = self.labels_for(change, |kind| providers.contains(&kind));
+        self.brief_lead(id, lead, &outcome);
         outcome
     }
 
     fn respawn_seat(&mut self, mut plan: Plan) -> Result<Lead, (u64, String)> {
         let pane = plan.pane;
-        let Some(chosen) = self.still_planned(&plan) else { return Err((pane, PANE_CHANGED.to_string())) };
+        let chosen = self.still_planned(&plan).map_err(|why| (pane, why))?;
         let label = self.respawn_planned(&mut plan, chosen, "with its team").map_err(|why| (pane, why))?;
         Ok(Lead { plan, label })
     }
@@ -139,13 +155,12 @@ impl App {
         Some(Place { trees: workspace.role_worktrees.clone(), path: workspace.path.clone() })
     }
 
-    fn brief_lead(&mut self, id: u64, lead: Option<Lead>, outcome: &TeamOutcome, change: &TeamChange) {
+    fn brief_lead(&mut self, id: u64, lead: Option<Lead>, outcome: &TeamOutcome) {
         let Some(run) = self.runs.get(id).cloned() else { return };
-        let to = self.team_labels(change);
         let others =
             |roles: &[String]| -> Vec<String> { roles.iter().filter(|r| *r != ORCHESTRATOR).cloned().collect() };
         let (cut, fresh) = (others(&outcome.seats.cut), others(&outcome.seats.fresh));
-        let switched = brief::Switched { to: &to, cut: &cut, fresh: &fresh };
+        let switched = brief::Switched { to: &outcome.labels, cut: &cut, fresh: &fresh };
         let dir = run.dir.as_deref();
         match lead {
             Some(Lead { plan, label }) if plan.resume.is_some() => {

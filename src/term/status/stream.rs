@@ -21,7 +21,7 @@ pub(super) struct Stream {
 
 pub(super) enum Command<'a> {
     Reset,
-    Osc(&'a [u8]),
+    Osc(&'a [u8], usize),
 }
 
 impl Stream {
@@ -84,7 +84,8 @@ impl Stream {
 
     fn finish(&mut self, framing: usize) -> Option<Command<'_>> {
         self.state = State::Ground;
-        (!self.overflow && self.bytes.len() + framing <= MAX_SEQUENCE).then_some(Command::Osc(&self.bytes))
+        let length = self.bytes.len() + framing;
+        (!self.overflow && length <= MAX_SEQUENCE).then_some(Command::Osc(&self.bytes, length))
     }
 }
 

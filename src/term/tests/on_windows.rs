@@ -38,7 +38,18 @@ fn spawn_shell(
     ctrl_c_reaches_the_panes();
     let (tx, rx) = mpsc::channel();
     let theme = HostTheme::default();
-    let opts = SpawnOptions { id: 1, shell, args, env, remove: &[], rows: 24, cols: 80, cwd, theme: &theme };
+    let opts = SpawnOptions {
+        id: 1,
+        shell,
+        args,
+        env,
+        remove: &[],
+        rows: 24,
+        cols: 80,
+        cwd,
+        terminal_reports: false,
+        theme: &theme,
+    };
     let mut term = Term::spawn(opts, tx).expect("spawn the shell");
     term.became_shell();
     (term, rx)

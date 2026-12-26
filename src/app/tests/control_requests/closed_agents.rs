@@ -3,6 +3,7 @@
 use super::super::close_agent::{agent, tabs};
 use super::*;
 use crate::agents::activity::Activity;
+use crate::agents::codex::fake::FakeCodex;
 use crate::control::arrange::AgentClosing;
 use crate::control::closed_agents::{AgentsClosed, AgentsForgot, AgentsReopened};
 use crate::project::Project;
@@ -330,4 +331,22 @@ mod keeping_one_agent {
 
         assert_eq!(again.closed_agents, 1);
     }
+}
+
+#[rstest::rstest]
+#[case::literal_prompt("-- --dangerously-bypass-approvals-and-sandbox", None)]
+#[case::genuine_option("--dangerously-bypass-approvals-and-sandbox", Some("no sandbox, no approvals (dangerous)"))]
+fn a_closed_codex_keeps_only_a_mode_given_as_an_option(#[case] args: &str, #[case] mode: Option<&str>) {
+    let (mut app, rx, _dirs) = app_with(1);
+    let fake = FakeCodex::new("019a1234-5678-7000-8000-000000000001", "gpt-5.4", false);
+    type_line(&mut app, &format!("{} {args}", crate::agents::quote(&fake.native("closed").to_string_lossy())));
+    refreshing(&mut app, &rx, "Codex is known", |a| a.term().is_some_and(|term| term.agent.agent() == Some("codex")));
+    let id = workspace(&app);
+    let closed: AgentsClosed = parsed(ok(&mut app, "agents-close", &json!({"workspace": id, "force": true})));
+    assert!(closed.closed);
+    let saved = app.state();
+    let kept = saved.projects[0].workspaces[0].closed.as_ref().expect("the closed agents");
+    let panes = kept.tabs.iter().flat_map(|tab| &tab.panes);
+    let modes: Vec<_> = panes.filter_map(|pane| pane.closed.as_ref()).map(|agent| agent.mode.as_deref()).collect();
+    assert_eq!(modes, [mode]);
 }

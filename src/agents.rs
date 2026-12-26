@@ -144,6 +144,11 @@ pub(crate) fn mode_of(kind: &str, args: &[String], modes: &[Mode]) -> Option<Str
         .map(|(name, _)| name.clone())
 }
 
+pub(crate) fn running_mode(config: &Config, kind: &str, args: &[String]) -> Option<String> {
+    let options = Known::of(kind).map_or(args, |known| known.options(args));
+    mode_of(kind, options, &modes(config, kind))
+}
+
 fn normalized(kind: &str, args: &[String]) -> Vec<String> {
     Known::of(kind).map_or_else(|| args.to_vec(), |kind| kind.normalized(args))
 }

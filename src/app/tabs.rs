@@ -238,6 +238,7 @@ impl App {
             rows,
             cols,
             cwd: Some(cwd),
+            terminal_reports: true,
             theme: self.terminal_theme(),
         };
         let mut term = Term::spawn_as(opts, generation, self.tx.clone())?;

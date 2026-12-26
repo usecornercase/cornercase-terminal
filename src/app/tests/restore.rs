@@ -4,6 +4,9 @@ use crate::project::group;
 use crate::state;
 
 #[cfg(unix)]
+mod codex;
+
+#[cfg(unix)]
 fn locked_restore() -> (TempDir, Locked, App, Receiver<AppEvent>, WorkspaceState) {
     let (dir, locked) = (TempDir::new(), Locked::new());
     let (app, rx) = empty_app();

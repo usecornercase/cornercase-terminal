@@ -125,17 +125,21 @@ fn private(path: &Path) -> io::Result<()> {
 pub(crate) const LINKED: &str = "it is a symbolic link, and cornercase does not write through links";
 
 fn private_folder(dir: &Path) -> io::Result<()> {
+    ensure_folder(dir, true)
+}
+
+fn ensure_folder(dir: &Path, parents: bool) -> io::Result<()> {
     match fs::symlink_metadata(dir) {
         Ok(meta) if meta.is_dir() => Ok(()),
         Ok(meta) if meta.is_symlink() => Err(io::Error::new(io::ErrorKind::AlreadyExists, LINKED)),
         Ok(_) => Err(io::Error::new(io::ErrorKind::AlreadyExists, "it is not a folder")),
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            if let Some(parent) = dir.parent() {
+            if parents && let Some(parent) = dir.parent() {
                 private_folder(parent)?;
             }
             match DirBuilder::new().mode(0o700).create(dir) {
                 Ok(()) => private(dir),
-                Err(e) if e.kind() == io::ErrorKind::AlreadyExists && dir.is_dir() => Ok(()),
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists && fs::symlink_metadata(dir)?.is_dir() => Ok(()),
                 Err(e) => Err(e),
             }
         }

@@ -87,12 +87,21 @@ mod spawn {
             rows: 24,
             cols: 80,
             cwd: None,
+            terminal_reports: false,
             theme: &HostTheme::default(),
         };
 
         let result = Term::spawn(opts, tx);
 
         assert_matches!(result, Err(Error::SpawnShell { .. }));
+    }
+
+    #[test]
+    fn caller_supplied_resume_tokens_are_removed() {
+        let env = [RESUME_TOKEN, LEGACY_RESUME_TOKEN].map(|key| (key.into(), "supplied".into()));
+        let pane = command("shell", &[], &env, &[], None);
+        assert!(pane.get_env(RESUME_TOKEN).is_none());
+        assert!(pane.get_env(LEGACY_RESUME_TOKEN).is_none());
     }
 
     #[cfg(unix)]
@@ -111,6 +120,7 @@ mod spawn {
             rows: 24,
             cols: 80,
             cwd: Some(dir.path().to_path_buf()),
+            terminal_reports: false,
             theme: &HostTheme::default(),
         };
         let mut term = Term::spawn(opts, tx).expect("spawn");

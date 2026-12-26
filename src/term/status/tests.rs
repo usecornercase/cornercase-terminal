@@ -229,3 +229,91 @@ mod control_strings {
         assert_eq!(status.activity(), None);
     }
 }
+
+mod terminal_resume {
+    use super::*;
+    use crate::term::status::resume::tests::{credential, encoded_argv, signed};
+
+    const ID: &str = "019a1234-5678-7000-8000-000000000001";
+
+    fn status() -> Status {
+        let mut status = Status::default();
+        status.process(Some(42));
+        status.resume.credential(credential());
+        status.resume.process(Some(42));
+        status
+    }
+
+    fn frame(at: u64, data: &str) -> String {
+        format!("\x1b]7577;{}\x1b\\", signed(&format!("pid=42:time={at}:{data}")))
+    }
+
+    #[test]
+    fn split_frames_and_same_second_updates_coexist_with_status_reports() {
+        let mut status = status();
+        let now = std::time::UNIX_EPOCH.elapsed().expect("clock").as_secs();
+        let register = frame(now, &format!("argv={}", encoded_argv(ID)));
+        let (first, rest) = register.split_at(44);
+        assert_eq!(feed(&mut status, first.as_bytes()), 0);
+        assert_eq!(status.codex_resume(), &CodexResume::Unknown);
+        feed(&mut status, rest.as_bytes());
+        assert_eq!(status.codex_resume(), &CodexResume::Registered(ID.into()));
+        report(&mut status, "state=working");
+        feed(&mut status, frame(now, "clear=1").as_bytes());
+        feed(&mut status, frame(now - 1, &format!("argv={}", encoded_argv(ID))).as_bytes());
+        assert_eq!(status.codex_resume(), &CodexResume::Cleared);
+        feed(&mut status, register.as_bytes());
+        assert_eq!(status.codex_resume(), &CodexResume::Registered(ID.into()));
+        assert_eq!(status.activity(), Some(Activity::Working));
+    }
+
+    #[test]
+    fn a_shell_prompt_drops_the_registration() {
+        let mut status = status();
+        let at = std::time::UNIX_EPOCH.elapsed().expect("clock").as_secs();
+        feed(&mut status, frame(at, &format!("argv={}", encoded_argv(ID))).as_bytes());
+        feed(&mut status, b"\x1b]133;A\x07");
+        assert_eq!(status.codex_resume(), &CodexResume::Unknown);
+    }
+
+    #[rstest]
+    #[case::withdrawn(None)]
+    #[case::replaced(Some("019a1234-5678-7000-8000-000000000002"))]
+    fn a_terminal_reset_keeps_a_switch_before_the_next_watch(#[case] next: Option<&str>) {
+        let mut status = status();
+        let at = std::time::UNIX_EPOCH.elapsed().expect("clock").as_secs();
+        feed(&mut status, frame(at, &format!("argv={}", encoded_argv(ID))).as_bytes());
+        report(&mut status, "state=working");
+        let body = next.map_or_else(|| "clear=1".to_string(), |id| format!("argv={}", encoded_argv(id)));
+        let expected = next.map_or(CodexResume::Cleared, |id| CodexResume::Registered(id.into()));
+        feed(&mut status, frame(at, &body).as_bytes());
+        assert_eq!(status.codex_resume(), &expected);
+        let revision = status.resume.revision();
+
+        feed(&mut status, b"\x1bc");
+
+        assert_eq!(status.activity(), None);
+        assert!(!status.codex_resume().permits(Some(ID)));
+        assert_eq!(status.codex_resume(), &expected);
+        assert!(revision.upgrade().is_some());
+    }
+
+    #[test]
+    fn a_valid_but_oversized_frame_and_a_different_foreground_cannot_register() {
+        let mut status = status();
+        let at = std::time::UNIX_EPOCH.elapsed().expect("clock").as_secs();
+        let cwd = if cfg!(windows) { r"C:\" } else { "/" };
+        let cwd = STANDARD.encode(format!("{cwd}{}", "a".repeat(1500)));
+        let args = encoded_argv(ID);
+        let oversized = frame(at, &format!("argv={args}:cwd={cwd}"));
+        assert!(oversized.len() > 2048);
+        feed(&mut status, oversized.as_bytes());
+        assert_eq!(status.codex_resume(), &CodexResume::Unknown);
+        let valid = frame(at, &format!("argv={args}"));
+        feed(&mut status, valid.as_bytes());
+        assert_eq!(status.codex_resume(), &CodexResume::Registered(ID.into()));
+        status.resume.process(Some(43));
+        feed(&mut status, valid.as_bytes());
+        assert_eq!(status.codex_resume(), &CodexResume::Unknown);
+    }
+}

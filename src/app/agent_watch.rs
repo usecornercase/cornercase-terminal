@@ -17,7 +17,7 @@ use crate::agents::AgentState;
 use crate::agents::Known;
 use crate::agents::activity;
 use crate::agents::awake::{self, Awake};
-use crate::agents::context::Look;
+use crate::agents::context::{CodexLook, Look};
 use crate::agents::tree;
 use crate::config::Config;
 use crate::host::{notify, sound};
@@ -144,22 +144,22 @@ impl App {
     pub(super) fn watch_agents(&mut self, now: Instant) {
         let read = self.agents.watched.is_none_or(|at| now.duration_since(at) >= WATCH_AGENTS_EVERY);
         let elapsed = self.agents.watched.map_or(Duration::ZERO, |at| now.saturating_duration_since(at));
-        let clock = SystemTime::now();
         if read {
             self.agents.watched = Some(now);
         }
-        let seen_tabs = self.seen_tabs();
         let active = self.project().map(|p| p.id);
         let open = self.tree_open();
         let tree = self.screen.drawn.tree;
         let (members, orchestrators) = (self.run_panes(false), self.run_panes(true));
+        let system_codex = read.then(|| self.accounts.default_home(Known::Codex)).flatten();
         let mut round = Round {
             now,
-            clock,
+            clock: SystemTime::now(),
             read,
             config: &self.config,
             dirs: (self.agents.claude_dir.as_deref(), self.accounts.dir(), self.agents.vibe_dir.as_deref()),
-            seen_tabs,
+            system_codex: system_codex.as_deref(),
+            seen_tabs: self.seen_tabs(),
             folds: tree || self.screen.drawn.tab_bar.is_empty(),
             members,
             orchestrators,
@@ -174,7 +174,7 @@ impl App {
         for (project, open) in self.projects.iter_mut().zip(open) {
             round.project(project, if tree { open } else { active == Some(project.id) });
         }
-        let Round { samples, notices, prompts, prompt_times, .. } = round;
+        let Round { clock, samples, notices, prompts, prompt_times, .. } = round;
         if read {
             self.after_read(clock, elapsed, (&prompt_times, &samples));
             self.sleep_round(now);
@@ -371,6 +371,7 @@ struct Round<'a> {
     read: bool,
     config: &'a Config,
     dirs: (Option<&'a Path>, &'a Path, Option<&'a Path>),
+    system_codex: Option<&'a Path>,
     seen_tabs: Vec<u64>,
     folds: bool,
     members: Vec<u64>,
@@ -416,7 +417,7 @@ impl Round<'_> {
 
     fn read_term(&mut self, term: &mut Term, seen: bool, at: (u64, u64)) {
         let resuming = term.resuming.is_some();
-        let found = agent_in(self.config, self.dirs, term, self.now);
+        let found = agent_in(self.config, self.dirs, self.system_codex, term, self.now);
         let before = term.agent.state();
         let was_waiting = term.agent.waits_on_subagents();
         let notice = self.follow(term, found.as_ref(), seen);
@@ -509,6 +510,7 @@ fn log_status(term: &Term, found: Option<&(String, activity::Activity)>, before:
 fn agent_in(
     config: &Config,
     (dir, root, vibe): (Option<&Path>, &Path, Option<&Path>),
+    system_codex: Option<&Path>,
     term: &mut Term,
     now: Instant,
 ) -> Option<(String, activity::Activity)> {
@@ -518,7 +520,7 @@ fn agent_in(
         term.status_agent = Some((pid, name.clone()));
     }
     let agent = name.as_deref().and_then(Known::of);
-    let given = agent.and_then(|kind| Some(kind.account()?.config(&term.accounts().get(kind)?.home)));
+    let given = agent.and_then(|kind| assigned_account(term, kind));
     let (args, title) = {
         let screen = || term.emulator.screen_text().unwrap_or_default();
         let look = Look {
@@ -528,7 +530,13 @@ fn agent_in(
             screen: &screen,
             claude_dir: dir,
             vibe_dir: vibe,
-            account_dir: given.as_deref(),
+            account_dir: given.as_ref().map(|(home, _)| home.as_path()),
+            codex: (agent == Some(Known::Codex)).then(|| CodexLook {
+                report: term.emulator.codex_resume(),
+                system_home: system_codex,
+                accounts_root: root,
+                assigned_name: given.as_ref().map(|(_, name)| name.as_str()),
+            }),
         };
         term.context.update(agent, &look);
         (look.args, look.title)
@@ -548,6 +556,11 @@ fn agent_in(
     term.emulator.finished_activity(*pid).map(|activity| (name.clone(), activity))
 }
 
+fn assigned_account(term: &Term, kind: Known) -> Option<(PathBuf, String)> {
+    let account = term.accounts().get(kind)?;
+    Some((kind.account()?.config(&account.home), account.name.clone()))
+}
+
 fn reported_activity(term: &mut Term, title: &str) -> Option<activity::Activity> {
     let reported = term.emulator.program_activity();
     term.context.refine(reported).or_else(|| term.context.activity(title))
@@ -563,19 +576,33 @@ fn calibrate(term: &mut Term, pid: Option<i32>, agent: Option<Known>) {
 }
 
 fn remember(config: &Config, term: &mut Term, agent: Option<(&str, &[String])>, now: Instant) {
-    let found = agent.zip(term.context.conversation()).map(|((agent, args), conversation)| AgentState {
-        kind: agent.to_string(),
-        conversation: conversation.to_string(),
-        mode: agents::mode_of(agent, args, &agents::modes(config, agent)),
-        account: term.account().filter(|name| *name != accounts::CUSTOM).map(str::to_string),
-    });
-    if found.is_some() {
+    let found = agent.and_then(|(agent, args)| resumable(config, term, agent, args));
+    let withdrawn = term
+        .resume
+        .as_ref()
+        .is_some_and(|saved| saved.kind == "codex" && !term.context.keeps_codex_resume(&saved.conversation));
+    if found.is_some() || withdrawn {
         term.resuming = None;
     }
     if found.is_some() || term.resuming.is_none_or(|until| now >= until) {
         keep_exited(term, agent.is_some());
         term.resume = found;
     }
+}
+
+fn resumable(config: &Config, term: &Term, agent: &str, args: &[String]) -> Option<AgentState> {
+    let conversation = term.context.conversation()?;
+    let account = if agent == "codex" {
+        term.context.codex_account()?.name()
+    } else {
+        term.account().filter(|name| *name != accounts::CUSTOM)
+    };
+    Some(AgentState {
+        kind: agent.to_string(),
+        conversation: conversation.to_string(),
+        mode: agents::running_mode(config, agent, args),
+        account: account.map(str::to_string),
+    })
 }
 
 fn keep_exited(term: &mut Term, running: bool) {

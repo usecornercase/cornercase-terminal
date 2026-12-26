@@ -2,6 +2,12 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.39
+
+- **Codex tabs return to their own conversations after a restart, also when several share a folder.** A tab opened with `codex resume <id>`, as cornercase does when it restores one, can keep its chat even when other tabs share its folder, and on macOS Codex can also tell cornercase which chat a tab shows. Two new chats in the same folder that cornercase cannot tell apart open as shells instead of risking the wrong conversation. Where Codex does not report its chat, as on Linux and Windows, an old chat picked inside Codex (with `/resume` or its picker) is no longer identified in a tab started with `codex resume <id>`, as restored tabs are, or once cornercase has seen Codex in another folder on that account, so that tab restarts as a shell. In a tab started with `codex resume <id>`, such a chat, or a `/new` one beside a second Codex in the same folder, does not replace the first at once: for up to about a minute, until Codex's app-server closes the first chat, a restart can still bring it back.
+- When cornercase sees a Codex conversation change or disappear while an account move waits or copies files, it skips that pane instead of restarting it in the previous chat. If Codex has yet to show the switch, the previous chat can still move. Check the pane's `conversation` in `cornercase status --json` first.
+- A Codex prompt written after `--` that reads like an option no longer comes back as the agent's mode after a restart, a reopened agent or an account change.
+
 ## 0.14.38
 
 - **cornercase is light over ssh, on a slow connection too.** The server now sends your terminal no more than it has had time to show, so keys no longer wait behind screens that are still on their way. On a line of 50 KB/s and 150 ms, a key typed while a build printed its log took 3 seconds to show, or never did; now it shows as soon as in a quiet window. When the line cannot keep up, you see the latest screen instead of every one in between.
