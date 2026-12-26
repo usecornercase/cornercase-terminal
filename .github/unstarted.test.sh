@@ -44,6 +44,7 @@ broken=$(job completed failure '[{}]')
 waiting=$(job queued "" '[]')
 running=$(job in_progress "" '[{}]')
 passed=$(job completed success '[{}]')
+gate=$(job completed failure '[{"name":"every part passed","conclusion":"failure"}]')
 
 github_answers() { echo "$1" | tr ' ' '\n' >"$root/answers"; }
 
@@ -92,6 +93,11 @@ github_answers "yes no no"
 run completed failure 1 "$never" | expect "which is never taken for one" 0 "exit 1"
 run completed failure 1 "$broken" | expect "a job that failed in a step is left alone" 0 ended
 run completed failure 1 "$never,$broken" | expect "so is one that never started beside it" 0 ended
+{
+    run completed failure 1 "$never,$gate"
+    run completed success 2 "$passed"
+} | expect "a job that only gathers the others does not count as one that failed" 1 ended
+run completed failure 1 "$broken,$gate" | expect "nor does it hide one that did" 0 ended
 run completed cancelled 1 "$never" | expect "a run a newer push cancelled is left alone" 0 ended
 echo '[{"databaseId":43}]' >"$root/list"
 run completed failure 1 "$never" | expect "a run with a newer one is left alone" 0 "newer run"

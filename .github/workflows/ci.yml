@@ -18,8 +18,37 @@ env:
   RUST_BACKTRACE: 1
 
 jobs:
+  clippy:
+    name: clippy (${{ matrix.target }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [x86_64-unknown-linux-gnu, aarch64-apple-darwin, x86_64-pc-windows-msvc]
+    env:
+      DOCS_RS: 1
+      CC_aarch64_apple_darwin: 'true'
+      AR_aarch64_apple_darwin: 'true'
+      CC_x86_64_pc_windows_msvc: 'true'
+      AR_x86_64_pc_windows_msvc: ${{ github.workspace }}/.github/empty-lib.sh
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: toolchain
+        run: rustup toolchain install && rustup target add ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: clippy
+        run: cargo clippy --target ${{ matrix.target }} --all-targets --all-features --locked -- -D warnings
+
   test:
-    name: clippy + tests (${{ matrix.os }})
+    name: tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
@@ -57,20 +86,6 @@ jobs:
         with:
           tool: cargo-nextest@0.9.151
 
-      - name: clippy
-        if: ${{ runner.os == 'Linux' }}
-        run: cargo clippy --all-targets --all-features --locked -- -D warnings
-
-      - name: clippy for macOS
-        if: ${{ runner.os == 'Linux' }}
-        env:
-          DOCS_RS: 1
-          CC_aarch64_apple_darwin: 'true'
-          AR_aarch64_apple_darwin: 'true'
-        run: |
-          rustup target add aarch64-apple-darwin
-          cargo clippy --target aarch64-apple-darwin --all-targets --all-features --locked -- -D warnings
-
       - name: build all but the unit tests
         if: ${{ runner.os == 'macOS' }}
         run: cargo test --locked --no-run --test '*'
@@ -89,7 +104,7 @@ jobs:
           overwrite: true
 
   windows:
-    name: clippy + tests (windows-2025)
+    name: tests (windows-2025)
     runs-on: windows-2022
     timeout-minutes: 45
     env:
@@ -128,11 +143,25 @@ jobs:
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      - name: clippy
-        run: cargo clippy --all-targets --all-features --locked -- -D warnings
-
       - name: tests
         run: cargo test --locked
+
+  required:
+    name: clippy + tests (${{ matrix.os }})
+    if: ${{ always() }}
+    needs: [clippy, test, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    steps:
+      - name: every part passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do test "$result" = success; done
 
   guardrails:
     name: fmt + machete + jscpd
