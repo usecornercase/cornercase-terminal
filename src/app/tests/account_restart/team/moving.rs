@@ -46,6 +46,30 @@ fn codex_team() -> (Team, FakeCodex) {
     (team, fake)
 }
 
+fn queue_codex(team: &mut Team) {
+    let lead = team.lead;
+    team.app().projects.pane_by_mut(lead).expect("lead").input_at = Some(Instant::now());
+    team.ask(&serde_json::json!({"run": RUN, "accounts": {"codex": "personal"}}));
+    assert!(one_answer(team)[0].1.contains("waiting"));
+    assert!(team.app().agents.restarts.team(RUN).is_some());
+}
+
+#[test]
+fn a_role_without_a_saved_chat_when_asked_moves_its_chat_at_restart() {
+    let (mut team, fake) = codex_team();
+    team.setup.switch_chat(&fake, None);
+    queue_codex(&mut team);
+    team.setup.switch_chat(&fake, Some(OTHER));
+    let files = team.conversations(&[team.coder]);
+    team.drive(later());
+    let arrived = team.moved();
+    team.app().handle_event(arrived, AREA).expect("the move's answer");
+    assert_eq!(team.generations(), [0, 1]);
+    let target = team.setup.config.path().join("accounts/codex/personal");
+    assert!(target.join(&files[0]).is_file());
+    team.quit();
+}
+
 #[rstest::rstest]
 #[case::known(false, Some(OTHER), false)]
 #[case::restoring(true, Some(OTHER), false)]
@@ -53,8 +77,7 @@ fn codex_team() -> (Team, FakeCodex) {
 #[case::restart_now(true, Some(OTHER), true)]
 fn a_waiting_team_keeps_the_saved_chat(#[case] restoring: bool, #[case] next: Option<&str>, #[case] now: bool) {
     let (mut team, fake) = codex_team();
-    let (lead, coder) = (team.lead, team.coder);
-    team.app().projects.pane_by_mut(lead).expect("lead").input_at = Some(Instant::now());
+    let coder = team.coder;
     if restoring {
         let term = team.app().projects.pane_by_mut(coder).expect("the coder");
         term.resuming = Some(Instant::now() + Duration::from_secs(30));
@@ -63,9 +86,7 @@ fn a_waiting_team_keeps_the_saved_chat(#[case] restoring: bool, #[case] next: Op
         assert_eq!(term.resume.as_ref().map(|saved| saved.conversation.as_str()), Some(CHAT));
         assert!(term.conversation_files().is_none());
     }
-    team.ask(&serde_json::json!({"run": RUN, "accounts": {"codex": "personal"}}));
-    assert!(one_answer(&mut team)[0].1.contains("waiting"));
-    assert!(team.app().agents.restarts.team(RUN).is_some());
+    queue_codex(&mut team);
     if restoring {
         team.setup.watch_until("the saved chat is found", |app| {
             app.projects.pane_by(coder).is_some_and(|term| term.context.conversation() == Some(CHAT))

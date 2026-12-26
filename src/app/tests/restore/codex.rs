@@ -511,7 +511,10 @@ fn a_switch_withdraws_the_old_resume_even_during_restart_grace(#[case] switch: O
     term.feed(&frame);
     let immediate = save(&app);
     assert!(agent_saved(&immediate, "existing").is_none());
-    let (mut back, events) = pair.restored(&immediate, true);
+    app.projects.pane_by_mut(pane_id).expect("Codex pane").feed(b"\x1bc");
+    let reset = save(&app);
+    assert!(agent_saved(&reset, "existing").is_none());
+    let (mut back, events) = pair.restored(&reset, true);
     assert_idle_shell(&mut back, &events, "existing");
     refreshing(&mut app, &rx, "the report revokes the explicit ID", |app| {
         let status = pane(app, "existing");

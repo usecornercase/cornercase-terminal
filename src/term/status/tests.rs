@@ -267,15 +267,35 @@ mod terminal_resume {
         assert_eq!(status.activity(), Some(Activity::Working));
     }
 
-    #[rstest]
-    #[case::shell_prompt(b"\x1b]133;A\x07")]
-    #[case::terminal_reset(b"\x1bc")]
-    fn shell_and_terminal_reset_drop_registration(#[case] reset: &[u8]) {
+    #[test]
+    fn a_shell_prompt_drops_the_registration() {
         let mut status = status();
         let at = std::time::UNIX_EPOCH.elapsed().expect("clock").as_secs();
         feed(&mut status, frame(at, &format!("argv={}", encoded_argv(ID))).as_bytes());
-        feed(&mut status, reset);
+        feed(&mut status, b"\x1b]133;A\x07");
         assert_eq!(status.codex_resume(), &CodexResume::Unknown);
+    }
+
+    #[rstest]
+    #[case::withdrawn(None)]
+    #[case::replaced(Some("019a1234-5678-7000-8000-000000000002"))]
+    fn a_terminal_reset_keeps_a_switch_before_the_next_watch(#[case] next: Option<&str>) {
+        let mut status = status();
+        let at = std::time::UNIX_EPOCH.elapsed().expect("clock").as_secs();
+        feed(&mut status, frame(at, &format!("argv={}", encoded_argv(ID))).as_bytes());
+        report(&mut status, "state=working");
+        let body = next.map_or_else(|| "clear=1".to_string(), |id| format!("argv={}", encoded_argv(id)));
+        let expected = next.map_or(CodexResume::Cleared, |id| CodexResume::Registered(id.into()));
+        feed(&mut status, frame(at, &body).as_bytes());
+        assert_eq!(status.codex_resume(), &expected);
+        let revision = status.resume.revision();
+
+        feed(&mut status, b"\x1bc");
+
+        assert_eq!(status.activity(), None);
+        assert!(!status.codex_resume().permits(Some(ID)));
+        assert_eq!(status.codex_resume(), &expected);
+        assert!(revision.upgrade().is_some());
     }
 
     #[test]

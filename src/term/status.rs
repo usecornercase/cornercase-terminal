@@ -66,7 +66,6 @@ impl Status {
         match command {
             stream::Command::Reset => {
                 self.records.clear();
-                self.resume.reset();
                 false
             }
             stream::Command::Osc(bytes, length) => {
