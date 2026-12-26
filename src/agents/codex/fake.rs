@@ -142,10 +142,11 @@ impl FakeCodex {
     }
 
     pub(crate) fn client_with_env(&self, cwd: &Path, args: &[&str], var: Option<(&str, &str)>) -> Running {
-        let script = self.native("client");
-        let running = Running::spawn(
-            std::process::Command::new(script).args(args).current_dir(cwd).env("CODEX_HOME", &self.home).envs(var),
-        );
+        let mut command = std::process::Command::new(self.native("client"));
+        for name in daemon_excluded_env() {
+            command.env_remove(name);
+        }
+        let running = Running::spawn(command.args(args).current_dir(cwd).env("CODEX_HOME", &self.home).envs(var));
         wait_until("the native client is visible with its home", || {
             crate::process::env(running.pid())
                 .iter()
@@ -153,6 +154,10 @@ impl FakeCodex {
         });
         running
     }
+}
+
+pub(crate) fn daemon_excluded_env() -> [&'static str; 6] {
+    super::rollout::DAEMON_EXCLUDED_ENV
 }
 
 impl Drop for FakeCodex {

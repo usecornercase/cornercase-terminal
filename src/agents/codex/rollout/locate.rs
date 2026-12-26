@@ -288,7 +288,7 @@ fn owns_rollout(args: &[String]) -> bool {
         || matches!(args, [interpreter, script, rest @ ..] if shell(interpreter) && is_codex(script) && !argv::app_server(rest))
 }
 
-const DAEMON_EXCLUDED_ENV: [&str; 6] = [
+pub(in crate::agents::codex) const DAEMON_EXCLUDED_ENV: [&str; 6] = [
     "CODEX_EXEC_SERVER_URL",
     "OPENAI_FEDERATION_RULE_ID",
     "OPENAI_IDENTITY_TOKEN_FILE",

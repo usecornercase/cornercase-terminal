@@ -506,6 +506,22 @@ mod shared_daemon {
             .map(|found| found.path)
     }
 
+    fn recorded_pid(program: &Path) -> Option<i32> {
+        let line = std::fs::read_to_string(program.with_extension("pid")).ok()?;
+        line.strip_suffix('\n')?.parse().ok().filter(|pid| *pid > 0)
+    }
+
+    #[rstest]
+    #[case::empty("")]
+    #[case::partial("12")]
+    #[case::invalid("0\n")]
+    fn a_pid_needs_a_complete_positive_line(#[case] text: &str) {
+        let dir = TempDir::new();
+        let program = dir.path().join("codex");
+        std::fs::write(program.with_extension("pid"), text).expect("write sidecar");
+        assert_eq!(recorded_pid(&program), None);
+    }
+
     #[rstest]
     #[case::other_only(false)]
     #[case::both(true)]
@@ -524,11 +540,12 @@ mod shared_daemon {
                 .args(["resume", ID])
                 .env("CODEX_HOME", &fake.home),
         );
+        let mut daemon_pid = None;
         wait_until("both native processes have started", || {
-            native.with_extension("pid").exists() && daemon.with_extension("pid").exists()
+            daemon_pid = recorded_pid(&daemon);
+            recorded_pid(&native) == Some(client.pid()) && daemon_pid.is_some()
         });
-        let pid = std::fs::read_to_string(daemon.with_extension("pid")).expect("daemon pid");
-        let pid = pid.trim().parse().expect("numeric daemon pid");
+        let pid = daemon_pid.expect("the daemon's pid");
         assert_eq!(process::parent(pid), Some(client.pid()));
         fake.register_daemon(pid, &files);
         assert_eq!(discover(&client, None, SystemTime::UNIX_EPOCH), owns_a.then(|| fake.rollout.clone()));

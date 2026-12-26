@@ -1,7 +1,7 @@
 use super::*;
 use crate::accounts::add;
 use crate::agents::Known;
-use crate::agents::codex::fake::FakeCodex;
+use crate::agents::codex::fake::{FakeCodex, daemon_excluded_env};
 use crate::control::PaneInfo;
 use crate::test_util::{link_folder, write_executable};
 
@@ -26,7 +26,9 @@ impl Pair {
         link_folder(&fake.home, &home.join(".codex"));
         link_folder(&fake.home, &home.join("codex"));
         let quoted = agents::quote(&home.to_string_lossy());
-        write_executable(&shell, &format!("#!/bin/sh\nexport HOME={quoted}\nunset CODEX_HOME\nexec /bin/sh\n"));
+        let unset = daemon_excluded_env().join(" ");
+        let script = format!("#!/bin/sh\nexport HOME={quoted}\nunset CODEX_HOME {unset}\nexec /bin/sh\n");
+        write_executable(&shell, &script);
         let first = fake.native("alpha");
         let second = fake.native("beta");
         for (path, id, message) in [

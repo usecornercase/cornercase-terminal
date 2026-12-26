@@ -216,6 +216,9 @@ fn counted(entry: &Value) -> Option<Record> {
 use crate::process;
 #[cfg(test)]
 #[cfg(unix)]
+pub(super) use locate::DAEMON_EXCLUDED_ENV;
+#[cfg(test)]
+#[cfg(unix)]
 use locate::home;
 
 #[cfg(test)]
