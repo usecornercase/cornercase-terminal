@@ -44,7 +44,7 @@ broken=$(job completed failure '[{}]')
 waiting=$(job queued "" '[]')
 running=$(job in_progress "" '[{}]')
 passed=$(job completed success '[{}]')
-gate=$(job completed failure '[{"name":"every part passed","conclusion":"failure"}]')
+gate=$(job completed failure '[{"name":"every part passed"}]')
 
 github_answers() { echo "$1" | tr ' ' '\n' >"$root/answers"; }
 

@@ -8,7 +8,7 @@ pause=${PAUSE:-60}
 state() {
     gh run view "$run_id" --json status,conclusion,attempt,jobs --jq '
         [.jobs[] | select(.conclusion | IN("success", "skipped", "neutral") | not)
-            | select(any(.steps[]; .name == "every part passed" and .conclusion == "failure") | not)] as $left
+            | select(any(.steps[]; .name == "every part passed") | not)] as $left
         | if .status != "completed" then (if any($left[]; .status == "queued") then "queued" else "started" end)
           elif .conclusion == "failure" and $left != [] and all($left[]; .steps == []) then "unstarted \(.attempt)"
           else "ended" end'
