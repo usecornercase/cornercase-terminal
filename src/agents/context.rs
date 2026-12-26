@@ -151,6 +151,16 @@ pub(crate) enum CodexResume {
     Cleared,
 }
 
+impl CodexResume {
+    pub(crate) fn permits(&self, id: Option<&str>) -> bool {
+        match self {
+            Self::Unknown => true,
+            Self::Registered(chat) => Some(chat.as_str()) == id,
+            Self::Cleared => id.is_none(),
+        }
+    }
+}
+
 pub(crate) struct CodexLook<'a> {
     pub(crate) report: &'a CodexResume,
     pub(crate) system_home: Option<&'a Path>,
@@ -322,6 +332,13 @@ impl Pane {
     pub(crate) fn codex_alone_after_conflict(&self) -> Option<bool> {
         match self.reader.as_ref()? {
             Reader::Codex(reader) => reader.alone_after_conflict(),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn codex_rollout(&self) -> Option<std::sync::Weak<()>> {
+        match self.reader.as_ref()? {
+            Reader::Codex(reader) => reader.revision(),
             _ => None,
         }
     }

@@ -256,6 +256,10 @@ impl Emulator {
         self.status.codex_resume()
     }
 
+    pub(crate) fn codex_revision(&self) -> std::sync::Weak<()> {
+        self.status.resume.revision()
+    }
+
     pub(crate) fn program_activity(&self) -> Option<Activity> {
         self.status.activity()
     }

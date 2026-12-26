@@ -1,13 +1,20 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use super::{failed, private_folder};
+use parking_lot::Mutex;
+
+use super::{ensure_folder, failed, private_folder};
 use crate::error::Error;
 use crate::os::fs::{OpenOptionsExt, stat};
 
 pub(crate) trait Linker {
+    fn check(&self) -> Result<(), Error> {
+        Ok(())
+    }
+
     fn link(&self, from: &Path, to: &Path) -> io::Result<()> {
         fs::hard_link(from, to)
     }
@@ -45,16 +52,71 @@ impl Tally {
     }
 }
 
-pub(crate) fn conversation(home: &Path, files: &[(PathBuf, PathBuf)], linker: &dyn Linker) -> Result<Tally, Error> {
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Removal(Arc<Mutex<bool>>);
+
+impl Removal {
+    pub(crate) fn invalidate(&self) {
+        *self.0.lock() = true;
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) enum Home {
+    Named(PathBuf, Removal),
+    System(PathBuf),
+}
+
+#[derive(Clone, Copy)]
+struct Transfer<'a> {
+    home: &'a Home,
+    linker: &'a dyn Linker,
+}
+
+impl Home {
+    pub(crate) fn removed(&self) -> bool {
+        matches!(self, Self::Named(_, removal) if *removal.0.lock())
+    }
+
+    fn mutate<T>(&self, action: impl FnOnce() -> T) -> Result<T, Error> {
+        let Self::Named(dir, removal) = self else { return Ok(action()) };
+        let removed = removal.0.lock();
+        if *removed {
+            return Err(Error::Account(format!("the account folder `{}` is gone", dir.display())));
+        }
+        Ok(action())
+    }
+
+    fn prepare(&self) -> Result<&Path, Error> {
+        match self {
+            Self::Named(dir, _) if !fs::symlink_metadata(dir).is_ok_and(|meta| meta.is_dir()) => {
+                Err(Error::Account(format!("the account folder `{}` is gone", dir.display())))
+            }
+            Self::System(dir) if !dir.is_dir() => {
+                private_folder(dir).map_err(|e| failed("create", dir, &e))?;
+                Ok(dir)
+            }
+            Self::Named(dir, _) | Self::System(dir) => Ok(dir),
+        }
+    }
+
+    pub(crate) fn receive(&self, files: &[(PathBuf, PathBuf)], linker: &dyn Linker) -> Result<Tally, Error> {
+        linker.check()?;
+        self.mutate(|| ())?;
+        conversation(self.prepare()?, files, Transfer { home: self, linker })
+    }
+}
+
+fn conversation(home: &Path, files: &[(PathBuf, PathBuf)], job: Transfer<'_>) -> Result<Tally, Error> {
     for apply in [false, true] {
         let mut tally = Tally::default();
         for (source, relative) in files {
-            let dest = inside(home, relative)?;
+            let dest = inside(home, relative, apply.then_some(job.home))?;
             let meta = fs::symlink_metadata(source).map_err(|e| failed("read", source, &e))?;
             if meta.is_dir() {
-                folder(source, &dest, linker, apply, &mut tally)?;
+                folder(source, &dest, job, apply, &mut tally)?;
             } else if meta.is_file() {
-                tally.add(place(source, &dest, linker, apply)?);
+                tally.add(place(source, &dest, job, apply)?);
             } else {
                 return Err(Error::Account(format!("`{}` is not a file or a folder", source.display())));
             }
@@ -66,26 +128,30 @@ pub(crate) fn conversation(home: &Path, files: &[(PathBuf, PathBuf)], linker: &d
     Ok(Tally::default())
 }
 
-fn place(source: &Path, dest: &Path, linker: &dyn Linker, apply: bool) -> Result<Outcome, Error> {
+fn place(source: &Path, dest: &Path, job: Transfer<'_>, apply: bool) -> Result<Outcome, Error> {
     if apply {
-        return file(source, dest, linker);
+        return file(source, dest, job);
     }
     Ok(present(source, dest)?.unwrap_or(Outcome::Linked))
 }
 
-fn inside(home: &Path, relative: &Path) -> Result<PathBuf, Error> {
+fn inside(home: &Path, relative: &Path, create: Option<&Home>) -> Result<PathBuf, Error> {
     let plain = relative.components().all(|part| matches!(part, Component::Normal(_)));
     if !plain || relative.as_os_str().is_empty() {
         return Err(Error::Account(format!("`{}` is not a path inside the account", relative.display())));
     }
-    no_link_on_the_way(home, relative)?;
+    parents(home, relative, create)?;
     Ok(home.join(relative))
 }
 
-fn no_link_on_the_way(home: &Path, relative: &Path) -> Result<(), Error> {
+fn parents(home: &Path, relative: &Path, create: Option<&Home>) -> Result<(), Error> {
     let mut at = home.to_path_buf();
     for part in relative.parent().into_iter().flat_map(Path::components) {
         at.push(part);
+        if let Some(target) = create {
+            target.mutate(|| ensure_folder(&at, false))?.map_err(|e| failed("create", &at, &e))?;
+            continue;
+        }
         match fs::symlink_metadata(&at) {
             Ok(meta) if meta.is_symlink() => {
                 return Err(Error::Account(format!("`{}`: {}", at.display(), super::LINKED)));
@@ -98,9 +164,9 @@ fn no_link_on_the_way(home: &Path, relative: &Path) -> Result<(), Error> {
     Ok(())
 }
 
-fn folder(source: &Path, dest: &Path, linker: &dyn Linker, apply: bool, tally: &mut Tally) -> Result<(), Error> {
+fn folder(source: &Path, dest: &Path, job: Transfer<'_>, apply: bool, tally: &mut Tally) -> Result<(), Error> {
     if apply {
-        private_folder(dest).map_err(|e| failed("create", dest, &e))?;
+        job.home.mutate(|| ensure_folder(dest, false))?.map_err(|e| failed("create", dest, &e))?;
     } else if let Ok(meta) = fs::symlink_metadata(dest)
         && !meta.is_dir()
     {
@@ -115,28 +181,28 @@ fn folder(source: &Path, dest: &Path, linker: &dyn Linker, apply: bool, tally: &
         let to = dest.join(entry.file_name());
         let kind = entry.file_type().map_err(|e| failed("read", &from, &e))?;
         if kind.is_dir() {
-            folder(&from, &to, linker, apply, tally)?;
+            folder(&from, &to, job, apply, tally)?;
         } else if kind.is_file() {
-            tally.add(place(&from, &to, linker, apply)?);
+            tally.add(place(&from, &to, job, apply)?);
         }
     }
     Ok(())
 }
 
-fn file(source: &Path, dest: &Path, linker: &dyn Linker) -> Result<Outcome, Error> {
+fn file(source: &Path, dest: &Path, job: Transfer<'_>) -> Result<Outcome, Error> {
     if let Some(outcome) = present(source, dest)? {
         return Ok(outcome);
     }
     let parent = dest.parent().ok_or_else(|| Error::Account(format!("`{}` has no folder", dest.display())))?;
-    private_folder(parent).map_err(|e| failed("create", parent, &e))?;
-    match linker.link(source, dest) {
+    job.linker.check()?;
+    match job.home.mutate(|| job.linker.link(source, dest))? {
         Ok(()) => return Ok(Outcome::Linked),
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
             return present(source, dest)?.ok_or_else(|| failed("link", dest, &e));
         }
         Err(_) => {}
     }
-    copied(source, dest, parent, linker)
+    copied(source, dest, parent, job)
 }
 
 fn present(source: &Path, dest: &Path) -> Result<Option<Outcome>, Error> {
@@ -155,24 +221,20 @@ fn present(source: &Path, dest: &Path) -> Result<Option<Outcome>, Error> {
     }
 }
 
-fn copied(source: &Path, dest: &Path, parent: &Path, linker: &dyn Linker) -> Result<Outcome, Error> {
+fn copied(source: &Path, dest: &Path, parent: &Path, job: Transfer<'_>) -> Result<Outcome, Error> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let name = dest.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
     let temp = parent.join(format!(".{name}.cornercase-{}-{n}", std::process::id()));
-    let result = copy_into(source, dest, &temp, linker);
-    let _ = fs::remove_file(&temp);
+    let create = || OpenOptions::new().write(true).create_new(true).mode(0o600).open(&temp);
+    let out = job.home.mutate(create)?.map_err(|e| failed("create", &temp, &e))?;
+    let result = copy_into(source, dest, &temp, out, job);
+    let _ = job.home.mutate(|| fs::remove_file(&temp));
     result
 }
 
-fn copy_into(source: &Path, dest: &Path, temp: &Path, linker: &dyn Linker) -> Result<Outcome, Error> {
-    let mut out = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(temp)
-        .map_err(|e| failed("create", temp, &e))?;
-    linker.copy(source, &mut out).map_err(|e| failed("copy", source, &e))?;
+fn copy_into(source: &Path, dest: &Path, temp: &Path, mut out: File, job: Transfer<'_>) -> Result<Outcome, Error> {
+    job.linker.copy(source, &mut out).map_err(|e| failed("copy", source, &e))?;
     out.sync_all().map_err(|e| failed("write", temp, &e))?;
     drop(out);
     if !same(source, temp).map_err(|e| failed("compare", temp, &e))? {
@@ -181,7 +243,8 @@ fn copy_into(source: &Path, dest: &Path, temp: &Path, linker: &dyn Linker) -> Re
             source.display()
         )));
     }
-    match fs::hard_link(temp, dest) {
+    job.linker.check()?;
+    match job.home.mutate(|| fs::hard_link(temp, dest))? {
         Ok(()) => Ok(Outcome::Copied),
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
             present(source, dest)?.ok_or_else(|| failed("copy", dest, &e))

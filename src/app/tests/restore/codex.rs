@@ -491,9 +491,11 @@ fn a_conversation_in_a_custom_home_does_not_resume_as_system() {
     assert!(agent_saved(&save(&app), "manual").is_none());
 }
 
-#[test]
+#[rstest::rstest]
+#[case::withdrawn(None)]
+#[case::replaced(Some(B))]
 #[cfg(target_os = "macos")]
-fn a_clear_withdraws_the_old_resume_even_during_restart_grace() {
+fn a_switch_withdraws_the_old_resume_even_during_restart_grace(#[case] switch: Option<&str>) {
     let pair = Pair::new();
     let (mut app, rx) = pair.opened(true);
     let _daemon = pair.fake.serve(pair.project.path());
@@ -502,7 +504,15 @@ fn a_clear_withdraws_the_old_resume_even_during_restart_grace() {
     let pid = client_pid(&app, "existing");
     let term = app.projects.pane_by_mut(pane_id).expect("Codex pane");
     term.resuming = Some(Instant::now() + RESUME_GRACE);
-    term.feed(&agents::codex::fake::clear_registration(pid));
+    let frame = match switch {
+        Some(id) => agents::codex::fake::registration(pid, &pair.first, id),
+        None => agents::codex::fake::clear_registration(pid),
+    };
+    term.feed(&frame);
+    let immediate = save(&app);
+    assert!(agent_saved(&immediate, "existing").is_none());
+    let (mut back, events) = pair.restored(&immediate, true);
+    assert_idle_shell(&mut back, &events, "existing");
     refreshing(&mut app, &rx, "the report revokes the explicit ID", |app| {
         let status = pane(app, "existing");
         status.agent.as_deref() == Some("codex") && status.conversation.is_none() && !status.resumes
@@ -511,6 +521,22 @@ fn a_clear_withdraws_the_old_resume_even_during_restart_grace() {
     assert!(term.context.record_for(Known::Codex).is_none());
     assert!(term.resuming.is_none());
     assert!(agent_saved(&save(&app), "existing").is_none());
+}
+
+#[test]
+fn a_configured_client_with_another_name_can_resume_from_its_own_open_rollout() {
+    let pair = Pair::new();
+    let (mut app, rx) = pair.opened(true);
+    let client = pair.fake.direct_client("custom");
+    let other = crate::test_util::fake_program(client.parent().expect("program folder"), "codex-local");
+    for extension in ["hold", "files"] {
+        std::fs::rename(client.with_extension(extension), other.with_extension(extension)).expect("client sidecar");
+    }
+    app.config.agent_commands.insert("codex".into(), other.display().to_string());
+    Pair::launch(&mut app, "custom", &other, "");
+    refreshing(&mut app, &rx, "the direct rollout is known", |a| pane(a, "custom").resumes);
+    seen(&app, "custom", A, "alpha", true);
+    assert_eq!(agent_saved(&save(&app), "custom").expect("saved").conversation, A);
 }
 
 fn write_new(path: &Path, (id, message): (&str, &str), folder: &Path) {

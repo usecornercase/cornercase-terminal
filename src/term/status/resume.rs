@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::sync::{Arc, Weak};
 use std::time::UNIX_EPOCH;
 
 use base64::Engine;
@@ -39,6 +40,7 @@ pub(in crate::term) struct Reports {
     foreground: Option<i32>,
     received: u64,
     registered: CodexResume,
+    revision: Arc<()>,
 }
 
 impl Reports {
@@ -55,7 +57,18 @@ impl Reports {
     }
 
     pub(super) fn reset(&mut self) {
-        self.registered = CodexResume::Unknown;
+        self.replace(CodexResume::Unknown);
+    }
+
+    fn replace(&mut self, resume: CodexResume) {
+        if self.registered != resume {
+            self.revision = Arc::default();
+            self.registered = resume;
+        }
+    }
+
+    pub(in crate::term) fn revision(&self) -> Weak<()> {
+        Arc::downgrade(&self.revision)
     }
 
     pub(super) fn registered(&self) -> &CodexResume {
@@ -69,7 +82,7 @@ impl Reports {
             && at >= self.received
         {
             self.received = at;
-            self.registered = registration;
+            self.replace(registration);
         }
     }
 }

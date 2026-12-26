@@ -451,12 +451,13 @@ impl TabState {
                 .iter()
                 .map(|term| {
                     let saved = term.parent.as_ref().filter(|p| p.by.lasts() && parents.contains(&p.pane));
+                    let resume = term.saved_resume();
                     PaneState {
                         cwd: term.cwd(),
                         right_clicks: tab.right_clicks_to_pane(term.id),
-                        agent: term.resume.clone(),
-                        done: term.resume.is_some() && term.agent.unseen(),
-                        pending: term.resume.is_some() && term.agent.pending(),
+                        agent: resume.cloned(),
+                        done: resume.is_some() && term.agent.unseen(),
+                        pending: resume.is_some() && term.agent.pending(),
                         id: parents.contains(&term.id).then_some(term.id),
                         parent: saved.map(|p| p.pane),
                         parent_conversation: saved.and_then(|p| p.by.conversation()).cloned(),
@@ -465,10 +466,8 @@ impl TabState {
                         closed: None,
                         exited_agent: term.exited_agent.clone(),
                         bot: term.bot.clone(),
-                        asleep: term.asleep() && term.resume.is_some(),
-                        conversation_files: term
-                            .resume
-                            .as_ref()
+                        asleep: term.asleep() && resume.is_some(),
+                        conversation_files: resume
                             .filter(|_| term.asleep())
                             .and_then(|_| term.conversation_files())
                             .unwrap_or_default(),

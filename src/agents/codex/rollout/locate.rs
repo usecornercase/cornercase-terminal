@@ -49,11 +49,15 @@ impl Lookup {
         fallback: &mut Fallback,
     ) -> Option<Selected> {
         let processes = chain(pid);
-        let (_, foreground) = processes.first()?;
+        let first = processes.first()?;
+        let foreground = &first.1;
         if self.report == CodexResume::Cleared || !self.matches_reporter(foreground) {
             return None;
         }
-        let owners: Vec<_> = processes.iter().filter(|(_, args)| owns_rollout(args)).collect();
+        let mut owners: Vec<_> = processes.iter().filter(|(_, args)| owns_rollout(args)).collect();
+        if owners.is_empty() && local_client(foreground) {
+            owners.push(first);
+        }
         let holders = holders(&owners)?;
         if let Some((_, home, args)) = holders.last() {
             let mut files: Vec<_> = holders.iter().flat_map(|(held, ..)| held.0.clone()).collect();
@@ -281,6 +285,12 @@ fn linked_npm_script(pid: i32, script: &str) -> bool {
 
 fn shell(arg: &str) -> bool {
     Path::new(arg).file_name().and_then(|name| name.to_str()).is_some_and(process::is_shell)
+}
+
+fn local_client(args: &[String]) -> bool {
+    let Some((exe, args)) = args.split_first() else { return false };
+    let rest = if shell(exe) { args.get(1..).unwrap_or_default() } else { args };
+    !argv::app_server(rest)
 }
 
 fn owns_rollout(args: &[String]) -> bool {

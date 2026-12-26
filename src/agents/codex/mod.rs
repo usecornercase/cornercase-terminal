@@ -142,6 +142,7 @@ type Discovery = (u64, rollout::Fallback, Option<rollout::Selected>);
 pub(in crate::agents) struct Reader {
     rollout: Option<rollout::Rollout>,
     account: Option<CodexAccount>,
+    revision: Option<std::sync::Arc<()>>,
     finding: Job<Discovery>,
     lookup: rollout::Lookup,
     fallback: rollout::Fallback,
@@ -170,6 +171,11 @@ impl Reader {
         *shown = None;
         if let Some(rollout) = &mut self.rollout {
             rollout.update();
+            if rollout.id().is_some() {
+                self.revision.get_or_insert_with(std::sync::Arc::default);
+            } else {
+                self.revision = None;
+            }
             *shown = rollout.context();
             ledger.apply(&rollout.path.to_string_lossy(), since, std::mem::take(&mut rollout.counted));
             return rollout.prompted();
@@ -222,13 +228,19 @@ impl Reader {
 
     fn select(&mut self, selected: Option<rollout::Selected>) {
         let path = selected.as_ref().map(|found| &found.path);
-        if path != self.rollout.as_ref().map(|rollout| &rollout.path) {
+        let account = selected.as_ref().and_then(|found| found.account.as_ref());
+        if path != self.rollout.as_ref().map(|rollout| &rollout.path) || account != self.account.as_ref() {
+            self.revision = None;
             self.rollout = path.cloned().map(rollout::Rollout::new);
         }
         self.account = selected.and_then(|found| {
             self.lookup.direct_only |= found.supersedes_launch;
             found.account
         });
+    }
+
+    pub(in crate::agents) fn revision(&self) -> Option<std::sync::Weak<()>> {
+        self.revision.as_ref().map(std::sync::Arc::downgrade)
     }
 
     pub(in crate::agents) fn account(&self) -> Option<&CodexAccount> {

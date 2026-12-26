@@ -8,6 +8,85 @@ fn moves(team: &mut Team) -> Option<u64> {
     team.setup.app.agents.restarts.team(RUN).and_then(|change| change.moving)
 }
 
+#[test]
+fn the_team_skips_a_changed_codex_chat_but_restarts_the_other_seat() {
+    let (mut team, _fake) = codex_team();
+    team.ask(&serde_json::json!({"run": RUN, "accounts": {"claude": "personal", "codex": "personal"}, "now": true}));
+    let arrived = team.moved();
+    let coder = team.coder;
+    team.app().projects.pane_by_mut(coder).expect("the coder").resume = None;
+    team.app().handle_event(arrived, AREA).expect("the move's answer");
+    let answers = one_answer(&mut team);
+    let answer: serde_json::Value = serde_json::from_str(&answers[0].1).expect("json");
+    let result = &answer["ok"];
+    assert_eq!(result["skipped"][0]["pane"], coder, "{answer}");
+    assert!(result["skipped"][0]["why"].as_str().expect("reason").contains("Codex conversation"));
+    assert_eq!(result["restarted"], serde_json::json!([team.lead]));
+    assert_eq!(team.generations(), [1, 0]);
+    let toast = team.setup.app.messages.toast.as_ref().expect("skipped seat");
+    assert_eq!(toast.icon, ui::ToastIcon::Warning);
+    let why = format!("coder skipped (pane {coder}): Codex conversation changed");
+    assert_eq!(toast.message, format!("{why}. Others restarted on personal for claude"));
+    assert_eq!(result["accounts"], serde_json::json!({"claude": "personal", "codex": "personal"}));
+    let launch = team.setup.app.agents.launches.of_pane(team.lead).next().expect("orchestrator");
+    let note = launch.prompt().expect("account change note");
+    assert!(note.starts_with("Your team restarted on another account (claude: personal)"), "{note}");
+    team.quit();
+}
+
+fn codex_team() -> (Team, FakeCodex) {
+    let mut team = Team::shaped(Shape { coder_runs: false, ..TALKING });
+    let root = team.setup.config.path().join("accounts");
+    let work = accounts::add(&root, Known::Codex, "work", None).expect("work");
+    accounts::add(&root, Known::Codex, "personal", None).expect("personal");
+    team.app().relist_accounts();
+    team.setup.watch_until("the coder has a shell", |app| app.term().is_some_and(Term::shell_in_foreground));
+    let fake = team.setup.codex_here(&work);
+    team.app().runs.run_mut(RUN).expect("the run").flow.roles[0].agent = "codex".into();
+    (team, fake)
+}
+
+#[rstest::rstest]
+#[case::known(false, Some(OTHER), false)]
+#[case::restoring(true, Some(OTHER), false)]
+#[case::withdrawn(true, None, false)]
+#[case::restart_now(true, Some(OTHER), true)]
+fn a_waiting_team_keeps_the_saved_chat(#[case] restoring: bool, #[case] next: Option<&str>, #[case] now: bool) {
+    let (mut team, fake) = codex_team();
+    let (lead, coder) = (team.lead, team.coder);
+    team.app().projects.pane_by_mut(lead).expect("lead").input_at = Some(Instant::now());
+    if restoring {
+        let term = team.app().projects.pane_by_mut(coder).expect("the coder");
+        term.resuming = Some(Instant::now() + Duration::from_secs(30));
+        let (pid, since) = term.context.agent().expect("the restored process");
+        term.context = context::Pane::watching(pid, Known::Codex, since);
+        assert_eq!(term.resume.as_ref().map(|saved| saved.conversation.as_str()), Some(CHAT));
+        assert!(term.conversation_files().is_none());
+    }
+    team.ask(&serde_json::json!({"run": RUN, "accounts": {"codex": "personal"}}));
+    assert!(one_answer(&mut team)[0].1.contains("waiting"));
+    assert!(team.app().agents.restarts.team(RUN).is_some());
+    if restoring {
+        team.setup.watch_until("the saved chat is found", |app| {
+            app.projects.pane_by(coder).is_some_and(|term| term.context.conversation() == Some(CHAT))
+        });
+    }
+    let plan = team.app().team_plan(RUN).expect("the original chat can still move");
+    assert_eq!(plan.seats.skipped, Vec::new());
+    team.setup.switch_chat(&fake, next);
+    if now {
+        team.ask(&serde_json::json!({"run": RUN, "accounts": {"codex": "personal"}, "now": true}));
+        assert!(one_answer(&mut team)[0].1.contains("Codex conversation"));
+    } else {
+        team.drive(later());
+    }
+    assert!(!team.app().team_moving(RUN));
+    assert!(!team.setup.config.path().join("accounts/codex/personal/sessions").exists());
+    assert_eq!(team.generations(), [0, 0]);
+    assert!(toast(&team.setup.app).is_some_and(|text| text.contains("Codex conversation")));
+    team.quit();
+}
+
 fn moving_with_a_request() -> Team {
     moving_shaped(TALKING)
 }
@@ -51,6 +130,27 @@ fn a_now_request_is_answered_when_the_move_is_cancelled_and_nothing_restarts() {
 
     assert_eq!(team.generations(), [0, 0]);
     assert_eq!(team.app().take_answers(), Vec::new(), "no second answer");
+    team.quit();
+}
+
+#[test]
+fn replacing_one_destination_stops_the_whole_team_before_any_seat_restarts() {
+    let (mut team, _fake) = codex_team();
+    team.ask(&serde_json::json!({"run": RUN, "accounts": {"claude": "personal", "codex": "personal"}, "now": true}));
+    let arrived = team.moved();
+    change_destination(team.app(), "account-remove", "codex");
+    change_destination(team.app(), "account-add", "codex");
+    team.app().handle_event(arrived, AREA).expect("the move's answer");
+
+    let answers = one_answer(&mut team);
+    assert_eq!(answers[0].0, 9);
+    assert!(answers[0].1.contains("the codex account `personal` is gone"), "{answers:?}");
+    assert_eq!(team.generations(), [0, 0]);
+    for pane in [team.lead, team.coder] {
+        assert!(team.setup.app.agents.launches.of_pane(pane).next().is_none());
+    }
+    assert_eq!(team.setup.app.agents.restarts.notes(), Vec::new());
+    assert!(!team.setup.config.path().join("accounts/codex/personal/sessions").exists());
     team.quit();
 }
 
@@ -191,9 +291,8 @@ fn a_restart_that_skips_a_seat_names_it() {
     let result = &answer["ok"];
     assert_eq!(result["state"], "restarted", "{answer}");
     assert_eq!(result["skipped"][0]["pane"], coder, "{answer}");
-    let skipped = format!("but not everywhere: pane {coder}: the pane changed before it could restart");
     let shown = toast(&team.setup.app).unwrap_or_default();
-    assert!(shown.starts_with("the team restarted on") && shown.contains(&skipped), "{shown}");
+    assert!(shown.starts_with(&format!("coder skipped (pane {coder}): the pane changed")), "{shown}");
     assert_eq!(team.generations(), [1, 0]);
     team.quit();
 }

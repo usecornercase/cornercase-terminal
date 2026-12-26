@@ -6,6 +6,7 @@ use crate::agents::Known;
 use crate::agents::claude::fake::FakeClaude;
 use crate::agents::codex::fake::FakeCodex;
 use crate::app::account_restart::Asked;
+use crate::app::event::AppEvent;
 use crate::control::{self as wire, Command, Until};
 use crate::flows::run::{Member, Run};
 use crate::flows::{Flow, Role};
@@ -31,9 +32,11 @@ impl Setup {
         let (mut app, rx) = new_app(config.path().join("config.json"));
         app.set_accounts_dir(&config.path().join("accounts"));
         app.set_default_homes(&config.path().join("homes"));
-        let resumed = bin.path().join("claude");
-        write_executable(&resumed, "#!/bin/sh\necho \"restarted: $*\"\n");
-        app.config.agent_commands.insert("claude".into(), resumed.display().to_string());
+        for name in ["claude", "codex"] {
+            let resumed = bin.path().join(name);
+            write_executable(&resumed, "#!/bin/sh\necho \"restarted: $*\"\n");
+            app.config.agent_commands.insert(name.into(), resumed.display().to_string());
+        }
         Self { app, rx, config, project, _bin: bin, claude: FakeClaude::running(script) }
     }
 
@@ -144,7 +147,7 @@ impl Setup {
         wait_until(line, || {
             drain(&mut self.app, &self.rx);
             self.app.refresh(Instant::now());
-            screen(&mut self.app).contains(line)
+            screen(&mut self.app).replace('\n', "").contains(line)
         });
     }
 
@@ -392,45 +395,83 @@ fn a_flow_member_and_a_custom_account_stay_as_they_are() {
     setup.claude.signal("quit");
 }
 
-#[test]
-fn codex_takes_its_rollout_to_the_new_account_and_resumes_it() {
-    let id = "019a1234-5678-7000-8000-000000000001";
-    let (config, project, bin) = (TempDir::new(), TempDir::new(), TempDir::new());
-    let (mut app, rx) = new_app(config.path().join("config.json"));
-    let root = config.path().join("accounts");
-    app.set_accounts_dir(&root);
-    let work = accounts::add(&root, Known::Codex, "work", None).expect("work");
-    let personal = accounts::add(&root, Known::Codex, "personal", None).expect("personal");
-    app.config.active_accounts.insert("codex".into(), "work".into());
-    let resumed = bin.path().join("codex");
-    let fake = FakeCodex::new(id, "gpt-5.4", false).with_home(&work);
-    let client = fake.direct_client("account-restart");
-    app.open_project(project.path().to_path_buf(), AREA).expect("open the project");
-    type_line(&mut app, &agents::quote(&client.to_string_lossy()));
-    let mut now = Instant::now();
-    wait_until("codex is known", || {
-        drain(&mut app, &rx);
-        now += Duration::from_secs(1);
-        app.watch_agents(now);
-        app.term().is_some_and(|term| term.resume.is_some())
-    });
-    write_executable(&resumed, "#!/bin/sh\necho \"restarted: $*\"\n");
-    app.config.agent_commands.insert("codex".into(), resumed.display().to_string());
-    let pane = app.term().expect("the pane").id;
+const OTHER: &str = "019a1234-5678-7000-8000-000000000002";
+const CHAT: &str = "019a1234-5678-7000-8000-000000000001";
 
-    app.restart_pane(pane, Known::Codex, "personal").expect("the restart starts");
-    pump_until(&mut app, &rx, "the pane is restarted", |app| {
-        app.projects.pane_by(pane).is_some_and(|term| term.generation() == 1)
-    });
+impl Setup {
+    fn moved(&mut self) -> AppEvent {
+        let (app, rx) = (&mut self.app, &self.rx);
+        let mut arrived = None;
+        wait_until("the conversations moved", || {
+            while arrived.is_none()
+                && let Ok(ev) = rx.try_recv()
+            {
+                match ev {
+                    AppEvent::Restarted(_) | AppEvent::TeamRestarted(_) => arrived = Some(ev),
+                    ev => app.handle_event(ev, AREA).expect("handle event"),
+                }
+            }
+            arrived.is_some()
+        });
+        arrived.expect("the move's answer")
+    }
+
+    fn codex_here(&mut self, work: &Path) -> FakeCodex {
+        let fake = FakeCodex::new(CHAT, "gpt-5.4", false).with_home(work);
+        type_line(&mut self.app, &fake.command_line());
+        self.known();
+        let pane = self.app.term().expect("pane").id;
+        self.untouched(pane);
+        fake
+    }
+
+    fn switch_chat(&mut self, fake: &FakeCodex, next: Option<&str>) {
+        let path = fake.rollout.with_file_name(format!("rollout-2026-10-05T12-00-00-{OTHER}.jsonl"));
+        let files = if let Some(id) = next {
+            let text = std::fs::read_to_string(&fake.rollout).expect("original");
+            std::fs::write(&path, text.replace(CHAT, id)).expect("other rollout");
+            path.display().to_string()
+        } else {
+            String::new()
+        };
+        fake.signal("switch", &files);
+        self.watch_until("the same client changes conversation", |app| {
+            app.term().is_some_and(|term| {
+                term.context.conversation() == next
+                    && term.resume.as_ref().map(|state| state.conversation.as_str()) == next
+            })
+        });
+    }
+
+    fn on_codex() -> (Self, FakeCodex, PathBuf) {
+        let mut setup = Self::new(FakeClaude::SILENT);
+        let root = setup.config.path().join("accounts");
+        let work = accounts::add(&root, Known::Codex, "work", None).expect("work");
+        let personal = accounts::add(&root, Known::Codex, "personal", None).expect("personal");
+        setup.app.relist_accounts();
+        setup.app.config.active_accounts.insert("codex".into(), "work".into());
+        setup.app.open_project(setup.project.path().to_path_buf(), AREA).expect("open the project");
+        let fake = setup.codex_here(&work);
+        (setup, fake, personal)
+    }
+}
+
+#[rstest::rstest]
+#[case::live(false)]
+#[case::asleep(true)]
+fn codex_takes_its_rollout_to_the_new_account_and_resumes_it(#[case] asleep: bool) {
+    let (mut setup, fake, personal) = Setup::on_codex();
+    if asleep {
+        let pane = setup.app.term().expect("the pane").id;
+        setup.server_restarted_with_the_agent_asleep(pane);
+    }
+    let pane = setup.app.term().expect("the pane").id;
+    setup.app.restart_pane(pane, Known::Codex, "personal").expect("the restart starts");
+    setup.restarted(pane);
 
     let moved = personal.join("sessions/2026/10/05").join(fake.rollout.file_name().expect("rollout name"));
     assert_eq!(inode(&moved), inode(&fake.rollout));
-    wait_until("the restart line is typed", || {
-        drain(&mut app, &rx);
-        app.refresh(Instant::now());
-        screen(&mut app).replace('\n', "").contains(&format!("restarted: resume {id}"))
-    });
-    fake.signal("quit", "");
+    setup.typed(&format!("restarted: resume {CHAT}"));
 }
 
 #[rstest::rstest]
@@ -485,6 +526,24 @@ mod waiting {
         setup.watch_until("the turn ends", |app| {
             app.projects.pane_by(app.term().map_or(0, |t| t.id)).is_some_and(|t| t.agent.state() == Some("idle"))
         });
+    }
+
+    #[rstest::rstest]
+    #[case::clear(None)]
+    #[case::switch(Some(OTHER))]
+    fn a_waiting_move_cannot_follow_codex_into_another_chat(#[case] next: Option<&str>) {
+        let (mut setup, fake, personal) = Setup::on_codex();
+        let term = setup.app.term_mut().expect("the pane");
+        term.input_at = Some(Instant::now());
+        let pane = term.id;
+        assert_eq!(setup.app.ask_restart(pane, Known::Codex, "personal"), Ok(Restart::Waiting));
+        setup.switch_chat(&fake, next);
+        drive(&mut setup, later());
+        assert_eq!(setup.app.restart_waiting(pane), None);
+        assert!(setup.app.moving_notice(pane).is_none());
+        assert_eq!(setup.app.term().map(Term::generation), Some(0));
+        assert!(toast(&setup.app).is_some_and(|text| text.contains("Codex conversation")));
+        assert!(!personal.join("sessions/2026/10/05").exists());
     }
 
     fn drive(setup: &mut Setup, now: Instant) {
@@ -663,168 +722,15 @@ mod waiting {
     }
 }
 
-mod requests {
-    use serde_json::{Value, json};
-
-    use super::*;
-
-    fn ask(app: &mut App, command: &Value) {
-        let request = json!({"contract": 1, "command": command["command"], "args": command["args"]});
-        app.request(9, &request.to_string(), None, Instant::now());
-    }
-
-    fn answer(app: &mut App) -> Value {
-        let answers = app.take_answers();
-        assert_eq!(answers.len(), 1, "{answers:?}");
-        serde_json::from_str(&answers[0].1).expect("json")
-    }
-
-    fn restart(account: Option<&str>, panes: &[u64]) -> Value {
-        json!({"command": "account-restart", "args": {"provider": "claude", "account": account, "panes": panes}})
-    }
-
-    fn pane_of(app: &mut App, pane: u64) -> Value {
-        ask(app, &json!({"command": "status", "args": {}}));
-        let report = answer(app);
-        let panes = &report["ok"]["projects"][0]["workspaces"][0]["tabs"][0]["panes"];
-        panes.as_array().expect("panes").iter().find(|p| p["id"] == pane).cloned().expect("the pane")
-    }
-
-    #[test]
-    fn a_second_request_while_the_conversation_moves_joins_the_first() {
-        let mut setup = Setup::new(FakeClaude::ANSWERING);
-        let pane = setup.start_on("work");
-        setup.add("personal");
-        setup.known();
-        setup.untouched(pane);
-
-        ask(&mut setup.app, &restart(Some("personal"), &[pane]));
-        let band = setup.app.pane_bands().get(&pane).cloned();
-        assert_eq!(band, Some(ui::PaneBand::Resuming("restarting claude on personal".into())));
-        ask(&mut setup.app, &restart(Some("personal"), &[pane]));
-        setup.restarted(pane);
-
-        let answers = setup.app.take_answers();
-        assert_eq!(answers.len(), 2, "{answers:?}");
-        for (_, text) in answers {
-            let done: Value = serde_json::from_str(&text).expect("json");
-            assert_eq!(done["ok"]["restarted"], json!([pane]), "{done}");
-        }
-        assert_eq!(setup.app.projects.pane_by(pane).map(Term::generation), Some(1));
-        setup.claude.signal("quit");
-    }
-
-    #[test]
-    fn a_request_to_another_account_while_the_conversation_moves_is_skipped() {
-        let mut setup = Setup::new(FakeClaude::ANSWERING);
-        let pane = setup.start_on("work");
-        setup.add("personal");
-        setup.add("home");
-        setup.known();
-        setup.untouched(pane);
-
-        ask(&mut setup.app, &restart(Some("personal"), &[pane]));
-        ask(&mut setup.app, &restart(Some("home"), &[pane]));
-        let skipped = answer(&mut setup.app);
-        assert_eq!(skipped["ok"]["skipped"][0]["pane"], json!(pane), "{skipped}");
-        assert!(skipped["ok"]["skipped"][0]["why"].as_str().is_some_and(|why| why.contains("personal")), "{skipped}");
-        setup.restarted(pane);
-
-        assert_eq!(answer(&mut setup.app)["ok"]["restarted"], json!([pane]));
-        let term = setup.app.projects.pane_by(pane).expect("the pane");
-        assert_eq!(term.accounts().name(Known::Claude), Some("personal"));
-        setup.claude.signal("quit");
-    }
-
-    #[test]
-    fn the_panes_on_another_account_restart_and_the_answer_comes_once_their_conversation_moved() {
-        let mut setup = Setup::new(FakeClaude::ANSWERING);
-        let pane = setup.start_on("work");
-        setup.add("personal");
-        setup.known();
-        setup.untouched(pane);
-        setup.app.config.active_accounts.insert("claude".into(), "personal".into());
-        assert_eq!(pane_of(&mut setup.app, pane).get("account_restart"), None);
-
-        ask(&mut setup.app, &restart(None, &[]));
-        assert_eq!(setup.app.take_answers(), Vec::new());
-        setup.restarted(pane);
-
-        let done = answer(&mut setup.app);
-        let expected = json!({"provider": "claude", "account": "personal", "restarted": [pane], "waiting": [],
-            "skipped": []});
-        assert_eq!(done["ok"], expected);
-        let term = setup.app.projects.pane_by(pane).expect("the pane");
-        assert_eq!(term.accounts().name(Known::Claude), Some("personal"));
-        setup.claude.signal("quit");
-    }
-
-    #[test]
-    fn a_working_agent_is_answered_as_waiting_and_shows_it_in_status() {
-        let (mut setup, pane, _home) = waiting::working();
-
-        ask(&mut setup.app, &restart(Some("personal"), &[pane]));
-
-        assert_eq!(answer(&mut setup.app)["ok"]["waiting"], json!([pane]));
-        assert_eq!(pane_of(&mut setup.app, pane)["account_restart"], json!("waiting"));
-    }
-
-    #[test]
-    fn a_named_shell_at_its_prompt_starts_again_and_one_running_a_program_is_skipped_with_why() {
-        let (mut setup, pane) = Setup::shell_beside_personal();
-
-        ask(&mut setup.app, &restart(Some("personal"), &[pane, pane]));
-
-        let done = answer(&mut setup.app);
-        assert_eq!(done["ok"]["restarted"], json!([pane]), "{done}");
-        assert_eq!(done["ok"]["skipped"], json!([]), "{done}");
-        let term = setup.app.projects.pane_by(pane).expect("the pane");
-        assert_eq!((term.generation(), term.accounts().name(Known::Claude)), (1, Some("personal")));
-
-        setup.runs_sleep(pane);
-        ask(&mut setup.app, &restart(Some("work"), &[pane]));
-
-        let done = answer(&mut setup.app);
-        assert_eq!(done["ok"]["skipped"], json!([{"pane": pane, "why": "stop sleep first"}]), "{done}");
-        assert_eq!(setup.app.projects.pane_by(pane).map(Term::generation), Some(1));
-    }
-
-    #[test]
-    fn without_panes_an_agent_already_on_the_account_drops_its_waiting_restart() {
-        let (mut setup, pane, _home) = waiting::working();
-        setup.app.ask_restart(pane, Known::Claude, "personal").expect("it waits");
-
-        ask(&mut setup.app, &restart(Some("work"), &[]));
-
-        let done = answer(&mut setup.app);
-        let why = format!("pane {pane} already uses that account, so its waiting restart was cancelled");
-        assert_eq!(done["ok"]["skipped"], json!([{"pane": pane, "why": why}]), "{done}");
-        assert_eq!(setup.app.restart_waiting(pane), None);
-    }
-
-    #[test]
-    fn without_panes_a_shell_is_left_alone() {
-        let (mut setup, pane) = Setup::shell_beside_personal();
-
-        ask(&mut setup.app, &restart(Some("personal"), &[]));
-
-        assert_eq!(answer(&mut setup.app)["ok"]["restarted"], json!([]));
-        assert_eq!(setup.app.projects.pane_by(pane).map(Term::generation), Some(0));
-    }
-
-    #[test]
-    fn unknown_panes_agents_and_accounts_are_refused() {
-        let mut setup = Setup::new(FakeClaude::SILENT);
-        setup.app.open_project(setup.project.path().to_path_buf(), AREA).expect("open the project");
-        let code = |setup: &mut Setup, command: Value| {
-            ask(&mut setup.app, &command);
-            answer(&mut setup.app)["error"]["code"].clone()
-        };
-
-        assert_eq!(code(&mut setup, restart(None, &[u64::MAX])), json!("not-found"));
-        assert_eq!(code(&mut setup, restart(Some("nobody"), &[])), json!("not-found"));
-        let opencode = json!({"command": "account-restart", "args": {"provider": "opencode", "account": null,
-            "panes": []}});
-        assert_eq!(code(&mut setup, opencode), json!("malformed"));
-    }
+fn change_destination(app: &mut App, command: &str, provider: &str) {
+    let args = serde_json::json!({"provider": provider, "name": "personal"});
+    let request = serde_json::json!({"contract": 1, "command": command, "args": args});
+    app.request(8, &request.to_string(), None, Instant::now());
+    let replies = app.take_answers();
+    assert_eq!(replies.len(), 1, "{replies:?}");
+    assert_eq!(replies[0].0, 8);
+    let response: serde_json::Value = serde_json::from_str(&replies[0].1).expect("json");
+    assert!(response["ok"].is_object(), "{response}");
 }
+
+mod requests;

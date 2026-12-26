@@ -282,6 +282,12 @@ impl Term {
         }
     }
 
+    pub(crate) fn saved_resume(&self) -> Option<&AgentState> {
+        self.resume
+            .as_ref()
+            .filter(|state| state.kind != "codex" || self.emulator.codex_resume().permits(Some(&state.conversation)))
+    }
+
     pub(crate) fn conversation_files(&self) -> Option<Vec<(PathBuf, PathBuf)>> {
         match &self.asleep {
             Some(asleep) => asleep.files.clone(),

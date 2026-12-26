@@ -1,8 +1,8 @@
-use std::path::PathBuf;
+use std::collections::{BTreeMap, HashMap};
 use std::time::{Instant, SystemTime};
 
-use super::{CUSTOM_ACCOUNT, Line, Plan};
-use crate::accounts::transfer::{self, Tally};
+use super::{CHAT_CHANGED, CUSTOM_ACCOUNT, Line, Plan, QueuedChat};
+use crate::accounts::transfer::{Home, Tally};
 use crate::agents::Known;
 use crate::agents::activity::Status;
 use crate::app::App;
@@ -32,6 +32,7 @@ pub(in crate::app) enum Asked {
 #[derive(Debug, Clone)]
 pub(in crate::app) struct TeamChange {
     pub(in crate::app) to: Vec<(Known, String)>,
+    chats: BTreeMap<u64, QueuedChat>,
     pub(in crate::app) since: SystemTime,
     pub(in crate::app) moving: Option<u64>,
     pub(in crate::app) panes: Vec<u64>,
@@ -49,6 +50,7 @@ pub(in crate::app) struct Seats {
 
 #[derive(Debug, Default)]
 pub(in crate::app) struct TeamPlan {
+    homes: HashMap<Known, Home>,
     plans: Vec<(Plan, Role)>,
     shells: Vec<(u64, Known, String)>,
     blocked: Vec<(u64, String)>,
@@ -57,6 +59,7 @@ pub(in crate::app) struct TeamPlan {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(in crate::app) struct TeamOutcome {
+    labels: Vec<(String, String)>,
     pub(in crate::app) restarted: Vec<u64>,
     pub(in crate::app) seats: Seats,
 }
@@ -69,7 +72,7 @@ pub(crate) struct TeamRestarted {
     moved: Result<Vec<Option<Tally>>>,
 }
 
-type Moves = Vec<Option<(PathBuf, Vec<(PathBuf, PathBuf)>)>>;
+type Moves = Vec<Option<(Home, super::Source)>>;
 
 fn blocked(pane: u64, why: &str) -> String {
     format!("the shell in pane {pane} cannot restart yet: {why}")
@@ -145,8 +148,31 @@ impl App {
         }
     }
 
+    fn queued_chats(&self, run: &Run, to: &str) -> BTreeMap<u64, QueuedChat> {
+        self.team_seats(run, Known::Codex)
+            .into_iter()
+            .filter_map(|(pane, _)| {
+                let term = self.projects.pane_by(pane)?;
+                let chat = QueuedChat::capture(term)?;
+                (Self::account_in(term, Known::Codex) != to).then_some((pane, chat))
+            })
+            .collect()
+    }
+
     fn merge_team_kind(&mut self, id: u64, kind: Known, to: &str) {
+        if self
+            .agents
+            .restarts
+            .team(id)
+            .is_some_and(|change| change.to.iter().any(|(k, name)| *k == kind && name == to))
+        {
+            return;
+        }
+        let chats = if kind == Known::Codex { self.runs.get(id).map(|run| self.queued_chats(run, to)) } else { None };
         if let Some(change) = self.agents.restarts.team_mut(id) {
+            if let Some(chats) = chats {
+                change.chats = chats;
+            }
             change.to.retain(|(k, _)| *k != kind);
             change.to.push((kind, to.to_string()));
             in_order(&mut change.to);
@@ -154,6 +180,7 @@ impl App {
         }
         let change = TeamChange {
             to: vec![(kind, to.to_string())],
+            chats: chats.unwrap_or_default(),
             since: SystemTime::now(),
             moving: None,
             panes: Vec::new(),
@@ -168,6 +195,9 @@ impl App {
         let Some(change) = self.agents.restarts.team_mut(id) else { return false };
         let had = change.to.iter().any(|(k, _)| *k == kind);
         change.to.retain(|(k, _)| *k != kind);
+        if kind == Known::Codex {
+            change.chats.clear();
+        }
         if change.to.is_empty() {
             self.end_team_change(id, why);
         }
@@ -309,7 +339,7 @@ impl App {
         let run = self.runs.get(id).ok_or_else(|| RUN_ENDED.to_string())?;
         let mut plan = TeamPlan::default();
         for (kind, to) in &change.to {
-            self.restart_home(*kind, to)?;
+            plan.homes.insert(*kind, self.restart_home(*kind, to)?);
             for seat in self.team_seats(run, *kind) {
                 self.plan_seat(&mut plan, run, seat, (*kind, to));
             }
@@ -321,6 +351,13 @@ impl App {
     fn plan_seat(&self, plan: &mut TeamPlan, run: &Run, (pane, role): (u64, Role), (kind, to): (Known, &str)) {
         let Some(term) = self.projects.pane_by(pane) else { return };
         if Self::account_in(term, kind) == to {
+            return;
+        }
+        if kind == Known::Codex
+            && let Some(chat) = self.agents.restarts.team(run.id).and_then(|change| change.chats.get(&pane))
+            && !chat.matches(term)
+        {
+            plan.seats.skipped.push((pane, CHAT_CHANGED.into()));
             return;
         }
         if !term.agent_account().is_some_and(|(k, _)| k == kind) {
@@ -350,7 +387,7 @@ impl App {
             return Ok(());
         }
         let plan = self.team_plan(id)?;
-        let transfers = self.team_moves(&plan)?;
+        let transfers = Self::team_moves(&plan);
         let job = self.agents.restarts.next_move();
         let panes: Vec<u64> = plan
             .plans
@@ -380,21 +417,18 @@ impl App {
         Ok(())
     }
 
-    fn team_moves(&self, plan: &TeamPlan) -> std::result::Result<Moves, String> {
-        let mut moves = Vec::new();
-        for (planned, _) in &plan.plans {
-            let files = planned.resume.as_ref().and_then(|_| self.projects.pane_by(planned.pane)?.conversation_files());
-            let entry = match files {
-                Some(files) => Some((self.restart_home(planned.kind, &planned.to)?, files)),
-                None => None,
-            };
-            moves.push(entry);
-        }
-        Ok(moves)
+    fn team_moves(plan: &TeamPlan) -> Moves {
+        plan.plans
+            .iter()
+            .map(|(seat, _)| seat.source.as_ref().map(|source| (plan.homes[&seat.kind].clone(), source.clone())))
+            .collect()
     }
 
     fn team_ready(&self, plan: &TeamPlan, change: &TeamChange) -> std::result::Result<(), String> {
         for (kind, to) in &change.to {
+            if plan.homes[kind].removed() {
+                return Err(super::gone(*kind, to));
+            }
             self.restart_home(*kind, to)?;
         }
         let open = plan.shells.iter().filter(|(pane, ..)| self.projects.pane_by(*pane).is_some());
@@ -417,7 +451,7 @@ fn move_all(moves: &Moves) -> Result<Vec<Option<Tally>>> {
     let mut tallies = Vec::new();
     for entry in moves {
         tallies.push(match entry {
-            Some((home, files)) => Some(transfer::conversation(home, files, &transfer::Disk)?),
+            Some((home, source)) => Some(source.install(home)?),
             None => None,
         });
     }

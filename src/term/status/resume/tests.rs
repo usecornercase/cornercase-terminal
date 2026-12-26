@@ -7,6 +7,35 @@ const ID: &str = "019a1234-5678-7000-8000-000000000001";
 const TIME: u64 = 1_791_201_606;
 
 #[test]
+fn only_a_change_of_report_invalidates_a_move() {
+    let mut reports = Reports::default();
+    reports.credential(credential());
+    reports.process(Some(42));
+    let now = UNIX_EPOCH.elapsed().expect("clock").as_secs();
+    let send = |reports: &mut Reports, body: &str| {
+        let frame = signed(&format!("pid=42:time={now}:{body}"));
+        reports.accept(&frame, frame.len());
+    };
+    let a = format!("argv={}", encoded_argv(ID));
+    let revision = reports.revision();
+    send(&mut reports, &a);
+    assert!(revision.upgrade().is_none());
+    let first = reports.revision();
+    send(&mut reports, &a);
+    send(&mut reports, "clear=0");
+    assert!(first.upgrade().is_some());
+    send(&mut reports, &format!("argv={}", encoded_argv("019a1234-5678-7000-8000-000000000002")));
+    send(&mut reports, &a);
+    assert!(first.upgrade().is_none());
+    let again = reports.revision();
+    send(&mut reports, "clear=1");
+    assert!(again.upgrade().is_none());
+    let cleared = reports.revision();
+    reports.reset();
+    assert!(cleared.upgrade().is_none());
+}
+
+#[test]
 #[cfg(unix)]
 fn reads_the_fixed_codex_protocol_vector() {
     let report = concat!(
