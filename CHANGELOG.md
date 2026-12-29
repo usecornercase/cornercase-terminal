@@ -2,6 +2,10 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.41
+
+- Some tests that sometimes failed on a busy machine (starting a flow on another machine, two windows sharing a tunnel, ending a flow's run and closing an agent's tab) now wait for what they check. Nothing changes in the app.
+
 ## 0.14.40
 
 - **Accented text copied from a new pane on macOS keeps its accents.** When the server starts without a locale, programs such as `pbcopy` now read `devolución` as UTF-8. Linux panes also use UTF-8 when available. cornercase respects any locale you set.

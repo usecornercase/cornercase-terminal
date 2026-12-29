@@ -112,15 +112,16 @@ fn a_second_window_shares_the_tunnel_and_takes_it_over_when_the_first_quits() {
     first.quit();
     first.wait_exit("the first window quits");
 
+    wait_until("the second window keeps an ssh of its own", || {
+        let kept = kept_tunnels(&session)["devbox"][0]["pid"].to_string();
+        tunnel_pids(&session, port).len() == 2 && kept == tunnel_pid(&session, port)
+    });
     wait_until("the second window took the tunnel over", || {
         let list = listed(&session, &["tunnels", "--json"]);
         let all = list["tunnels"].as_array().expect("a list");
-        let new_ssh = tunnel_pids(&session, port).len() == 2;
-        new_ssh && all.len() == 1 && all[0]["state"] == "up" && all[0]["local"].as_u64() == Some(u64::from(local))
+        all.len() == 1 && all[0]["state"] == "up" && all[0]["local"].as_u64() == Some(u64::from(local))
     });
     assert!(gone(&first_pid));
-    let kept = &kept_tunnels(&session)["devbox"][0];
-    assert_eq!(kept["pid"].to_string(), tunnel_pid(&session, port));
     assert_eq!(&read_through(local), b"hello");
 }
 
