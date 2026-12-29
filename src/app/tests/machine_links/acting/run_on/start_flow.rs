@@ -383,7 +383,9 @@ fn waits_for_the_machine_s_accounts_and_then_runs_with_the_account_picked_there(
     reading.pick("account…", "home");
     reading.press("start a flow");
     let accounts = reading.remote.held(the_accounts);
-    reading.remote.rig.until("the machine lists its flows", |app| start(app).there().is_some_and(|there| there.listed));
+    reading.remote.rig.until("the machine lists its flows and checks the tracker", |app| {
+        start(app).there().is_some_and(|there| there.listed && there.tracked)
+    });
 
     let app = &mut reading.remote.rig.app;
     send_key(app, KeyCode::Tab, KeyModifiers::NONE);
