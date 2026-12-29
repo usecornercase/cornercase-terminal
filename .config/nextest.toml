@@ -7,3 +7,7 @@ failure-output = "immediate-final"
 
 [profile.ci.junit]
 path = "junit.xml"
+
+[[profile.ci.overrides]]
+filter = "test(=processes::tests::sampling::lists_a_busy_grandchild_under_its_panes_shell_with_cpu)"
+threads-required = "num-test-threads"
