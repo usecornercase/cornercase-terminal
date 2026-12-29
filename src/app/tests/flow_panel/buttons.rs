@@ -38,6 +38,10 @@ fn choose(app: &mut App, label: &str) {
     click_in(app, Position::new(rect.x + 1, rect.y), TALL);
 }
 
+fn run_ends(app: &mut App, rx: &Receiver<AppEvent>) {
+    refreshing(app, rx, "the run ends", |app| app.runs.all().is_empty());
+}
+
 #[test]
 fn the_orchestrator_button_goes_to_its_pane() {
     let (mut app, _rx, _dir) = team();
@@ -105,27 +109,26 @@ fn pause_confirmed_closes_every_member_and_the_panel_goes() {
 
 #[test]
 fn end_run_closes_every_member_for_good() {
-    let (mut app, _rx, _dir) = team();
+    let (mut app, rx, _dir) = team();
     give_agents(&mut app);
     app.show_flow();
     let workspace = app.runs.all()[0].workspace;
     press(&mut app, " stop… ");
     choose(&mut app, END_RUN_SUBMIT);
-    app.refresh(Instant::now());
-    assert!(app.runs.all().is_empty());
+    run_ends(&mut app, &rx);
     assert!(!app.has_run());
     assert!(app.agents.closed.of(workspace).is_none());
 }
 
 #[test]
 fn end_run_works_before_any_agent_reports_status() {
-    let (mut app, _rx, _dir) = team();
+    let (mut app, rx, _dir) = team();
     app.show_flow();
     let workspace = app.runs.all()[0].workspace;
     press(&mut app, " stop… ");
     choose(&mut app, END_RUN_SUBMIT);
-    app.refresh(Instant::now());
-    assert!(app.runs.all().is_empty() && app.agents.closed.of(workspace).is_none());
+    run_ends(&mut app, &rx);
+    assert!(app.agents.closed.of(workspace).is_none());
 }
 
 #[test]

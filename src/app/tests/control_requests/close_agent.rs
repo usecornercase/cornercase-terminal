@@ -169,16 +169,20 @@ mod bounded {
     #[case::bounded_by_its_tabs("tabs", true)]
     #[case::bounded_by_its_stops("stops", false)]
     fn a_pane_split_into_a_confirmed_tab_is_caught_by_the_stops(#[case] bound: &str, #[case] closes: bool) {
-        let (mut app, _rx, _dirs, pane) = two_tabs();
+        let (mut app, rx, _dirs, pane) = two_tabs();
         let (tabs, stops) = checked(&mut app, pane);
         let split = app.split_pane(pane, Dir::Right, AREA, false).expect("split").expect("a new pane");
         let confirmed = if bound == "tabs" { tabs } else { stops };
 
         let answer = call(&mut app, "close-agent", &json!({"pane": pane, bound: confirmed}));
 
-        assert_eq!((answer.is_ok(), running(&app, split)), (closes, !closes));
-        if let Err(refusal) = answer {
-            assert!(refusal.message.contains(&format!("stop pane {split}")), "{}", refusal.message);
+        assert_eq!(answer.is_ok(), closes);
+        match answer {
+            Ok(_) => refreshing(&mut app, &rx, "the split pane closes", |app| !running(app, split)),
+            Err(refusal) => {
+                assert!(running(&app, split));
+                assert!(refusal.message.contains(&format!("stop pane {split}")), "{}", refusal.message);
+            }
         }
     }
 
