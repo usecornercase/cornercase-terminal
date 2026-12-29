@@ -144,7 +144,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: tests
-        run: cargo test --locked
+        run: cargo test --locked -- --test-threads 8
 
   required:
     name: clippy + tests (${{ matrix.os }})
