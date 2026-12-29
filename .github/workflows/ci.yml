@@ -48,23 +48,11 @@ jobs:
         run: cargo clippy --target ${{ matrix.target }} --all-targets --all-features --locked -- -D warnings
 
   test:
-    name: tests (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ matrix.timeout }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-24.04
-            timeout: 30
-            threads: 8
-            debug: line-tables-only
-          - os: macos-15
-            timeout: 45
-            threads: 8
-            debug: none
+    name: tests (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     env:
-      CARGO_PROFILE_DEV_DEBUG: ${{ matrix.debug }}
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@v7
 
@@ -86,19 +74,102 @@ jobs:
         with:
           tool: cargo-nextest@0.9.151
 
-      - name: build all but the unit tests
-        if: ${{ runner.os == 'macOS' }}
-        run: cargo test --locked --no-run --test '*'
-
       - name: tests
         env:
           NEXTEST_DOUBLE_SPAWN: 0
-        run: cargo nextest run --locked --profile ci --test-threads ${{ matrix.threads }}
+        run: cargo nextest run --locked --profile ci --test-threads 8
 
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: junit-${{ matrix.os }}
+          name: junit-ubuntu-24.04
+          path: target/nextest/ci/junit.xml
+          retention-days: 14
+          overwrite: true
+
+  macos-build:
+    name: build the macOS tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CARGO_PROFILE_DEV_DEBUG: none
+      WORKSPACE: /Users/runner/work/${{ github.event.repository.name }}/${{ github.event.repository.name }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: toolchain
+        run: rustup toolchain install && rustup target add aarch64-apple-darwin
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.15.2
+          use-cache: false
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest@0.9.151
+
+      - name: compiler and linker for macOS
+        run: .github/macos-cross.sh "$RUNNER_TEMP/macos" >>"$GITHUB_ENV"
+
+      - name: the path the tests will run in
+        run: |
+          sudo mkdir -p "$WORKSPACE"
+          sudo mount --bind "$GITHUB_WORKSPACE" "$WORKSPACE"
+
+      - name: build
+        run: |
+          cd "$WORKSPACE"
+          cargo nextest archive --locked --target aarch64-apple-darwin --archive-file "$RUNNER_TEMP/macos-tests.tar.zst"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-tests
+          path: ${{ runner.temp }}/macos-tests.tar.zst
+          compression-level: 0
+          retention-days: 3
+          overwrite: true
+
+  macos-tests:
+    name: macOS tests (${{ matrix.part }} of 2)
+    needs: macos-build
+    runs-on: macos-15
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: toolchain
+        run: rustup toolchain install
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest@0.9.151
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos-tests
+          path: ${{ runner.temp }}
+
+      - name: tests
+        env:
+          NEXTEST_DOUBLE_SPAWN: 0
+        run: >-
+          cargo nextest run --archive-file "$RUNNER_TEMP/macos-tests.tar.zst" --extract-to . --extract-overwrite
+          --profile ci --test-threads 8 --partition slice:${{ matrix.part }}/2
+
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: junit-macos-15-${{ matrix.part }}
           path: target/nextest/ci/junit.xml
           retention-days: 14
           overwrite: true
@@ -149,7 +220,7 @@ jobs:
   required:
     name: clippy + tests (${{ matrix.os }})
     if: ${{ always() }}
-    needs: [clippy, test, windows]
+    needs: [clippy, test, macos-build, macos-tests, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     strategy:
