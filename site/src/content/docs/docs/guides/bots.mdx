@@ -62,7 +62,7 @@ Every bot has a face, one of eleven [botijos](https://zamarrowski.github.io/boti
 
 A face moves when that changes, or for a few seconds when you point at it, and then stays still.
 
-Faces need a terminal with 24-bit colour that says so in `COLORTERM` (most modern terminals set `COLORTERM=truecolor`). Over ssh, where that variable usually does not arrive, Ghostty, kitty, iTerm2, WezTerm and the other terminals that cornercase knows can show [images](../files/#images) get them too. Any other window, and a small one, looks the same without them.
+Faces need a terminal with 24-bit colour that says so in `COLORTERM` (most modern terminals set `COLORTERM=truecolor`). Over ssh, where that variable usually does not arrive, terminals that cornercase recognises as having kitty graphics or iTerm2's inline images, such as Ghostty, kitty, iTerm2 and WezTerm, get them too, but not inside tmux. Any other window, and a small one, looks the same without them.
 
 Botijo is made by Sergio Zamarro and has an MIT licence.
 

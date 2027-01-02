@@ -1,8 +1,7 @@
 use super::a_bug::{Attached, hello};
 use super::*;
 use crate::bots::{folder, sample};
-
-const QUICK: Duration = Duration::from_millis(1);
+use crate::test_util::wait_until;
 
 fn draw(server: &mut Server) {
     server.draw();
@@ -27,17 +26,12 @@ fn on_a_chat(truecolor: bool) -> Attached {
     attached
 }
 
-fn rests(attached: &mut Attached) -> bool {
+fn rest(attached: &mut Attached) {
     let server = &mut attached.server;
-    let end = Instant::now() + Duration::from_secs(20);
-    while Instant::now() < end {
+    wait_until("the face rests", || {
         draw(server);
-        if !server.app.faces_awake() {
-            return true;
-        }
-        thread::sleep(QUICK);
-    }
-    false
+        !server.app.faces_awake()
+    });
 }
 
 #[test]
@@ -49,7 +43,7 @@ fn a_face_that_moves_is_drawn_thirty_times_a_second_and_then_no_more() {
     assert!(server.app.faces_awake());
     assert_eq!((server.due(now), server.due(now + FACE), server.next_frame(now)), (false, true, Some(FACE)));
 
-    assert!(rests(&mut attached));
+    rest(&mut attached);
     let server = &attached.server;
     let now = server.drawn.expect("a frame was drawn");
     assert_eq!((server.due(now + FACE), server.due(now + TICK), server.next_frame(now)), (false, true, None));

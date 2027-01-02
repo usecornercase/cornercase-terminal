@@ -22,7 +22,7 @@ Bots are **a place of their own** (asked for on 2026-11-22, as the GPUI window h
 
 Each bot has a face, a [botijo](https://github.com/zamarrowski/botijo) (MIT, © Sergio Zamarro), drawn by the crate `botijo-ratatui` (#1051).
 
-- **Its name is the bot's id**, which a rename keeps and `bot list` already gives. The same id gives the same botijo in every client, so nothing was added to the socket: another window draws it from the id, and its state from `bot list` and the `bot` events.
+- **Its name is the bot's id**, which a rename keeps and `bot list` already gives. Another window draws the same botijo from the id as its name, the `look` that `bot list` and the `bot` events report (never one it derives, since it may be chosen), and the bot's state.
 - **Its look is one of eleven** (`bots::face::Look`), the cast at the foot of botijo's site, not the one the crate derives from the name. You choose it (`look` in `bot.json`, `--look`, the form's Look row, #1052), and it is kept in the server because a choice kept in one window would show two faces for one bot. With none chosen, the index is the FNV-1a 32-bit hash (offset `0x811c9dc5`, prime `0x01000193`) of the UTF-8 bytes of the id, trimmed and in lower case, modulo 11. Two bots can take the same look, as `prs` and `digest` do: the name is beside or under every face. Name, then shape, colour, eyes and finish, from index 0:
   - 0: `star`: star, lilac, oval, line
   - 1: `honey`: circle, honey, pill, gloss

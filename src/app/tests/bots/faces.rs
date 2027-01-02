@@ -1,3 +1,5 @@
+use ratatui::buffer::Buffer;
+
 use super::*;
 
 const WIDE: Rect = Rect { x: 0, y: 0, width: 140, height: 40 };
