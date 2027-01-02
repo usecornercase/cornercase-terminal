@@ -6,6 +6,7 @@ use crate::agents::headless::{Action, Ran};
 use crate::agents::probe::Running;
 use crate::bots::brief::{TOLD_KEPT, Told};
 use crate::bots::chat::{self, AgentRef, Line};
+use crate::bots::face;
 use crate::bots::follow::BATCH;
 use crate::bots::secrets::{self as keeping, Kept, KeyState};
 use crate::bots::turn::Session;
@@ -15,6 +16,7 @@ use crate::error::Result;
 
 mod ask_dialog;
 mod asks;
+mod faces;
 mod follow;
 mod form;
 mod links;
@@ -34,6 +36,7 @@ mod talk;
 mod turns;
 mod window;
 
+pub(super) use faces::behind_a_dialog;
 pub(super) use follow::{Read, Started};
 pub(super) use menu::BotItem;
 pub(super) use secrets_dialog::{Secrets, pasted};
@@ -104,6 +107,7 @@ pub(super) struct Live {
     pub(super) folder: PathBuf,
     pub(super) next_line: u64,
     pub(super) last: Option<Line>,
+    pub(super) failed: bool,
     pub(super) turn: Option<Turn>,
     pub(super) runs: Vec<Run>,
     pub(super) unseen: Vec<Told>,
@@ -133,6 +137,7 @@ pub(super) struct Bots {
     pub(super) shown: Option<Chat>,
     pub(super) page: bool,
     pub(super) last: Option<String>,
+    pub(super) faces: faces::Faces,
 }
 
 impl Default for Bots {
@@ -151,6 +156,7 @@ impl Default for Bots {
             shown: None,
             page: false,
             last: None,
+            faces: faces::Faces::default(),
         }
     }
 }
@@ -209,6 +215,7 @@ impl Live {
             folder,
             next_line: 1,
             last: None,
+            failed: false,
             turn: None,
             runs: Vec::new(),
             unseen: Vec::new(),
@@ -229,29 +236,30 @@ impl Live {
 pub(super) enum News {
     Line(Box<Line>),
     State(&'static str),
-    Change(&'static str),
+    Change(&'static str, Option<&'static str>),
 }
 
 impl super::App {
     pub(super) fn publish_bot(&mut self, bot: &str, news: News) {
-        let (mut line, mut state, mut change) = (None, None, None);
+        let (mut line, mut state, mut change, mut look) = (None, None, None, None);
         match news {
-            News::Line(found) => line = Some(*found),
+            News::Line(found) => line = Some(found),
             News::State(text) => state = Some(text.to_string()),
-            News::Change(text) => change = Some(text.to_string()),
+            News::Change(text, worn) => (change, look) = (Some(text.to_string()), worn.map(str::to_string)),
         }
-        let what = crate::control::What::Bot { bot: bot.to_string(), line, state, change };
+        let what = crate::control::What::Bot { bot: bot.to_string(), line, state, change, look };
         let time = crate::time::Stamp(std::time::SystemTime::now()).to_string();
         self.clients.events.publish(&[crate::control::Event { time, what, ids: crate::control::Ids::default() }]);
     }
 
     pub(super) fn publish_bot_change(&mut self, at: usize, change: &'static str) {
-        let id = self.panels.bots.live[at].bot.id.clone();
-        self.publish_bot(&id, News::Change(change));
+        let bot = &self.panels.bots.live[at].bot;
+        let (id, look) = (bot.id.clone(), bot.look_in_use().name());
+        self.publish_bot(&id, News::Change(change, Some(look)));
     }
 
     pub(super) fn publish_bot_removed(&mut self, id: &str) {
-        self.publish_bot(id, News::Change("removed"));
+        self.publish_bot(id, News::Change("removed", None));
     }
 
     pub(crate) fn set_bots_bin(&mut self, dir: &Path) {
@@ -296,8 +304,16 @@ fn load_chat(dir: &Path, bot: Bot, key: u64, secret_key: &KeyState) -> (Live, u6
     if secrets.is_unreadable() {
         crate::log::warning!("bots", "secrets unreadable", bot = bot.id);
     }
+    let failed = lines.iter().rev().find_map(|line| face::failed(line.kind)).unwrap_or(false);
     let last_ask = lines.iter().filter_map(|line| line.ask).max().unwrap_or(0);
-    let live =
-        Live { next_line: chat::replay(&lines).next_id, last, unseen, notes, secrets, ..Live::new(bot, folder, key) };
+    let live = Live {
+        next_line: chat::replay(&lines).next_id,
+        last,
+        failed,
+        unseen,
+        notes,
+        secrets,
+        ..Live::new(bot, folder, key)
+    };
     (live, last_ask)
 }

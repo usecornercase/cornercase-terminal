@@ -50,7 +50,7 @@ fn an_ask_from_a_run_of_the_bot_carries_the_run_and_is_listed_with_the_bot() {
     let lines: Vec<crate::bots::chat::Line> = told(&streamed(&mut b.app))
         .into_iter()
         .filter_map(|(what, _)| match what {
-            wire::What::Bot { line, .. } => line,
+            wire::What::Bot { line, .. } => line.map(|line| *line),
             _ => None,
         })
         .collect();

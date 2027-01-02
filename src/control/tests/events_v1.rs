@@ -164,12 +164,17 @@ fn subagents() -> Vec<Sample> {
     vec![sample!("control/events/v1/notice-subagent.json", event(what, Ids { pane: None, tab: None, ..pane() }))]
 }
 
+fn bot_edited(look: &str) -> Event {
+    let (change, look) = (Some("edited".into()), Some(look.into()));
+    event(What::Bot { bot: "prs".into(), line: None, state: None, change, look }, Ids::default())
+}
+
 fn bots() -> Vec<Sample> {
     use crate::agents::headless::Used;
     use crate::bots::chat::{Answer, Line};
     let bot = |line: Option<Line>, state: Option<&str>, change: Option<&str>| {
         let (state, change) = (state.map(str::to_string), change.map(str::to_string));
-        event(What::Bot { bot: "prs".into(), line, state, change }, Ids::default())
+        event(What::Bot { bot: "prs".into(), line: line.map(Box::new), state, change, look: None }, Ids::default())
     };
     let answer = Answer {
         model: Some("claude-opus-5-5".into()),
@@ -196,13 +201,17 @@ fn bots() -> Vec<Sample> {
         ),
         sample!("control/events/v1/bot-state.json", bot(None, Some("thinking"), None)),
         sample!("control/events/v1/bot-created.json", bot(None, None, Some("created"))),
+        sample!("control/events/v1/bot-edited.json", bot_edited("ghost")),
     ]
 }
 
 fn agent_lines() -> Vec<Sample> {
     use crate::bots::chat::Line;
     let bot = |line: Line| {
-        event(What::Bot { bot: "prs".into(), line: Some(line), state: None, change: None }, Ids::default())
+        event(
+            What::Bot { bot: "prs".into(), line: Some(line.into()), state: None, change: None, look: None },
+            Ids::default(),
+        )
     };
     let agent = || crate::bots::chat::AgentRef {
         kind: "claude".into(),

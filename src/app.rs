@@ -823,12 +823,27 @@ impl App {
         let modal = overlay.as_ref().is_some_and(ui::Overlay::is_modal);
         let (files, placed) = self.files_seen(sight, area, modal);
         let tab = self.tab_view(area);
-        let (chat, bot_card) = self.shown_chat(area).map_or((None, None), |shown| (Some(shown.view), Some(shown.card)));
+        self.set_faces(sight.faces);
+        let mut shown = self.shown_chat(area);
+        let mut lobby_faces = self.draw_faces(area, sight, shown.as_mut(), now);
+        if modal {
+            bots::behind_a_dialog(shown.as_mut(), &mut lobby_faces, sight);
+        }
+        let (chat, bot_card) = shown.map(|shown| (shown.view, shown.card)).unzip();
         let (remote_card, remote_tab) = (self.remote_card(now), self.remote_screen());
         self.messages.toast = self.messages.toast.take().filter(|t| t.at.elapsed() < t.lasts());
-        let view =
-            ui::View { remote_card, remote_tab, tab, overlay, files, chat, bot_card, ..self.lists_view(area, now) }
-                .with_icons(self.icons_in(sight));
+        let view = ui::View {
+            remote_card,
+            remote_tab,
+            tab,
+            overlay,
+            files,
+            chat,
+            bot_card,
+            lobby_faces,
+            ..self.lists_view(area, now)
+        }
+        .with_icons(self.icons_in(sight));
         let areas = self.layout(area).shown(self.screen.nav);
         let buttons = ui::card_buttons(&view, areas.workspaces_list, areas.pitch);
         let card = view.bot_card.clone();

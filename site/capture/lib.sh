@@ -81,6 +81,8 @@ cc_start() {
   CC_WHERE='SSH_CONNECTION=capture'
   [ -z "${CC_LOCAL:-}" ] || CC_WHERE='DISPLAY=:0'
   CC_LOCAL=
+  [ -z "${CC_FACES:-}" ] || CC_WHERE="$CC_WHERE COLORTERM=truecolor"
+  CC_FACES=
   homes=
   [ -z "$CC_HOMES" ] || homes="CLAUDE_CONFIG_DIR='$CC_HOME/.claude' CODEX_HOME='$CC_HOME/.codex'"
   tmux -L "$CC_TMUX" kill-server 2>/dev/null || true

@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 use ratatui::layout::Rect;
 
 use crate::app::{Placed, Sight};
+use crate::bots::face;
 use crate::graphics::encode::{Fit, Key};
 use crate::graphics::{KITTY_LO, Protocol, Support, Tmux, kitty, tmux};
 use crate::log;
@@ -31,6 +32,7 @@ pub(super) struct Graphics {
     client: u64,
     pub(crate) support: Support,
     pub(crate) background: Option<(u8, u8, u8)>,
+    pub(super) truecolor: bool,
     slots: [Option<Slot>; 2],
     current: Option<usize>,
     shown: Option<Shown>,
@@ -87,7 +89,18 @@ impl Graphics {
     pub(super) fn sight(&self, visible: Rect, picture: Option<u64>) -> Sight {
         let slot = self.slot_for(picture);
         let sent = self.slots[slot].map(|s| s.picture).filter(|p| Some(*p) == picture);
-        Sight { support: self.support.clone(), visible, background: self.background, lo: KITTY_LO[slot], sent }
+        Sight {
+            support: self.support.clone(),
+            visible,
+            background: self.background,
+            lo: KITTY_LO[slot],
+            sent,
+            faces: self.faces(),
+        }
+    }
+
+    pub(super) fn faces(&self) -> bool {
+        face::drawn_in(&self.support, self.truecolor)
     }
 
     pub(super) fn watched(&self) -> Option<Rect> {

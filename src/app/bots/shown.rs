@@ -362,6 +362,7 @@ impl App {
             focused,
             placeholder: format!("Message {}…", live.bot.name),
             selected,
+            face: None,
         };
         Some(Shown { view, card: self.bot_card(at) })
     }

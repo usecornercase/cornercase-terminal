@@ -1,7 +1,8 @@
 use std::ops::Range;
 
 use ratatui::Frame;
-use ratatui::layout::{Position, Rect};
+use ratatui::buffer::Buffer;
+use ratatui::layout::{Position, Rect, Size};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
@@ -9,6 +10,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
 use super::agent::{ChatAgentLine, chat_agent_rows};
+use super::draw_face;
 use super::run::{RunBlock, run_rows};
 use crate::agents::activity::Status;
 use crate::editor::{Editor, wrap_text};
@@ -36,6 +38,9 @@ const MARGIN: u16 = 2;
 const COLUMN: u16 = 110;
 const AIRY_FROM: u16 = 14;
 const PAD: u16 = 2;
+const FACE: Size = Size { width: 8, height: 4 };
+const FACE_GAP: u16 = 2;
+const FACE_FROM: Size = Size { width: 56, height: 20 };
 const SEND: &str = "send";
 const SEND_WIDTH: u16 = 6;
 const NEW_CONVERSATION: &str = "new conversation";
@@ -123,6 +128,7 @@ pub(crate) struct ChatView {
     pub(crate) focused: bool,
     pub(crate) placeholder: String,
     pub(crate) selected: Vec<(usize, Range<u16>)>,
+    pub(crate) face: Option<Buffer>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -140,6 +146,7 @@ pub(crate) enum ChatHit {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct ChatAreas {
+    pub(crate) face: Rect,
     pub(crate) header: Rect,
     pub(crate) routines: Rect,
     pub(crate) new_conversation: Rect,
@@ -197,17 +204,32 @@ fn header_buttons(header: Rect) -> (Rect, Rect, Rect) {
     (routines, new_conversation, menu)
 }
 
+fn head(inner: Rect, pitch: u16, face: bool) -> (Rect, Rect, u16) {
+    if !face || inner.width < FACE_FROM.width || inner.height < FACE_FROM.height {
+        let header = Rect { height: pitch.min(inner.height), ..inner };
+        return (Rect::default(), header, header.bottom());
+    }
+    let face = Rect { width: FACE.width, height: FACE.height, ..inner };
+    let (lead, height) = (FACE.width + FACE_GAP, pitch.min(FACE.height));
+    let y = inner.y + (FACE.height - height) / 2;
+    (face, Rect { x: inner.x + lead, y, width: inner.width - lead, height }, face.bottom())
+}
+
 pub(crate) fn chat_areas(pane: Rect, input_rows: u16, pitch: u16) -> ChatAreas {
+    chat_layout(pane, input_rows, pitch, false)
+}
+
+pub(crate) fn chat_layout(pane: Rect, input_rows: u16, pitch: u16, face: bool) -> ChatAreas {
     let inner = column(pane);
     let rows = input_rows.clamp(1, MAX_INPUT);
-    let header = Rect { height: pitch.min(inner.height), ..inner };
-    let rule = Rect { y: header.bottom(), height: 1.min(inner.bottom().saturating_sub(header.bottom())), ..inner };
+    let (face, header, end) = head(inner, pitch, face);
+    let rule = Rect { y: end, height: 1.min(inner.bottom().saturating_sub(end)), ..inner };
     let (input, input_text, send) = composer(inner, rule.bottom(), rows, pitch);
     let air = u16::from(inner.height >= AIRY_FROM);
     let top = (rule.bottom() + air).min(input.y);
     let lines = Rect { y: top, height: input.y.saturating_sub(air).saturating_sub(top), ..inner };
     let (routines, new_conversation, menu) = header_buttons(header);
-    ChatAreas { header, routines, new_conversation, menu, rule, lines, input, field: input, input_text, send }
+    ChatAreas { face, header, routines, new_conversation, menu, rule, lines, input, field: input, input_text, send }
 }
 
 pub(crate) fn input_rows(input: &Editor, pane: Rect) -> u16 {
@@ -558,7 +580,8 @@ fn row_hit(body: Rect, chat: &ChatView, pos: Position) -> Option<ChatHit> {
 }
 
 pub(in crate::ui) fn draw(f: &mut Frame, view: &View, chat: &ChatView, pane: Rect, pitch: u16) {
-    let areas = chat_areas(pane, input_rows(&chat.input, pane), pitch);
+    let areas = chat_layout(pane, input_rows(&chat.input, pane), pitch, chat.face.is_some());
+    draw_face(f, chat.face.as_ref());
     draw_header(f, view, chat, &areas);
     draw_rows(f, view, chat, &areas);
     if let Some(thinking) = &chat.thinking {

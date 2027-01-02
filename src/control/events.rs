@@ -104,11 +104,13 @@ pub(crate) enum What {
     Bot {
         bot: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        line: Option<crate::bots::chat::Line>,
+        line: Option<Box<crate::bots::chat::Line>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         state: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         change: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        look: Option<String>,
     },
     Tunnel {
         port: u16,

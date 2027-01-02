@@ -218,3 +218,17 @@ fn what_a_bot_is_for_prints_as_it_is_with_one_final_newline() {
     assert_eq!(about("a\nb"), "a\nb\n");
     assert_eq!(about("a\n"), "a\n");
 }
+
+#[test]
+fn look_takes_one_of_the_cast_or_default() {
+    use clap::Parser;
+
+    use crate::cli::args::Cli;
+    for action in ["new", "edit"] {
+        for given in crate::bots::face::Look::ASKED {
+            let cli = Cli::try_parse_from(["cornercase", "bot", action, "prs", "--look", given]).expect("parses");
+            assert!(format!("{cli:?}").contains(&format!("look: Some(\"{given}\")")), "{cli:?}");
+        }
+        assert!(Cli::try_parse_from(["cornercase", "bot", action, "prs", "--look", "dragon"]).is_err());
+    }
+}

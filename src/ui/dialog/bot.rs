@@ -56,12 +56,12 @@ fn group(field: Field) -> u8 {
         Field::Name => 0,
         Field::About => 1,
         Field::Agent | Field::Model | Field::Effort | Field::Account | Field::Access => 2,
-        Field::Follow | Field::ChatApps | Field::Secrets => 3,
+        Field::Follow | Field::ChatApps | Field::Look | Field::Secrets => 3,
     }
 }
 
 fn is_bar(field: Field) -> bool {
-    !matches!(field, Field::Follow | Field::ChatApps | Field::Secrets)
+    !matches!(field, Field::Follow | Field::ChatApps | Field::Look | Field::Secrets)
 }
 
 fn gap_before(previous: Field, field: Field, air: Air) -> bool {
@@ -194,6 +194,7 @@ fn label_of(field: Field) -> &'static str {
         Field::Access => "Access",
         Field::Follow => "Follow",
         Field::ChatApps => "Chat apps",
+        Field::Look => "Look",
         Field::Secrets => "Secrets",
     }
 }

@@ -145,6 +145,7 @@ pub(crate) const FEATURES: &[&str] = &[
     "auto-pressure",
     "flow-turn",
     AGENT_SLEEP,
+    "bot-look",
 ];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

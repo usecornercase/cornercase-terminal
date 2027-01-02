@@ -74,7 +74,7 @@ impl Bots {
         told(&streamed(&mut self.app))
             .into_iter()
             .filter_map(|(what, _)| match what {
-                wire::What::Bot { bot, line, state, change } => {
+                wire::What::Bot { bot, line, state, change, .. } => {
                     assert_eq!(bot, "prs");
                     Some(line.map(|line| format!("line {:?}", line.kind)).or(state).or(change).expect("one of them"))
                 }
@@ -185,6 +185,25 @@ fn a_bot_s_memory_is_read_and_replaced_over_the_socket() {
     );
     assert_eq!(b.refuse(&json!({"action": "memory", "bot": "nobody"})).code, "not-found");
     assert!(b.argvs().is_empty(), "reading and editing a memory starts nothing");
+}
+
+#[test]
+fn the_look_in_use_is_listed_and_told_when_it_changes() {
+    let mut b = bots();
+    follow(&mut b.app, &[]);
+    assert_eq!(b.new_prs()["look"], "heart", "the one its id gives");
+    streamed(&mut b.app);
+
+    let edited = b.ask("bot", &json!({"action": "edit", "bot": "prs", "look": "ghost"}));
+    assert_eq!(edited["look"], "ghost");
+    let told = format!("{:?}", told(&streamed(&mut b.app)));
+    assert!(told.contains(r#"change: Some("edited"), look: Some("ghost")"#), "{told}");
+    b.ask("bot", &json!({"action": "edit", "bot": "prs", "name": "Pulls"}));
+    assert_eq!(b.ask("bot", &json!({"action": "list"}))["bots"][0]["look"], "ghost", "another edit keeps it");
+
+    assert_eq!(b.refuse(&json!({"action": "edit", "bot": "prs", "look": "dragon"})).code, "malformed");
+    b.ask("bot", &json!({"action": "edit", "bot": "prs", "look": "default"}));
+    assert_eq!(b.ask("bot", &json!({"action": "list"}))["bots"][0]["look"], "heart");
 }
 
 #[test]

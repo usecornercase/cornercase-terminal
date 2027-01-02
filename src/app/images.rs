@@ -25,6 +25,7 @@ pub(crate) struct Sight {
     pub(crate) background: Option<(u8, u8, u8)>,
     pub(crate) lo: u8,
     pub(crate) sent: Option<u64>,
+    pub(crate) faces: bool,
 }
 
 impl Default for Sight {
@@ -35,6 +36,7 @@ impl Default for Sight {
             background: None,
             lo: 0,
             sent: None,
+            faces: false,
         }
     }
 }

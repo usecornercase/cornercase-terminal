@@ -125,6 +125,7 @@ mod agent_status;
 mod agents_section;
 mod borders;
 mod bot_ask;
+mod bot_faces;
 mod bot_form;
 mod bot_memory;
 mod bots_page;

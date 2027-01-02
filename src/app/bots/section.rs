@@ -96,7 +96,7 @@ impl App {
         rows.push(ui::CardRow::new("made", crate::queue::clock::day(bot.created, &self.window_zone())));
         rows.extend(self.started_rows(&bot.id));
         rows.extend(self.routine_rows(&bot.id));
-        ui::BotCard { name: bot.name.clone(), rows }
+        ui::BotCard { name: bot.name.clone(), rows, face: None }
     }
 
     fn started_rows(&self, bot: &str) -> Vec<ui::CardRow> {

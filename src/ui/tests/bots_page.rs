@@ -275,10 +275,10 @@ mod the_lobby {
             Position::new(u16::try_from(x).expect("x") + 1, u16::try_from(y).expect("y"))
         };
         let pane = lobby_pane();
-        assert_eq!(lobby_hit(Lobby::Empty, pane, find(NEW_BOT)), Some(LobbyHit::New));
-        assert_eq!(lobby_hit(Lobby::Empty, pane, find("News")), Some(LobbyHit::Idea(1)));
-        assert_eq!(lobby_hit(Lobby::Empty, pane, find("Every morning")), Some(LobbyHit::Idea(1)));
-        assert_eq!(lobby_hit(Lobby::Empty, pane, find("Meet your bots")), None);
+        assert_eq!(lobby_hit(Lobby::Empty, 0, pane, find(NEW_BOT)), Some(LobbyHit::New));
+        assert_eq!(lobby_hit(Lobby::Empty, 0, pane, find("News")), Some(LobbyHit::Idea(1)));
+        assert_eq!(lobby_hit(Lobby::Empty, 0, pane, find("Every morning")), Some(LobbyHit::Idea(1)));
+        assert_eq!(lobby_hit(Lobby::Empty, 0, pane, find("Meet your bots")), None);
     }
 
     #[test]

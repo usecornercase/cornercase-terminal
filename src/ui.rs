@@ -1,4 +1,5 @@
 use ratatui::Frame;
+use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::widgets::Clear;
@@ -60,17 +61,17 @@ pub(crate) use bots::agent::{ChatAgentKind, ChatAgentLine};
 pub(crate) use bots::bots_new;
 #[cfg(test)]
 pub(crate) use bots::card::card_menu;
-pub(crate) use bots::card::{BotCard, CardRow, card_buttons, card_folder, card_routine, card_row_at};
+pub(crate) use bots::card::{BotCard, CardRow, card_buttons, card_face, card_folder, card_routine, card_row_at};
 pub(crate) use bots::chat::body as chat_body;
 pub(crate) use bots::chat::{
-    ChatAreas, ChatEntry, ChatHit, ChatRow, ChatView, EXAMPLES, RowHit, Thinking, Tone, chat_areas, chat_cell,
-    chat_hit, chat_rows, empty_rows, entry_rows, input_rows, row_cells, whole_address,
+    ChatAreas, ChatEntry, ChatHit, ChatRow, ChatView, EXAMPLES, RowHit, Thinking, Tone, chat_cell, chat_hit,
+    chat_layout, chat_rows, empty_rows, entry_rows, input_rows, row_cells, whole_address,
 };
 #[cfg(test)]
-pub(crate) use bots::chat::{row_y, stop_button, thinking_row};
+pub(crate) use bots::chat::{chat_areas, row_y, stop_button, thinking_row};
 #[cfg(test)]
 pub(crate) use bots::lobby::NEW_BOT;
-pub(crate) use bots::lobby::{IDEAS, Lobby, LobbyHit, lobby_hit};
+pub(crate) use bots::lobby::{IDEAS, Lobby, LobbyHit, lobby_faces, lobby_hit};
 pub(crate) use bots::run::RunBlock;
 pub(crate) use bots::{BotEntry, BotsView, bot_menu, bot_rows, marks_width};
 pub(crate) use chrome::ChangesButton;
@@ -306,6 +307,7 @@ pub(crate) struct View<'a> {
     pub(crate) bots: Option<BotsView>,
     pub(crate) chat: Option<ChatView>,
     pub(crate) bot_card: Option<BotCard>,
+    pub(crate) lobby_faces: Vec<Buffer>,
     pub(crate) counts: bool,
     pub(crate) icon_bar: bool,
     pub(crate) icons: bool,

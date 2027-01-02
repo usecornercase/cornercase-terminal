@@ -7,6 +7,7 @@ use crate::agents::headless::Access;
 pub(crate) mod asks;
 pub(crate) mod brief;
 pub(crate) mod chat;
+pub(crate) mod face;
 pub(crate) mod folder;
 pub(crate) mod follow;
 pub(crate) mod form;
@@ -77,9 +78,17 @@ pub(crate) struct Bot {
     #[serde(default, skip_serializing_if = "ChatApps::is_away")]
     pub(crate) chat_apps: ChatApps,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) look: Option<face::Look>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) briefed: Option<Briefed>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub(crate) memory_edits: u64,
+}
+
+impl Bot {
+    pub(crate) fn look_in_use(&self) -> face::Look {
+        self.look.unwrap_or_else(|| face::Look::of(&self.id))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -217,6 +226,7 @@ pub(crate) fn sample(id: &str, name: &str) -> Bot {
         conversation: None,
         follow: true,
         chat_apps: ChatApps::Away,
+        look: None,
         briefed: None,
         memory_edits: 0,
     }

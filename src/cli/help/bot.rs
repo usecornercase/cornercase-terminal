@@ -36,7 +36,8 @@ full access only.
 A bot works only while the server runs. With --follow on (the default) it is told when an agent it
 started finishes, and answers in its chat; --follow off tells it nothing. --chat-apps away (the default)
 sends its answers to a paired Telegram or Discord only while you are away, always sends them, off
-never; a message you write to it from there is answered there either way. With --json it prints the
+never; a message you write to it from there is answered there either way. --look picks the face
+every window draws it with; default is the one its id gives. With --json it prints the
 bot as `bot list --json` does; its state is `thinking` while it sets itself up.
 
 Example:
@@ -62,7 +63,8 @@ pub(in crate::cli) const BOT_EDIT_HELP: &str =
     "Changes what the bot uses from its next message on; a running answer is not changed. An empty
 --model, --effort or --account goes back to the agent's own; --about writes bot.md (`bot about` prints
 it); --memory replaces memory.md (`bot memory` prints it) and tells the bot's conversation; --follow on|off sets whether the bot is told when an agent it started finishes; --chat-apps
-away|always|off sets when its answers reach Telegram and Discord, at once. The agent cannot
+away|always|off sets when its answers reach Telegram and Discord, and --look its face (default goes
+back to the one its id gives), at once. The agent cannot
 change, because another agent cannot continue the conversation: make another bot instead.";
 
 pub(in crate::cli) const BOT_SAY_HELP: &str =

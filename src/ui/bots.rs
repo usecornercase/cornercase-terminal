@@ -1,5 +1,6 @@
 use ratatui::Frame;
-use ratatui::layout::Rect;
+use ratatui::buffer::Buffer;
+use ratatui::layout::{Rect, Size};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Paragraph};
@@ -22,6 +23,8 @@ pub(crate) mod run;
 pub(crate) const BOTS_LABEL: &str = "Bots ›";
 
 pub(super) const BOTS_SHORT: &str = "Bots";
+
+pub(crate) const FACE: Size = Size { width: 12, height: 6 };
 
 const TITLE: &str = "Bots";
 
@@ -62,6 +65,14 @@ impl BotsView {
 
     pub(super) fn lobby(&self) -> lobby::Lobby {
         if self.entries.is_empty() { lobby::Lobby::Empty } else { lobby::Lobby::Pick }
+    }
+}
+
+pub(super) fn draw_face(f: &mut Frame, face: Option<&Buffer>) {
+    if let Some(face) = face {
+        for pos in face.area.intersection(f.area()).positions() {
+            f.buffer_mut()[pos] = face[pos].clone();
+        }
     }
 }
 

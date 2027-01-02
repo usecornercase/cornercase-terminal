@@ -419,6 +419,7 @@ mod drawing;
 mod machines;
 mod opening;
 mod pacing;
+mod showing_faces;
 mod showing_images;
 mod streaming;
 mod tunnels;

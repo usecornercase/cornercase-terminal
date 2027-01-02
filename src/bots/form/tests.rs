@@ -176,11 +176,13 @@ fn editing_starts_from_the_bots_follow() {
 }
 
 #[test]
-fn tab_reaches_follow_after_access_and_then_the_name_again() {
+fn tab_reaches_follow_and_the_look_after_access_and_then_the_name_again() {
     let mut form = Form::new(agents(), "claude");
     form.focus_on(Field::Access);
     key(&mut form, KeyCode::Tab);
     assert_eq!(form.focus, Field::Follow);
+    key(&mut form, KeyCode::Tab);
+    assert_eq!(form.focus, Field::Look);
     key(&mut form, KeyCode::Tab);
     assert_eq!(form.focus, Field::Name);
 }
@@ -191,7 +193,7 @@ fn the_chat_apps_row_is_reached_by_tab_only_when_a_chat_app_is_paired() {
     assert!(form.fields().contains(&Field::ChatApps));
     form.focus_on(Field::Follow);
     key(&mut form, KeyCode::Tab);
-    assert_eq!(form.focus, Field::Name);
+    assert_eq!(form.focus, Field::Look);
     form.chat_ready = true;
     form.focus_on(Field::Follow);
     key(&mut form, KeyCode::Tab);
@@ -212,4 +214,17 @@ fn both_requests_carry_chat_apps_only_when_a_chat_app_is_paired() {
     assert_eq!(editing.edit_bot().expect("an edit").chat_apps.as_deref(), Some("always"));
     editing.chat_apps.choose(2);
     assert_eq!(editing.edit_bot().expect("an edit").chat_apps.as_deref(), Some("off"));
+}
+
+#[test]
+fn both_requests_carry_the_look_and_default_goes_back() {
+    let bot = Bot { look: Some(Look::Ghost), ..crate::bots::sample("prs", "PRs") };
+    let mut form = Form::editing(agents(), &bot, "");
+    assert_eq!(form.edit_bot().expect("an edit").look.as_deref(), Some("ghost"));
+    form.look.choose(0);
+    assert_eq!(form.edit_bot().expect("an edit").look.as_deref(), Some("default"));
+    let mut form = Form::new(agents(), "claude");
+    assert_eq!(form.new_bot().expect("a bot").look.as_deref(), Some("default"));
+    form.look.choose(11);
+    assert_eq!(form.new_bot().expect("a bot").look.as_deref(), Some("heart"));
 }
