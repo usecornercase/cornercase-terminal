@@ -10,6 +10,7 @@ use crate::app::event::AppEvent;
 use crate::app::notifications::BotGoal;
 use crate::bots::brief::Told;
 use crate::bots::chat::{self, Answer, Kind, Line};
+use crate::bots::face;
 use crate::bots::turn::Session;
 use crate::bots::{Briefed, brief, folder, turn};
 use crate::control::contract::{Code, Refusal};
@@ -55,6 +56,7 @@ impl App {
         if matches!(line.kind, Kind::You | Kind::Bot) {
             state.last = Some(line.clone());
         }
+        state.failed = face::failed(line.kind).unwrap_or(state.failed);
         let id = state.bot.id.clone();
         self.chat_took(at, line);
         self.publish_bot(&id, News::Line(Box::new(line.clone())));

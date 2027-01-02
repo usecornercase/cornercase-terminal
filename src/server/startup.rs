@@ -99,6 +99,7 @@ impl Server {
         client.pace = Pace::new(hello.answers, hello.trip);
         let background = hello.theme.background.map(|c| (c.r, c.g, c.b));
         client.graphics = Graphics::new(id, hello.graphics, background);
+        client.graphics.truecolor = hello.theme.truecolor;
         self.touch(id);
         self.show_machines(id);
         self.fit(Some(id));

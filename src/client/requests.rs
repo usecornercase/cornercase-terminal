@@ -143,6 +143,10 @@ pub(crate) fn use_bot_chat_apps() -> Result<()> {
     require("bot-chat-apps", "cannot change whether a bot's answers go to the chat apps")
 }
 
+pub(crate) fn use_bot_look() -> Result<()> {
+    require("bot-look", "cannot choose a bot's look")
+}
+
 pub(crate) fn use_bot_setup() -> Result<()> {
     require("bot-setup", "cannot set a bot up")
 }

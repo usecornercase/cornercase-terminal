@@ -3,6 +3,7 @@ use std::path::Path;
 use crate::agents::headless::Access;
 use crate::agents::{self, Known};
 use crate::app::App;
+use crate::bots::face::Look;
 use crate::bots::{Bot, ChatApps, MAX_BOTS, NameProblem, chat, folder};
 use crate::control::bots::{AgentInfo, BotInfo, BotLast, EditBot, NewBot};
 use crate::control::contract::{Code, Refusal};
@@ -39,6 +40,17 @@ fn chat_apps_of(asked: Option<&str>, kept: ChatApps) -> Done<ChatApps> {
         ChatApps::parse(&text)
             .ok_or_else(|| Refusal::new(Code::Malformed, "the chat apps option is away, always or off"))
     })
+}
+
+fn settings_of(new: &NewBot) -> EditBot {
+    EditBot {
+        model: new.model.clone(),
+        effort: new.effort.clone(),
+        account: new.account.clone(),
+        chat_apps: new.chat_apps.clone(),
+        look: new.look.clone(),
+        ..EditBot::default()
+    }
 }
 
 fn problem(problem: &NameProblem) -> Refusal {
@@ -96,6 +108,7 @@ impl App {
             follow: bot.follow,
             following: self.following_panes(at),
             chat_apps: bot.chat_apps.name().to_string(),
+            look: bot.look_in_use().name().to_string(),
             state: String::from(if live.turn.is_some() { "thinking" } else { "idle" }),
             held: live.held.len(),
             unread: live.unread,
@@ -178,6 +191,9 @@ impl App {
             bot.account = Some(account).filter(|account| !account.is_empty());
         }
         bot.chat_apps = chat_apps_of(edit.chat_apps.as_deref(), bot.chat_apps)?;
+        if let Some(look) = &edit.look {
+            bot.look = Look::asked(look).map_err(|why| Refusal::new(Code::Malformed, why))?;
+        }
         needs_a_model(kind, bot)
     }
 
@@ -208,17 +224,11 @@ impl App {
             conversation: None,
             follow: new.follow.unwrap_or(true),
             chat_apps: ChatApps::Away,
+            look: None,
             briefed: None,
             memory_edits: 0,
         };
-        let edit = EditBot {
-            model: new.model.clone(),
-            effort: new.effort.clone(),
-            account: new.account.clone(),
-            chat_apps: new.chat_apps.clone(),
-            ..EditBot::default()
-        };
-        self.bot_settings(kind, &mut bot, &edit)?;
+        self.bot_settings(kind, &mut bot, &settings_of(new))?;
         let made =
             folder::create(&dir, &bot, &new.about).map_err(|error| Refusal::new(Code::Failed, error.to_string()))?;
         Ok(self.bot_made(bot, made, &new.about))

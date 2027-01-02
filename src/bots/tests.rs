@@ -115,3 +115,15 @@ fn the_chat_apps_option_is_read_by_its_name(#[case] text: &str, #[case] wanted: 
     assert_eq!(ChatApps::parse(text), wanted);
     assert_eq!(wanted.map(ChatApps::name), wanted.map(|_| text.trim()));
 }
+
+#[test]
+fn a_look_is_kept_only_when_it_is_chosen() {
+    let text = serde_json::to_string(&sample("prs", "PRs")).expect("json");
+    assert!(!text.contains("look"), "{text}");
+    assert_eq!(sample("prs", "PRs").look_in_use(), face::Look::Heart);
+
+    let chosen = Bot { look: Some(face::Look::Ghost), ..sample("prs", "PRs") };
+    let text = serde_json::to_string(&chosen).expect("json");
+    assert!(text.contains("\"look\":\"ghost\""), "{text}");
+    assert_eq!(serde_json::from_str::<Bot>(&text).expect("a bot").look_in_use(), face::Look::Ghost);
+}

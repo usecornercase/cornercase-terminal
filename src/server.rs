@@ -52,6 +52,7 @@ use startup::Startup;
 const TICK: Duration = Duration::from_millis(500);
 const SLOW_STEP: Duration = Duration::from_millis(100);
 const FRAME: Duration = Duration::from_millis(16);
+const FACE: Duration = Duration::from_millis(33);
 const SAVE_EVERY: Duration = Duration::from_millis(500);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(1);
 const EVENTS_QUEUED: usize = 1024;
@@ -790,6 +791,7 @@ impl Server {
         let Some(area) = self.area else { return };
         if let Some(client) = self.clients.iter().find(|client| client.id == id) {
             self.app.set_queue_zone(client.zone.clone());
+            self.app.set_faces(client.graphics.faces());
             self.app.set_window(id, &client.openers);
             self.app.set_machines(id, client.machines.clone());
         }

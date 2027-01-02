@@ -1,6 +1,7 @@
 use crossterm::event::{KeyCode, KeyEvent};
 
 use super::Bot;
+use super::face::Look;
 use crate::accounts::AgentAccounts;
 use crate::control::bots::{AgentInfo, EditBot, NewBot};
 use crate::editor::Editor;
@@ -24,6 +25,7 @@ pub(crate) enum Field {
     Access,
     Follow,
     ChatApps,
+    Look,
     Secrets,
     About,
 }
@@ -51,6 +53,7 @@ pub(crate) struct Form {
     pub(crate) follow: bool,
     pub(crate) chat_apps: Combo,
     pub(crate) chat_ready: bool,
+    pub(crate) look: Combo,
     pub(crate) about: Editor,
     pub(crate) focus: Field,
     pub(crate) error: Option<String>,
@@ -69,6 +72,11 @@ fn agent_combo(agents: &[AgentInfo], chosen: usize) -> Combo {
 fn chat_apps_combo(chosen: &str) -> Combo {
     let labels = CHAT_APPS.iter().map(|(_, label)| (*label).to_string()).collect();
     Combo::new(labels, Some(CHAT_APPS.iter().position(|(id, _)| *id == chosen).unwrap_or(0)))
+}
+
+fn look_combo(chosen: Option<Look>) -> Combo {
+    let labels = Look::ASKED.map(str::to_string).to_vec();
+    Combo::new(labels, Some(chosen.map_or(0, |look| look as usize + 1)))
 }
 
 fn with_default(levels: &[String], chosen: Option<&str>) -> Vec<String> {
@@ -101,6 +109,7 @@ impl Form {
             follow: true,
             chat_apps: chat_apps_combo(super::ChatApps::Away.name()),
             chat_ready: false,
+            look: look_combo(None),
             about: Editor::default(),
             focus: Field::Name,
             error: None,
@@ -125,6 +134,7 @@ impl Form {
             follow: bot.follow,
             chat_apps: chat_apps_combo(bot.chat_apps.name()),
             chat_ready: false,
+            look: look_combo(bot.look),
             about: Editor::new(about),
             focus: Field::Name,
             error: None,
@@ -185,7 +195,7 @@ impl Form {
         if self.account.is_some() {
             fields.push(Field::Account);
         }
-        fields.extend([Field::Access, Field::Follow, Field::ChatApps]);
+        fields.extend([Field::Access, Field::Follow, Field::ChatApps, Field::Look]);
         fields.extend(self.editing.is_some().then_some(Field::Secrets));
         fields
     }
@@ -223,6 +233,7 @@ impl Form {
             Field::Account => self.account.as_ref().map(|account| &account.combo),
             Field::Access => Some(&self.access),
             Field::ChatApps => Some(&self.chat_apps),
+            Field::Look => Some(&self.look),
             Field::Name | Field::About | Field::Follow | Field::Secrets => None,
         }
     }
@@ -235,6 +246,7 @@ impl Form {
             Field::Account => self.account.as_mut().map(|account| &mut account.combo),
             Field::Access => Some(&mut self.access),
             Field::ChatApps => Some(&mut self.chat_apps),
+            Field::Look => Some(&mut self.look),
             Field::Name | Field::About | Field::Follow | Field::Secrets => None,
         }
     }
@@ -244,7 +256,7 @@ impl Form {
     }
 
     pub(crate) fn close_lists(&mut self) {
-        for field in [Field::Agent, Field::Model, Field::Effort, Field::Account, Field::Access, Field::ChatApps] {
+        for field in self.fields() {
             self.combo(field).into_iter().for_each(Combo::close);
         }
     }
@@ -332,6 +344,7 @@ impl Form {
             access: Some(access.to_string()),
             follow: Some(self.follow),
             chat_apps: self.chosen_chat_apps(),
+            look: self.look.label().map(str::to_string),
             about: self.about.text(),
         })
     }
@@ -349,6 +362,7 @@ impl Form {
             access: Some(access.to_string()),
             follow: Some(self.follow),
             chat_apps: self.chosen_chat_apps(),
+            look: self.look.label().map(str::to_string),
             about: (about != self.loaded_about).then_some(about),
             memory: None,
         })

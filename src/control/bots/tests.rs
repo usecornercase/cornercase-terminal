@@ -14,15 +14,15 @@ fn request(args: &str) -> Request {
 #[case::agents(r#"{"action":"agents"}"#, BotRequest::Agents)]
 #[case::list(r#"{"action":"list"}"#, BotRequest::List)]
 #[case::new(
-    r#"{"action":"new","entry":{"name":"PRs","agent":"claude","model":null,"effort":null,"account":null,"access":null,"follow":null,"chat_apps":null,"about":"x"}}"#,
+    r#"{"action":"new","entry":{"name":"PRs","agent":"claude","model":null,"effort":null,"account":null,"access":null,"follow":null,"chat_apps":null,"look":null,"about":"x"}}"#,
     BotRequest::New(NewBot { name: "PRs".into(), agent: Some("claude".into()), about: "x".into(), ..NewBot::default() })
 )]
 #[case::edit(
-    r#"{"action":"edit","entry":{"bot":"prs","name":"Other","agent":null,"model":"","effort":null,"account":null,"access":null,"follow":null,"chat_apps":null,"about":null,"memory":null}}"#,
+    r#"{"action":"edit","entry":{"bot":"prs","name":"Other","agent":null,"model":"","effort":null,"account":null,"access":null,"follow":null,"chat_apps":null,"look":null,"about":null,"memory":null}}"#,
     BotRequest::Edit(EditBot { bot: "prs".into(), name: Some("Other".into()), model: Some(String::new()), ..EditBot::default() })
 )]
 #[case::edit_memory(
-    r#"{"action":"edit","entry":{"bot":"prs","name":null,"agent":null,"model":null,"effort":null,"account":null,"access":null,"follow":null,"chat_apps":null,"about":null,"memory":"- squash"}}"#,
+    r#"{"action":"edit","entry":{"bot":"prs","name":null,"agent":null,"model":null,"effort":null,"account":null,"access":null,"follow":null,"chat_apps":null,"look":null,"about":null,"memory":"- squash"}}"#,
     BotRequest::Edit(EditBot { bot: "prs".into(), memory: Some("- squash".into()), ..EditBot::default() })
 )]
 #[case::remove(r#"{"action":"remove","entry":{"bot":"prs"}}"#, BotRequest::Remove(BotTarget { bot: "prs".into() }))]
@@ -217,4 +217,14 @@ fn bot_info_leaves_out_asks_when_there_are_none() {
     assert_eq!(value["asks"][0]["routine"], Value::Null);
     assert_eq!(value["asks"][0]["id"], serde_json::json!(3));
     assert_eq!(value["asks"][0]["missing"], serde_json::json!(["user"]));
+}
+
+#[test]
+fn new_and_edit_carry_the_look_and_log_it() {
+    let new = BotRequest::New(NewBot { name: "PRs".into(), look: Some("ghost".into()), ..NewBot::default() });
+    let edit = BotRequest::Edit(EditBot { bot: "prs".into(), look: Some("default".into()), ..EditBot::default() });
+    for (request, look) in [(new, "ghost"), (edit, "default")] {
+        assert_eq!(serde_json::to_value(&request).expect("json")["entry"]["look"], Value::from(look));
+        assert!(Command::Bot(request).fields().contains(&("look", look.to_string())));
+    }
 }

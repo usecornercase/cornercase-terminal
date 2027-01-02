@@ -18,7 +18,7 @@ impl App {
     pub(in crate::app) fn chat_geometry(&self, area: Rect) -> ui::ChatAreas {
         let areas = self.layout(area).shown(self.screen.nav);
         let rows = self.shown_bot().map_or(1, |at| ui::input_rows(&self.panels.bots.live[at].draft, areas.pane));
-        ui::chat_areas(areas.pane, rows, areas.pitch)
+        ui::chat_layout(areas.pane, rows, areas.pitch, self.faces_wanted())
     }
 
     pub(in crate::app) fn chat_key(&mut self, key: KeyEvent, area: Rect) {

@@ -89,6 +89,19 @@ fn chat_apps_is_set_when_a_bot_is_made_changed_and_listed() {
     assert!(contract.contains("bot-chat-apps"), "{contract}");
 }
 
+#[test]
+fn a_look_is_chosen_when_a_bot_is_made_cleared_and_listed() {
+    let session = started();
+    let made = session.says(&["bot", "new", "PRs", "--agent", "claude", "--look", "ghost", "--json"]);
+    assert_eq!(serde_json::from_str::<Value>(&made).expect("json")["look"], "ghost", "{made}");
+
+    session.says(&["bot", "edit", "prs", "--look", "default"]);
+
+    assert_eq!(bot_state(&session)["look"], "heart");
+    let contract = session.says(&["contract"]);
+    assert!(contract.contains("bot-look"), "{contract}");
+}
+
 fn bot_state(session: &Session) -> Value {
     let list: Value = serde_json::from_str(&session.says(&["bot", "list", "--json"])).expect("json");
     list["bots"][0].clone()

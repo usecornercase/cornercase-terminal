@@ -33,7 +33,7 @@ While the page shows, your bots take the place of the projects list (and of the 
 - **` ⋯ `** at the end of a row (it shows when you hover the row, and always, dimmed, in a [compact](../small-terminals/) layout), or a right click, opens its menu: **rename**, **edit…**, **routines…**, **secrets…**, **memory…** (see [Its memory](#its-memory)), **new conversation**, **open folder** and **remove…**. A bot's row has no `×`: removing a bot deletes its memory, so it asks first. **remove…** says `Remove bot prs? Its chat, its memory and its folder are deleted. Agents it started keep running.` (with its [routines](#routines) named when it has some, and removing them too) and, while the bot answers, its button reads `stop it first` and stops the turn. Removing the bot you are reading leaves you on the page.
 - **The wheel** scrolls the rows when they do not fit.
 
-With no chat chosen, the page shows a **lobby** where the chat goes. With no bot yet, it says what a bot is, has **` + New bot `** and three ideas, **PRs**, **News** and **Releases**: a click on one opens the form with its name and what it is for filled in, and **` create `** then makes a bot that sets itself up. With bots, it asks you to pick one in the list. Keys reach no pane while the page shows; `Esc` closes a side panel, and otherwise does nothing.
+With no chat chosen, the page shows a **lobby** where the chat goes. With no bot yet, it says what a bot is, has **` + New bot `** and three ideas, **PRs**, **News** and **Releases**: a click on one opens the form with its name and what it is for filled in, and **` create `** then makes a bot that sets itself up. With bots, it shows the [face](#faces) of each one and asks you to pick one in the list. Keys reach no pane while the page shows; `Esc` closes a side panel, and otherwise does nothing.
 
 <Screen
   name="bots-lobby"
@@ -41,13 +41,38 @@ With no chat chosen, the page shows a **lobby** where the chat goes. With no bot
   caption="The Bots page before your first bot: an idea opens the form with its name and what it is for."
 />
 
+### Faces
+
+Every bot has a face, one of eleven [botijos](https://zamarrowski.github.io/botijo/), the same in every window. Choose it in the form's **Look** row or with `--look`: `star`, `honey`, `ghost`, `cat`, `clover`, `cherry`, `mint`, `cobalt`, `flower`, `peach` or `heart`. Until you do, it is the one its id gives (`default`), which a rename does not change and two bots may share. It shows in the lobby, in the header of the bot's chat and, when there is room, at the end of its card, and its eyes and its body tell what the bot is doing:
+
+| The bot | Its face |
+| --- | --- |
+| is answering | thinks |
+| runs a routine | works |
+| waits for a secret | waits for you |
+| failed | shows the error until you write again |
+| has an answer you have not read | is glad |
+| anything else | rests |
+
+<Screen
+  name="bots-faces"
+  alt="The Bots page with no chat chosen: Your bots and, under it, the botijo of each bot over its name, then a line that asks you to pick one and the + New bot button"
+  caption="The lobby with your bots and their faces."
+/>
+
+A face moves when that changes, or for a few seconds when you point at it, and then stays still.
+
+Faces need a terminal with 24-bit colour that says so in `COLORTERM` (most modern terminals set `COLORTERM=truecolor`). Over ssh, where that variable usually does not arrive, terminals that cornercase recognises as having kitty graphics or iTerm2's inline images, such as Ghostty, kitty, iTerm2 and WezTerm, get them too, but not inside tmux. Any other window, and a small one, looks the same without them.
+
+Botijo is made by Sergio Zamarro and has an MIT licence.
+
 ### The chat
 
 A click on a bot shows its chat **in place of the panes**, and its **card** where the workspaces were: the agent, model, effort, account and access, the folder (a click opens it, or copies its path), the day it was made, the agents it started that are still running (**`started`**, each with its status icon, and a click shows that tab) and, two rows each, its [routines](#routines): the name, then `next Mon 09:00 · ↻ weekday 09:00` (or `paused`). A click on a routine opens [its routines](#a-bots-routines), with that one selected. Its **` ⋯ `** (it shows while you hover the routine) or a right click opens its menu: **run now**, **pause** or **resume**, **edit…** and **remove** (with **` undo `** in the notice), the dialog's buttons without the dialog. **`‹ Projects`**, or a click on a tab of the [tab bar](../projects-workspaces-tabs/) when tabs are on top, goes back to the panes. Showing a bot marks its answers as read, as `cornercase bot seen` does.
 
 The chat keeps to a column at most 110 characters wide, centred in a wider pane. From top to bottom:
 
-- **The header** has the bot's name in bold, its agent, model, effort and account, dim, and, at the right, three buttons: **` routines `** (the bot's [routines and reminders](#a-bots-routines); it gives way on a narrow chat, and the bot's menu still has **routines…**), **` new conversation `** (the same as `bot reset`: a `── new conversation ──` line, and the next message starts a new one) and **` ⋯ `**, the bot's menu.
+- **The header** has the bot's [face](#faces), its name in bold, its agent, model, effort and account, dim, and, at the right, three buttons: **` routines `** (the bot's [routines and reminders](#a-bots-routines); it gives way on a narrow chat, and the bot's menu still has **routines…**), **` new conversation `** (the same as `bot reset`: a `── new conversation ──` line, and the next message starts a new one) and **` ⋯ `**, the bot's menu.
 - **The lines**, newest at the bottom. The view stays at the bottom while new lines come; scrolled up, a **` ↓ new `** mark shows when something arrived, and a click on it goes back down. The wheel scrolls, and so do `PgUp` and `PgDn` from the field, a page at a time. **Press, drag and release** over the lines to select their text, as in a pane: it turns reversed and is copied when you let go, one line per row, with the indent the rows share left out; dragging above or below the lines scrolls them, and a click drops the selection.
   - What you wrote is a bubble at the right, at most 80 % of the width, with room around the text and the time dim after it. A message held for the next turn says `held` instead of the time until it is sent.
   - What the bot answers is at the left, under its name in bold and the time, dim, as Markdown: headings, bold, lists, `code`, highlighted code blocks and links.
@@ -79,7 +104,7 @@ With a [prefix key](../../reference/keyboard-and-mouse/#keyboard-shortcuts) set,
 
 <Screen
   name="bot-form"
-  alt="The New bot form over the Bots page: Name, filled in with releases, and For, a box of four rows with its placeholder, then Agent, Model, Effort and Access, each a list with a row between them and, under Access, reads anything, writes only in its folder; then the Follow box, checked, and Chat apps, which says where to pair Telegram or Discord; create and cancel at the bottom right"
+  alt="The New bot form over the Bots page: Name, filled in with releases, and For, a box of four rows with its placeholder, then Agent, Model, Effort and Access, each a list with a row between them and, under Access, reads anything, writes only in its folder; then the Follow box, checked, Chat apps, which says where to pair Telegram or Discord, and Look, a list; create and cancel at the bottom right"
   caption="The New bot form, with a row between its fields."
 />
 
@@ -90,6 +115,7 @@ With a [prefix key](../../reference/keyboard-and-mouse/#keyboard-shortcuts) set,
 - **Access**: `through cornercase` or `full access`, with a note under it that says what the chosen one lets the bot do: `reads anything, writes only in its folder` (`reads and writes only in its folder` for Gemini CLI and GitHub Copilot CLI), or, in red, `can change any file and run anything, unattended`; see [Access](#access). Codex, opencode and Cursor CLI offer `full access` only (and Gemini CLI and GitHub Copilot CLI on Windows), so nothing is chosen for you there, the note says `choose how far it may reach` and **create** asks you to choose.
 - **Follow**: a box, checked, that says whether the bot is told when an agent it starts [finishes](#agents-it-starts). `Space` or a click toggles it.
 - **Chat apps**: when the bot's answers reach [Telegram and Discord](#on-telegram-and-discord): `while away` (the default), `always` or `off`. With no chat app paired it says `pair Telegram or Discord in Settings › Remote` instead, and saving keeps what the bot had.
+- **Look**: the bot's [face](#faces). `default` is the one its id gives.
 - **Secrets** (editing only): the names of the [secrets](#secrets) saved for the bot, such as `2 saved: campus-user, campus-password`, and **manage…**, which opens the Secrets dialog and gets back to the form, with what you changed in it, when you close it.
 
 **create** shows the new bot's chat at once. With **For** filled in, the bot sets itself up there: `── setting up ──`, its steps, then what it will do, what it scheduled and what it needs from you; what you send meanwhile waits for the next turn, which continues the same conversation. With **For** empty the chat shows its empty state. Changing **For** later with **edit…** runs nothing: tell the bot in its chat, or run `cornercase bot setup prs`. **edit…** in the bot's menu is the same form with **save**, with the agent grey and `a bot keeps its agent` after it, since another agent could not continue the conversation. **rename** asks for a new name and keeps the bot's id and folder.
@@ -110,9 +136,10 @@ cornercase bot new nightly --agent claude --model sonnet --effort low
 - **`--access`**: what the bot may do, see [Access](#access).
 - **`--follow on|off`**: whether the bot is told when an agent it starts finishes (on by default), see [Agents it starts](#agents-it-starts).
 - **`--chat-apps away|always|off`**: when its answers reach Telegram and Discord (`away` by default), see [On Telegram and Discord](#on-telegram-and-discord).
+- **`--look LOOK`**: its [face](#faces), one of the eleven names, or `default`.
 - **`--about`**: what the bot is for. It goes into `bot.md` and may be empty. When it is not, the bot sets itself up at once; `bot new` still prints only the id, and `cornercase bot setup prs` runs the setup again, after a failure or after `bot edit --about`.
 
-`cornercase bot edit prs --model opus` changes the name, model, effort, account, access or `--follow` from the bot's next message on, and `--chat-apps` at once; that message also tells the conversation the new name, access or `--follow`, so the bot does not go on with what it was told when the conversation began; an empty value goes back to the agent's own. `cornercase bot about prs` prints what the bot is for, its `bot.md`. `cornercase bot memory prs` prints its `memory.md`, and `bot edit --memory TEXT` replaces it, telling the bot's conversation at its next message, as the window's [memory dialog](#its-memory) does. The agent cannot change, because another agent cannot continue the conversation: make another bot instead. `cornercase bot remove prs` deletes the bot, its folder and its [routines](#routines) (it prints how many, and the number `cornercase queue restore` takes to put them back), and is refused while it answers, or while one of its routines does.
+`cornercase bot edit prs --model opus` changes the name, model, effort, account, access or `--follow` from the bot's next message on, and `--chat-apps` and `--look` at once (`--look default` goes back to the one its id gives); that message also tells the conversation the new name, access or `--follow`, so the bot does not go on with what it was told when the conversation began; an empty value goes back to the agent's own. `cornercase bot about prs` prints what the bot is for, its `bot.md`. `cornercase bot memory prs` prints its `memory.md`, and `bot edit --memory TEXT` replaces it, telling the bot's conversation at its next message, as the window's [memory dialog](#its-memory) does. The agent cannot change, because another agent cannot continue the conversation: make another bot instead. `cornercase bot remove prs` deletes the bot, its folder and its [routines](#routines) (it prints how many, and the number `cornercase queue restore` takes to put them back), and is refused while it answers, or while one of its routines does.
 
 ## Talk to a bot
 

@@ -444,6 +444,7 @@ mod asks;
 mod boundary;
 mod card_menu;
 mod compact;
+mod faces;
 mod form;
 mod git;
 mod links;

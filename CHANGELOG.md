@@ -2,6 +2,13 @@
 
 Every pull request that changes the app adds a section here for its new version. The section becomes the notes of the GitHub Release and shows up in the app's update dialog, so write it for users.
 
+## 0.14.42
+
+- **Every bot has a face.** A [botijo](https://zamarrowski.github.io/botijo/), by Sergio Zamarro, shows in the Bots page's lobby, in the header of the bot's chat and, when there is room, on its card. It shows what the bot is doing: thinking, working, waiting for a secret, glad about an answer you have not read, or upset by a failure. It moves when that changes or when you point at it, and otherwise stays still.
+- **Choose the face**: one of eleven, in the **Look** row of the bot's form or with `cornercase bot new` and `bot edit --look ghost`. Every window shows the same one. `--look default` goes back to the one its id gives.
+- Faces need a terminal with 24-bit colour. Elsewhere the Bots page looks as it did.
+- For programs: `look` in `bot list --json`, `status --app` and the `bot` events says the look in use (feature `bot-look`).
+
 ## 0.14.41
 
 - Some tests that sometimes failed on a busy machine (starting a flow on another machine, two windows sharing a tunnel, ending a flow's run and closing an agent's tab) now wait for what they check. Nothing changes in the app.

@@ -7,8 +7,8 @@ use super::{line, note, partial_unless, print_json, print_out};
 use crate::bots::MESSAGE_MAX;
 use crate::bots::chat::{Kind, Line};
 use crate::client::{
-    answer, ask, use_bot_about, use_bot_about_read, use_bot_chat_apps, use_bot_follow, use_bot_memory, use_bot_setup,
-    use_bots,
+    answer, ask, use_bot_about, use_bot_about_read, use_bot_chat_apps, use_bot_follow, use_bot_look, use_bot_memory,
+    use_bot_setup, use_bots,
 };
 use crate::control::Command;
 use crate::control::bots::{AgentInfo, BotHistory, BotInfo, BotRequest, BotSay, BotTarget, EditBot, NewBot};
@@ -133,6 +133,13 @@ fn chat_apps_of(given: Option<&String>) -> Result<Option<String>> {
     Ok(given.cloned())
 }
 
+fn look_of(given: Option<&String>) -> Result<Option<String>> {
+    if given.is_some() {
+        use_bot_look()?;
+    }
+    Ok(given.cloned())
+}
+
 fn made(args: &NewArgs) -> Result<bool> {
     let follow = follow_of(args.follow.as_deref())?;
     let chat_apps = chat_apps_of(args.chat_apps.as_ref())?;
@@ -145,6 +152,7 @@ fn made(args: &NewArgs) -> Result<bool> {
         access: args.access.clone(),
         follow,
         chat_apps,
+        look: look_of(args.look.as_ref())?,
         about: args.about.clone().unwrap_or_default(),
     };
     let value = send(BotRequest::New(new))?;
@@ -169,6 +177,7 @@ fn edited(args: &EditArgs) -> Result<bool> {
         access: args.access.clone(),
         follow,
         chat_apps,
+        look: look_of(args.look.as_ref())?,
         about: args.about.clone(),
         memory: args.memory.clone(),
     };

@@ -88,7 +88,8 @@ impl App {
 
     pub(in crate::app) fn lobby_mouse(&mut self, ev: MouseEvent, pos: Position, pane: Rect) {
         let Some(lobby) = self.lobby().filter(|_| ev.kind == MouseEventKind::Down(MouseButton::Left)) else { return };
-        match ui::lobby_hit(lobby, pane, pos) {
+        let faces = if self.faces_wanted() { self.panels.bots.live.len() } else { 0 };
+        match ui::lobby_hit(lobby, faces, pane, pos) {
             Some(ui::LobbyHit::New) => self.open_bot_form(None),
             Some(ui::LobbyHit::Idea(at)) => self.open_bot_idea(at),
             None => {}

@@ -610,8 +610,8 @@ fn event_line(value: &Value) -> String {
         (_, What::Heavy { turn, state, command, waiting, .. }) => {
             heavy::event_line(*turn, state, command, waiting.as_deref())
         }
-        (_, What::Bot { bot, line, state, change }) => {
-            bot::event_text(bot, (line.as_ref(), state.as_deref(), change.as_deref()))
+        (_, What::Bot { bot, line, state, change, .. }) => {
+            bot::event_text(bot, (line.as_deref(), state.as_deref(), change.as_deref()))
         }
         (_, What::Dropped { count }) => dropped_line(*count),
         (None, _) => value.to_string(),

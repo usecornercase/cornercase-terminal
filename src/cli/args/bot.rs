@@ -10,6 +10,7 @@ use crate::cli::help::{
 const ACCESS: [&str; 2] = ["cornercase", "full"];
 const CHAT_APPS_HELP: &str =
     "away (the default): its answers reach Telegram and Discord only while you are away; always; off";
+const LOOK_HELP: &str = "The face cornercase draws it with; default: the one its id gives";
 
 #[derive(Debug, Args)]
 pub(crate) struct BotArgs {
@@ -179,6 +180,8 @@ pub(crate) struct NewArgs {
     pub(crate) follow: Option<String>,
     #[arg(long, value_name = "WHEN", value_parser = crate::bots::ChatApps::NAMES, help = CHAT_APPS_HELP)]
     pub(crate) chat_apps: Option<String>,
+    #[arg(long, value_name = "LOOK", value_parser = crate::bots::face::Look::ASKED, help = LOOK_HELP)]
+    pub(crate) look: Option<String>,
     #[arg(
         long,
         value_name = "TEXT",
@@ -214,6 +217,8 @@ pub(crate) struct EditArgs {
     pub(crate) follow: Option<String>,
     #[arg(long, value_name = "WHEN", value_parser = crate::bots::ChatApps::NAMES, help = CHAT_APPS_HELP)]
     pub(crate) chat_apps: Option<String>,
+    #[arg(long, value_name = "LOOK", value_parser = crate::bots::face::Look::ASKED, help = LOOK_HELP)]
+    pub(crate) look: Option<String>,
     #[arg(long, value_name = "TEXT", help = "What the bot is for, written to bot.md; an empty one empties it")]
     pub(crate) about: Option<String>,
     #[arg(

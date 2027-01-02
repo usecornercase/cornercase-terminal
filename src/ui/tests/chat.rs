@@ -37,6 +37,7 @@ fn chat(entries: &[ChatEntry]) -> ChatView {
         focused: true,
         placeholder: "Message prs…".into(),
         selected: Vec::new(),
+        face: None,
     }
 }
 
@@ -321,6 +322,7 @@ fn the_card_lists_the_bot_and_its_folder_is_a_target() {
             CardRow { red: true, ..CardRow::new("access", "full access") },
             CardRow::new("made", "2026-11-14"),
         ],
+        face: None,
     };
     let v = View { bot_card: Some(card.clone()), has_project: true, ..view(&["cornercase"]) };
     insta::assert_snapshot!(render(&v).backend());
@@ -339,6 +341,7 @@ fn long_card() -> BotCard {
             CardRow { red: true, ..CardRow::new("access", "full access") },
             CardRow::new("made", "2026-11-14"),
         ],
+        face: None,
     }
 }
 
@@ -426,6 +429,7 @@ fn a_routine_takes_two_card_rows_and_its_time_survives_the_cut() {
             CardRow::new("routine", "Nightly digest"),
             CardRow::new("", "paused · ↻ day 02:00"),
         ],
+        face: None,
     };
     let v = View { bot_card: Some(card), has_project: true, ..view(&["cornercase"]) };
     let t = render(&v);
@@ -444,7 +448,7 @@ fn a_fold_never_ends_on_a_routines_name_without_its_time_row() {
         .into_iter()
         .flatten()
         .collect();
-    let card = BotCard { name: "prs".into(), rows };
+    let card = BotCard { name: "prs".into(), rows, face: None };
     for height in 8..16 {
         let v = View { bot_card: Some(card.clone()), has_project: true, ..view(&["cornercase"]) };
         let t = render_sized(&v, 100, height);
@@ -506,6 +510,7 @@ fn a_routine_row_of_the_card_is_a_target_on_both_its_rows() {
             routine("routine", "Review PRs"),
             routine("", "next Mon 09:00 · ↻ weekday 09:00"),
         ],
+        face: None,
     };
     let list = Rect::new(0, 3, 25, 6);
     let at = |row: u16| Position::new(list.x + 3, list.y + 1 + row);
@@ -535,6 +540,7 @@ fn two_routines(first: &str) -> BotCard {
             routine(8, "routine", "Nightly"),
             routine(8, "", "next Tue 09:00"),
         ],
+        face: None,
     }
 }
 
@@ -589,6 +595,7 @@ fn a_compact_card_shows_every_routines_menu_button_without_hover() {
             routine(8, "routine", "Nightly"),
             routine(8, "", "next Tue 09:00"),
         ],
+        face: None,
     };
     let list = Rect::new(0, 3, 60, 8);
     let view = card_view(&card, None, None);
@@ -677,6 +684,7 @@ fn a_card_lists_the_agents_the_bot_started() {
             started("started", "claude · web-shop › fix/ci", 4),
             started("", "claude · api", 7),
         ],
+        face: None,
     };
     let v = View { bot_card: Some(card.clone()), has_project: true, ..view(&["cornercase"]) };
     insta::assert_snapshot!(render(&v).backend());

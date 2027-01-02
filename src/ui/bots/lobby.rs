@@ -1,7 +1,8 @@
 use std::ops::Range;
 
 use ratatui::Frame;
-use ratatui::layout::{Position, Rect};
+use ratatui::buffer::Buffer;
+use ratatui::layout::{Position, Rect, Size};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
@@ -10,6 +11,7 @@ use unicode_width::UnicodeWidthStr;
 use crate::editor::wrap_text;
 use crate::text::truncate_right;
 use crate::ui::View;
+use crate::ui::bots::{FACE, draw_face};
 use crate::ui::widgets::{button_style, sidebar_hovered};
 
 pub(crate) const IDEAS: [(&str, &str); 3] = [
@@ -23,6 +25,9 @@ pub(crate) const NEW_BOT: &str = "+ New bot";
 const WIDTH: u16 = 72;
 const MARGIN: u16 = 2;
 const NAME_COLUMN: usize = 10;
+const GAP: u16 = 2;
+const CELL: Size = Size { width: FACE.width + GAP, height: FACE.height + 2 };
+const ABOVE_FACES: u16 = 2;
 const WHAT: &str = "A bot is an agent of your own, outside any project: a name, a folder, a memory and a chat.";
 const SETS_UP: &str = "Tell it what it is for and it sets itself up, schedules its own work and answers here.";
 const PICK: &str = "Pick a bot in the list to read its chat and talk to it.";
@@ -115,11 +120,12 @@ impl Colours {
     const PLAIN: Self = Self { muted: Color::Reset, soft: Color::Reset };
 }
 
-fn rows(lobby: Lobby, width: u16, colours: Colours) -> Vec<Row> {
+fn rows(lobby: Lobby, width: u16, faces: u16, colours: Colours) -> Vec<Row> {
     let width = usize::from(width);
     let dim = Style::default().fg(colours.muted);
     let mut rows = vec![Row::plain(centred(lobby.heading(), width, Style::default().add_modifier(Modifier::BOLD)))];
     rows.push(Row::blank());
+    rows.extend((0..faces).map(|_| Row::blank()));
     for text in lobby.lines().iter().flat_map(|text| wrap_text(text, width.max(1))) {
         rows.push(Row::plain(centred(text.trim_end(), width, dim)));
     }
@@ -152,17 +158,41 @@ fn hit_rect(column: Rect, y: u16, cols: &Range<u16>) -> Rect {
     Rect { x, width, ..row_rect(column, y) }.intersection(column)
 }
 
-fn placed(lobby: Lobby, pane: Rect, colours: Colours) -> Vec<(Rect, Row)> {
+fn face_lines(pane: Rect, count: usize) -> Vec<u16> {
     let column = column(pane);
-    let rows = rows(lobby, column.width, colours);
+    let across = (column.width + GAP) / CELL.width;
+    if across == 0 {
+        return Vec::new();
+    }
+    let text = u16::try_from(rows(Lobby::Pick, column.width, 0, Colours::PLAIN).len()).unwrap_or(u16::MAX);
+    let lines = usize::from(pane.height.saturating_sub(text) / CELL.height);
+    let count = u16::try_from(count).unwrap_or(u16::MAX);
+    (0..count).step_by(usize::from(across)).take(lines).map(|from| (count - from).min(across)).collect()
+}
+
+pub(crate) fn lobby_faces(pane: Rect, count: usize) -> Vec<Rect> {
+    let (column, lines) = (column(pane), face_lines(pane, count));
+    let first = placed(Lobby::Pick, count, pane, Colours::PLAIN).first().map_or(pane.y, |(r, _)| r.y) + ABOVE_FACES;
+    let line = |(y, across): (u16, u16)| {
+        let lead = (column.width - (across * CELL.width - GAP)) / 2;
+        (0..across).map(move |at| Rect::from((Position::new(column.x + lead + at * CELL.width, y), FACE)))
+    };
+    (first..).step_by(usize::from(CELL.height)).zip(lines).flat_map(line).collect()
+}
+
+fn placed(lobby: Lobby, faces: usize, pane: Rect, colours: Colours) -> Vec<(Rect, Row)> {
+    let column = column(pane);
+    let lines = if lobby == Lobby::Pick { face_lines(pane, faces).len() } else { 0 };
+    let faces = u16::try_from(lines).unwrap_or(u16::MAX).saturating_mul(CELL.height);
+    let rows = rows(lobby, column.width, faces, colours);
     let first = top(pane, rows.len());
     let ys = (first..pane.bottom()).map(|y| row_rect(column, y));
     ys.zip(rows).collect()
 }
 
-pub(crate) fn lobby_hit(lobby: Lobby, pane: Rect, pos: Position) -> Option<LobbyHit> {
+pub(crate) fn lobby_hit(lobby: Lobby, faces: usize, pane: Rect, pos: Position) -> Option<LobbyHit> {
     let column = column(pane);
-    placed(lobby, pane, Colours::PLAIN).into_iter().find_map(|(r, row)| {
+    placed(lobby, faces, pane, Colours::PLAIN).into_iter().find_map(|(r, row)| {
         let (hit, cols) = row.hit?;
         hit_rect(column, r.y, &cols).contains(pos).then_some(hit)
     })
@@ -173,9 +203,22 @@ fn idea_span(placed: &[(Rect, Row)], idea: LobbyHit) -> Rect {
     rects.map(|(r, _)| *r).reduce(Rect::union).unwrap_or_default()
 }
 
+fn draw_named(f: &mut Frame, view: &View, at: usize, face: &Buffer) {
+    let Some(entry) = view.bots.as_ref().and_then(|bots| bots.entries.get(at)) else { return };
+    draw_face(f, Some(face));
+    let width = usize::from(FACE.width);
+    let name = centred(&truncate_right(&entry.name, width), width, Style::default().fg(view.soft));
+    f.render_widget(Paragraph::new(name), Rect { y: face.area.bottom(), height: 1, ..face.area });
+}
+
 pub(in crate::ui) fn draw(f: &mut Frame, view: &View, lobby: Lobby, pane: Rect) {
     let column = column(pane);
-    let placed = placed(lobby, pane, Colours { muted: view.muted, soft: view.soft });
+    let faces = &view.lobby_faces;
+    let count = if faces.is_empty() { 0 } else { view.bots.as_ref().map_or(0, |bots| bots.entries.len()) };
+    let placed = placed(lobby, count, pane, Colours { muted: view.muted, soft: view.soft });
+    for (at, face) in faces.iter().enumerate() {
+        draw_named(f, view, at, face);
+    }
     for at in 0..IDEAS.len() {
         let span = idea_span(&placed, LobbyHit::Idea(at));
         if sidebar_hovered(view, span) {

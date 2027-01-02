@@ -1,4 +1,5 @@
 use ratatui::Frame;
+use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
@@ -7,6 +8,7 @@ use ratatui::widgets::Paragraph;
 use crate::agents::activity::Status;
 use crate::text::{truncate_left, truncate_right};
 use crate::ui::View;
+use crate::ui::bots::{FACE, draw_face};
 use crate::ui::layout::Areas;
 use crate::ui::rows::{draw_menu_in, draw_more, menu_shown, row_menu_button};
 use crate::ui::theme::status_icon;
@@ -36,6 +38,14 @@ impl CardRow {
 pub(crate) struct BotCard {
     pub(crate) name: String,
     pub(crate) rows: Vec<CardRow>,
+    pub(crate) face: Option<Buffer>,
+}
+
+pub(crate) fn card_face(list: Rect, card: &BotCard) -> Rect {
+    let list = inner(list);
+    let y = card_row(list, card.rows.len()).y.saturating_add(1);
+    let face = Rect { y, width: FACE.width, height: FACE.height, ..list };
+    if list.intersection(face) == face { face } else { Rect::default() }
 }
 
 fn inner(list: Rect) -> Rect {
@@ -132,6 +142,7 @@ pub(in crate::ui) fn draw_card(f: &mut Frame, view: &View, card: &BotCard, areas
     for (routine, _) in &buttons {
         draw_menu_in(f, view, routine_span(list, card, *routine), areas.pitch, Style::default());
     }
+    draw_face(f, card.face.as_ref());
     let hidden = card.rows.len() - shown;
     if hidden > 0 {
         draw_more(f, view.muted, [Rect::default(), card_row(list, shown)], None, Some(hidden));

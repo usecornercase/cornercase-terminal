@@ -6,7 +6,7 @@ use ratatui::{Terminal, TerminalOptions, Viewport};
 use super::backend::Canvas;
 use super::pace::Pace;
 use super::paint::{Paint, Painted, Wish};
-use super::{Client, FRAME, Server, TICK};
+use super::{Client, FACE, FRAME, Server, TICK};
 use crate::app::App;
 use crate::protocol::{ASK, ServerMessage};
 
@@ -116,7 +116,12 @@ impl Server {
 
     fn fresh(&self, now: Instant) -> bool {
         let since = |at: Option<Instant>| at.map_or(Duration::MAX, |at| now.saturating_duration_since(at));
-        self.changed || since(self.drawn) >= TICK || (self.printed && since(self.printed_at) >= FRAME)
+        let quiet = if self.faces_move() { FACE } else { TICK };
+        self.changed || since(self.drawn) >= quiet || (self.printed && since(self.printed_at) >= FRAME)
+    }
+
+    fn faces_move(&self) -> bool {
+        self.app.faces_awake() && self.clients.iter().any(|c| c.screen.is_some() && c.graphics.faces())
     }
 
     pub(super) fn next_frame(&self, now: Instant) -> Option<Duration> {
@@ -125,7 +130,9 @@ impl Server {
         let printed = at.map(|at| FRAME.saturating_sub(now.saturating_duration_since(at)));
         let behind = self.clients.iter().filter(|c| c.behind);
         let room = behind.map(|c| if c.waits(now) { Duration::ZERO } else { c.pace.wake(now) }).min();
-        printed.into_iter().chain(images).chain(room).min()
+        let drawn = self.drawn.filter(|_| self.faces_move());
+        let faces = drawn.map(|at| FACE.saturating_sub(now.saturating_duration_since(at)));
+        printed.into_iter().chain(images).chain(room).chain(faces).min()
     }
 
     pub(super) fn draw(&mut self) {
